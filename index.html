@@ -9122,6 +9122,14 @@ window.HavalSplash = (function () {
     .hv-clim-1x1 [data-ct="sync"] { display: none; }
     .hv-energy-1x1 .hv-energy-g-trip, .hv-energy-1x2 .hv-energy-g-chart, .hv-energy-2x1 .hv-energy-g-chart, .hv-energy-3x1 .hv-energy-tkv-sub, .hv-energy-3x1 .hv-energy-g-levels { display: none; }
     .hv-energy-glance:not(.hv-energy-3x2) .hv-energy-g-trip .hv-energy-zlabel > em { display: none; }
+    /* 2x1 at the 20px floor (owner, 2026-11-11): the two zones no longer fit side by side, so the
+       instant row sits over the trip, its units inline, and the trip figures go by their units. */
+    .hv-energy-2x1 .hv-energy-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .hv-energy-2x1 .hv-energy-instant { margin-top: 0; }
+    .hv-energy-2x1 .hv-energy-instant .hv-energy-big { flex-direction: row; align-items: baseline; justify-content: center; gap: 6px; }
+    .hv-energy-2x1 .hv-energy-instant .hv-energy-big.off > b { min-height: 0; white-space: nowrap; }
+    .hv-energy-2x1 .hv-energy-tkv-main li > small { display: none; }
+    .hv-energy-2x1 .hv-energy-tkv-main li > b { flex-direction: row; align-items: baseline; justify-content: center; gap: 4px; font-size: 22px; }
     .hv-range-card-1x1 .hv-range-split, .hv-range-card-1x1 .leg-sub, .hv-range-card-3x1 .leg-sub { display: none; }
     .hv-range-card-1x1 .leg-head > span:last-child { display: none; }
     .hv-range-card-2x2 { padding: 12px 16px; }
@@ -43494,7 +43502,7 @@ class Component extends DCLogic {
         { kind: 'time', span: 600000, points: 120, smooth: true }), true);
     }
     const rail = this._energyRailCard(m);
-    const railSig = [rail.primary, rail.unit, rail.secondary, rail.ev, rail.bars, rail.source].join('|');
+    const railSig = [rail.primary, rail.unit, rail.secondary, rail.ev, rail.bars, rail.fuel, rail.time, rail.source].join('|');
     if (railSig !== this._energyRailSig) {
       this._energyRailSig = railSig;
       // Pushes to the native rail only; reads state, does not set it.
@@ -44597,11 +44605,16 @@ class Component extends DCLogic {
     const primary = has ? tripEv : (m.nowEv || '—');
     const unit = this._energyEvUnitLabel(units);
     let timeStr = '';
+    let timeLabel = '';
     if (has) {
       const ms = (t.driveMs || 0) + (t.idleMs || 0);
       if (ms > 0) {
         const min = Math.round(ms / 60000);
         timeStr = min < 60 ? min + 'm' : Math.round(min / 60) + 'h';
+        timeLabel = min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0');
+      }
+      if (m.tripKm && m.tripKm !== '—') {
+        timeLabel = timeLabel ? timeLabel + ' · ' + m.tripKm : m.tripKm;
       }
     }
     const mix = [
@@ -44619,6 +44632,8 @@ class Component extends DCLogic {
       ev: '',
       progress: has && t.evShare != null ? Math.round(Math.max(0, Math.min(1, t.evShare)) * 100) : 0,
       bars: bars,
+      fuel: tripFuel !== '—' ? tripFuel + ' ' + this._energyFuelUnitLabel(units) : '',
+      time: timeLabel,
       source: m.source,
       summary: has ? primary + ' ' + unit + ' · ' + secondary : m.source,
     };
@@ -49169,7 +49184,8 @@ class Component extends DCLogic {
         primary: energyRail.primary,
         secondary: energyRail.secondary,
         metricA: energyRail.unit,
-        metricB: energyRail.ev,
+        metricB: energyRail.fuel,
+        hint: energyRail.time,
         progress: energyRail.progress,
         energyBars: energyRail.bars,
       },

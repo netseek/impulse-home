@@ -24,6 +24,8 @@ bar text sits on a solid local panel, independent of the moving fill edge.
 Native labels use at least 18sp; Canvas converts that floor with cached `scaledDensity`.
 Two owner exceptions: dock app-name captions use `DOCK_CAPTION_SP` (16sp), and canvas
 units, captions and secondary readouts beside an 18sp+ value may use `compactTextPx` (14sp).
+The climate card's forecast day labels sit at 85% of the floor (about 15sp) so its 270dp
+card fits three days.
 Rail cards have no title strip and no DEMO badge: the content fills the card, and only the
 chevron (or the source app chip on NAVIGATION and MEDIA) sits in the top-right corner.
 Light muted text uses `#526171`. Do not add per-frame typography work or hide state through opacity.

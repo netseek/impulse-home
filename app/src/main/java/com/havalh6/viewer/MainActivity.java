@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v64-no-demo";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v71-driving-card-c";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -2966,14 +2966,14 @@ public final class MainActivity extends Activity {
             android.graphics.Typeface dayStrong = android.graphics.Typeface.create(
                     "sans-serif-medium", android.graphics.Typeface.NORMAL);
             float colW = Math.min(w * .15f, h * .50f);
-            // At the 18sp floor "HOJE" is wider than the proportional column;
-            // widen to the widest day label so neighbours never touch.
-            paint.setTextSize(Math.max(readableTextPx, h * .135f));
+            // Day labels sit just under the 18sp floor (owner, 2026-11-13) so three
+            // days fit; widen to the widest label so neighbours never touch.
+            paint.setTextSize(Math.max(compactTextPx, readableTextPx * .85f));
             for (int i = 0; i < Math.min(days.length, 3); i++) {
                 String[] parts = days[i].split("[|]");
                 boolean today = parts.length >= 4 && "1".equals(parts[3].trim());
                 paint.setTypeface(today ? dayStrong : dayFace);
-                colW = Math.max(colW, paint.measureText(parts[0]) + pad * .8f);
+                colW = Math.max(colW, paint.measureText(parts[0]) + pad * .5f);
             }
             float dayBaseline = h * .16f;
             float fcTempBaseline = h * .66f;
@@ -2995,7 +2995,7 @@ public final class MainActivity extends Activity {
                 float cx = right - colW / 2f;
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 paint.setTypeface(today ? dayStrong : dayFace);
-                paint.setTextSize(Math.max(readableTextPx, h * .135f));
+                paint.setTextSize(Math.max(compactTextPx, readableTextPx * .85f));
                 fill(today ? accent : muted);
                 c.drawText(parts[0], cx, dayBaseline, paint);
                 Bitmap ic = getWeatherBitmap(parts[1]);
@@ -3089,32 +3089,362 @@ public final class MainActivity extends Activity {
          * graphic. Measured on the emulator 2026-09-13: drawing the figure here
          * as well duplicated it into this narrow slot and truncated both copies.
          */
+        /**
+         * Temporary layout picker for the consumption rail card (owner review, 2026-11-14).
+         * 1 = hero + unit under + fuel|time side by side
+         * 2 = wider week chart + hero + EV share bar + compact footer
+         * 3 = hero fills the right half + full-width fuel|time tiles under both
+         */
+        private static final int ENERGY_LAYOUT = 3;
+
         private void drawEnergy(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            if (ENERGY_LAYOUT == 2) {
+                drawEnergyLayoutWideChart(c, w, h, accent, muted, strong);
+                return;
+            }
+            if (ENERGY_LAYOUT == 3) {
+                drawEnergyLayoutTiles(c, w, h, accent, muted, strong);
+                return;
+            }
+            drawEnergyLayoutHero(c, w, h, accent, muted, strong);
+        }
+
+        /** A: chart left; big figure + unit under it; fuel and time side by side below. */
+        private void drawEnergyLayoutHero(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            float pad = w * .04f;
+            float right = w - pad;
+            float chartRight = w * .34f;
+            drawEnergyWeek(c, pad, chartRight, h * .92f, accent, muted, strong);
+
+            float x = chartRight + w * .04f;
+            String ev = descriptor.primary == null ? "" : descriptor.primary;
+            String unit = descriptor.metricA == null ? "" : descriptor.metricA;
+            float bigSize = Math.max(readableTextPx, h * .36f);
+            float figureW = energyFigureWidth(ev, bigSize);
+            float room = right - x;
+            if (figureW > room && figureW > 0f) {
+                bigSize = Math.max(readableTextPx, bigSize * room / figureW);
+                figureW = energyFigureWidth(ev, bigSize);
+            }
+            float figX = x + Math.max(0f, (room - figureW) * .5f);
+            float bigBase = h * .42f;
+            drawEnergyFigure(c, ev, figX, bigBase, bigSize, strong);
+            if (!unit.isEmpty()) {
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTextSize(Math.max(compactTextPx, h * .11f));
+                fill(muted);
+                c.drawText(unit, x + room * .5f, bigBase + paint.getTextSize() * 1.25f, paint);
+            }
+            drawEnergyFooterPair(c, x, right, h * .90f, h, accent, muted, strong);
+        }
+
+        /** B: wider week chart; hero left-aligned; EV share rail; compact fuel|time footer. */
+        private void drawEnergyLayoutWideChart(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            float pad = w * .04f;
+            float right = w - pad;
+            float chartRight = w * .46f;
+            drawEnergyWeek(c, pad, chartRight, h * .78f, accent, muted, strong);
+
+            float x = chartRight + w * .035f;
+            String ev = descriptor.primary == null ? "" : descriptor.primary;
+            String unit = descriptor.metricA == null ? "" : descriptor.metricA;
+            float iconSize = Math.max(14f, h * .13f);
+            float bigSize = Math.max(readableTextPx, h * .32f);
+            float room = right - x - iconSize - 6f;
+            float figureW = energyFigureWidth(ev, bigSize);
+            if (figureW > room && figureW > 0f) {
+                bigSize = Math.max(readableTextPx, bigSize * room / figureW);
+            }
+            float bigBase = h * .36f;
+            drawEnergyBolt(c, x + iconSize * .5f, bigBase - iconSize * (11f / 24f), iconSize, accent);
+            float vx = drawEnergyFigure(c, ev, x + iconSize + 5f, bigBase, bigSize, strong);
+            if (!unit.isEmpty()) {
+                paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTextSize(Math.max(compactTextPx, h * .10f));
+                fill(muted);
+                c.drawText(ellipsizeNav(unit, right - vx - 4f), vx + 5f, bigBase, paint);
+            }
+            // EV share of the trip as a short accent rail under the figure.
+            float railY = h * .55f;
+            float railL = x;
+            float railR = right;
+            stroke(withAlpha(strong, 0x2A), Math.max(2f, h * .028f));
+            c.drawLine(railL, railY, railR, railY, paint);
+            if (descriptor.progress > 0) {
+                stroke(accent, Math.max(2f, h * .028f));
+                c.drawLine(railL, railY, railL + (railR - railL) * descriptor.progress / 100f, railY, paint);
+            }
+            drawEnergyFooterPair(c, x, right, h * .90f, h, accent, muted, strong);
+        }
+
+        /** C: week chart left; hero fills the right; fuel|time tiles span the full card foot. */
+        private void drawEnergyLayoutTiles(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            float pad = w * .028f;
+            float right = w - pad;
+            // Chart dominates the left; hero is centered in the remaining right bay.
+            float chartRight = w * .56f;
+            float chartBottom = h * .76f;
+            drawEnergyWeek(c, pad, chartRight, chartBottom, accent, muted, strong);
+
+            float x = chartRight + w * .018f;
+            String ev = descriptor.primary == null ? "" : descriptor.primary;
+            String unit = descriptor.metricA == null ? "" : descriptor.metricA;
+            float room = Math.max(0f, right - x);
+            float bigSize = Math.max(readableTextPx, h * .48f);
+            float figureW = energyFigureWidth(ev, bigSize);
+            if (figureW > room && figureW > 0f) {
+                bigSize = Math.max(readableTextPx, bigSize * room / figureW);
+                figureW = energyFigureWidth(ev, bigSize);
+            }
+            float unitSize = unit.isEmpty() ? 0f : Math.max(compactTextPx, h * .12f);
+            if (unitSize > 0f) {
+                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTextSize(unitSize);
+                float unitW = paint.measureText(unit);
+                if (unitW > room && unitW > 0f) {
+                    unitSize = Math.max(compactTextPx * .9f, unitSize * room / unitW);
+                }
+            }
+            // Center figure+unit in the right bay above the footer (slightly low).
+            float areaTop = h * .04f;
+            float areaBottom = h * .72f;
+            float blockH = bigSize * .85f + (unitSize > 0f ? unitSize * 1.3f : 0f);
+            float blockTop = areaTop + Math.max(0f, (areaBottom - areaTop - blockH) * .62f);
+            float bigBase = blockTop + bigSize * .85f;
+            float figX = x + Math.max(0f, (room - figureW) * .5f);
+            drawEnergyFigure(c, ev, figX, bigBase, bigSize, strong);
+            if (!unit.isEmpty()) {
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTextSize(unitSize);
+                fill(muted);
+                c.drawText(unit, x + room * .5f, bigBase + unitSize * 1.2f, paint);
+            }
+            // Full-width tiles under chart + hero; larger type + distance when it fits.
+            drawEnergyFooterPair(c, pad, right, h * .93f, h, accent, muted, strong, 1.18f, true);
+        }
+
+        /** Fuel and time as two equal columns with icons — fills the row instead of stacking. */
+        private void drawEnergyFooterPair(android.graphics.Canvas c, float left, float right, float baseline,
+                float h, int accent, int muted, int strong) {
+            drawEnergyFooterPair(c, left, right, baseline, h, accent, muted, strong, 1f, false);
+        }
+
+        /**
+         * @param textScale multiplies footer value/unit sizes (layout C uses &gt; 1)
+         * @param keepDistance when true, try "23 min · 12.7 km" and only drop km if it overflows
+         */
+        private void drawEnergyFooterPair(android.graphics.Canvas c, float left, float right, float baseline,
+                float h, int accent, int muted, int strong, float textScale, boolean keepDistance) {
+            String fuel = descriptor.metricB == null ? "" : descriptor.metricB;
+            String time = descriptor.hintText == null ? "" : descriptor.hintText;
+            if (fuel.isEmpty() && time.isEmpty()) {
+                String note = descriptor.secondary == null ? "" : descriptor.secondary;
+                if (!note.isEmpty()) {
+                    paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+                    paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                    paint.setTextSize(Math.max(readableTextPx, h * .13f * textScale));
+                    fill(muted);
+                    c.drawText(ellipsizeNav(note, right - left), left, baseline, paint);
+                }
+                return;
+            }
+            float iconSize = Math.max(15f, h * .145f * textScale);
+            float gap = Math.max(3f, h * .028f);
+            // Prefer a wider time column when keeping "min · km", so distance can fit.
+            float mid = (left + right) * .5f;
+            if (keepDistance && !fuel.isEmpty() && !time.isEmpty() && time.indexOf('·') > 0) {
+                mid = left + (right - left) * .42f;
+            }
+            if (!fuel.isEmpty()) {
+                drawGlyphPath(c, ENERGY_FUEL_GLYPH, left + iconSize * .5f, baseline - h * .055f,
+                        iconSize, muted, Math.max(1.5f, iconSize * .09f));
+                float fuelMax = (time.isEmpty() ? right : mid - gap) - (left + iconSize + gap);
+                drawEnergyRowText(c, fuel, left + iconSize + gap, baseline, h, strong, muted,
+                        textScale, fuelMax);
+                if (!time.isEmpty()) {
+                    stroke(withAlpha(strong, 0x28), Math.max(1f, h * .01f));
+                    c.drawLine(mid, baseline - h * .16f, mid, baseline + h * .02f, paint);
+                }
+            }
+            if (!time.isEmpty()) {
+                float colL = fuel.isEmpty() ? left : mid + gap;
+                String timeShow = time;
+                int sep = time.indexOf('·');
+                float timeMax = right - (colL + iconSize + gap);
+                if (!fuel.isEmpty() && sep > 0) {
+                    if (keepDistance) {
+                        if (energyFooterLabelWidth(time, h, textScale) > timeMax) {
+                            timeShow = time.substring(0, sep).trim();
+                        }
+                    } else {
+                        timeShow = time.substring(0, sep).trim();
+                    }
+                }
+                drawGlyphPath(c, ENERGY_CLOCK_GLYPH, colL + iconSize * .5f, baseline - h * .055f,
+                        iconSize, muted, Math.max(1.5f, iconSize * .09f));
+                drawEnergyRowText(c, timeShow, colL + iconSize + gap, baseline, h, strong, muted,
+                        textScale, timeMax);
+            }
+        }
+
+        /** Seven daily bars, oldest first, with the weekday initial under each; today in accent. */
+        private void drawEnergyWeek(android.graphics.Canvas c, float left, float right, float h,
                 int accent, int muted, int strong) {
             int[] bars = descriptor.energyBars;
             int n = bars == null ? 0 : bars.length;
-            float left = w * .10f, right = w * .90f, top = h * .14f, bottom = h * .74f;
-            stroke(muted, Math.max(1f, w * .012f));
+            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTextSize(Math.max(compactTextPx, h * .11f));
+            float letterY = h * .92f;
+            float top = h * .06f;
+            float bottom = letterY - paint.getTextSize() - h * .04f;
+            stroke(withAlpha(strong, 0x33), Math.max(1f, h * .008f));
             c.drawLine(left, bottom, right, bottom, paint);
-            if (n > 0) {
-                float gap = Math.max(1.5f, w * .03f);
-                float bw = Math.max(1f, ((right - left) - gap * (n - 1)) / n);
-                for (int i = 0; i < n; i++) {
-                    float ratio = Math.max(0f, Math.min(1f, bars[i] / 100f));
-                    float l = left + i * (bw + gap);
-                    float t = bottom - Math.max(h * .025f, (bottom - top) * ratio);
-                    fill(i == n - 1 ? accent : withAlpha(strong, ratio > 0f ? 0x66 : 0x22));
-                    c.drawRoundRect(l, t, l + bw, bottom, bw * .3f, bw * .3f, paint);
-                }
+            if (n == 0) return;
+            float slot = (right - left) / n;
+            float bw = Math.max(1f, slot * .55f);
+            java.util.Calendar day = java.util.Calendar.getInstance();
+            day.add(java.util.Calendar.DAY_OF_MONTH, -(n - 1));
+            for (int i = 0; i < n; i++) {
+                boolean today = i == n - 1;
+                float ratio = Math.max(0f, Math.min(1f, bars[i] / 100f));
+                float cx = left + slot * (i + .5f);
+                float t = bottom - Math.max(h * .025f, (bottom - top) * ratio);
+                fill(today ? accent : withAlpha(strong, ratio > 0f ? 0x66 : 0x22));
+                c.drawRoundRect(cx - bw / 2f, t, cx + bw / 2f, bottom, bw * .3f, bw * .3f, paint);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setTypeface(today
+                        ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                        : android.graphics.Typeface.DEFAULT);
+                fill(today ? accent : muted);
+                int dow = day.get(java.util.Calendar.DAY_OF_WEEK) - 1;
+                c.drawText(String.valueOf(WEEKDAY_INITIALS.charAt(dow)), cx, letterY, paint);
+                day.add(java.util.Calendar.DAY_OF_MONTH, 1);
             }
-            float railY = h * .88f;
-            float railW = Math.max(2f, h * .035f);
-            stroke(withAlpha(strong, 0x2A), railW);
-            c.drawLine(left, railY, right, railY, paint);
-            if (descriptor.progress > 0) {
-                stroke(accent, railW);
-                c.drawLine(left, railY, left + (right - left) * descriptor.progress / 100f, railY, paint);
+        }
+
+        /** Width of {@link #drawEnergyFigure} for the same text and size. */
+        private float energyFigureWidth(String number, float size) {
+            int sep = decimalSeparator(number);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(readableTextPx, size));
+            float wInt = paint.measureText(sep < 0 ? number : number.substring(0, sep));
+            if (sep < 0) return wInt;
+            paint.setTextSize(Math.max(compactTextPx, size * .5f));
+            return wInt + paint.measureText(number.substring(sep));
+        }
+
+        /** Big figure in the climate-setpoint style: integer full size, decimals at half. Returns the end x. */
+        private float drawEnergyFigure(android.graphics.Canvas c, String number, float x, float baseline,
+                float size, int color) {
+            int sep = decimalSeparator(number);
+            paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(readableTextPx, size));
+            fill(color);
+            String whole = sep < 0 ? number : number.substring(0, sep);
+            c.drawText(whole, x, baseline, paint);
+            x += paint.measureText(whole);
+            if (sep >= 0) {
+                paint.setTextSize(Math.max(compactTextPx, size * .5f));
+                String frac = number.substring(sep);
+                c.drawText(frac, x, baseline, paint);
+                x += paint.measureText(frac);
             }
+            return x;
+        }
+
+        /** "18.6 km/L" / "28 min": value in strong, the rest in muted at the compact size. */
+        private void drawEnergyRowText(android.graphics.Canvas c, String text, float x, float baseline,
+                float h, int strong, int muted) {
+            drawEnergyRowText(c, text, x, baseline, h, strong, muted, 1f, Float.POSITIVE_INFINITY);
+        }
+
+        private void drawEnergyRowText(android.graphics.Canvas c, String text, float x, float baseline,
+                float h, int strong, int muted, float textScale, float maxWidth) {
+            int space = text.indexOf(' ');
+            String value = space < 0 ? text : text.substring(0, space);
+            String rest = space < 0 ? "" : text.substring(space);
+            float valueSize = Math.max(readableTextPx, h * .15f * textScale);
+            float restSize = Math.max(compactTextPx, h * .11f * textScale);
+            float width = energyFooterLabelWidthAt(text, valueSize, restSize);
+            if (width > maxWidth && width > 0f && maxWidth < Float.POSITIVE_INFINITY) {
+                float shrink = maxWidth / width;
+                valueSize = Math.max(compactTextPx, valueSize * shrink);
+                restSize = Math.max(compactTextPx * .85f, restSize * shrink);
+            }
+            paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(valueSize);
+            fill(strong);
+            c.drawText(value, x, baseline, paint);
+            if (rest.isEmpty()) return;
+            float vx = x + paint.measureText(value);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTextSize(restSize);
+            fill(muted);
+            c.drawText(rest, vx, baseline, paint);
+        }
+
+        private float energyFooterLabelWidth(String text, float h, float textScale) {
+            return energyFooterLabelWidthAt(text,
+                    Math.max(readableTextPx, h * .15f * textScale),
+                    Math.max(compactTextPx, h * .11f * textScale));
+        }
+
+        private float energyFooterLabelWidthAt(String text, float valueSize, float restSize) {
+            if (text == null || text.isEmpty()) return 0f;
+            int space = text.indexOf(' ');
+            String value = space < 0 ? text : text.substring(0, space);
+            String rest = space < 0 ? "" : text.substring(space);
+            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(valueSize);
+            float w = paint.measureText(value);
+            if (!rest.isEmpty()) {
+                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTextSize(restSize);
+                w += paint.measureText(rest);
+            }
+            return w;
+        }
+
+        private void drawEnergyBolt(android.graphics.Canvas c, float cx, float cy, float size, int color) {
+            float s = size / 24f;
+            android.graphics.Path p = new android.graphics.Path();
+            p.moveTo(cx + 1f * s, cy - 11f * s);
+            p.lineTo(cx - 8f * s, cy + 2f * s);
+            p.lineTo(cx - 1f * s, cy + 2f * s);
+            p.lineTo(cx - 2f * s, cy + 11f * s);
+            p.lineTo(cx + 8f * s, cy - 2f * s);
+            p.lineTo(cx + 1f * s, cy - 2f * s);
+            p.close();
+            fill(color);
+            c.drawPath(p, paint);
+        }
+
+        private float unitWidth(String unit, float size) {
+            if (unit == null || unit.isEmpty()) return 0f;
+            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTextSize(Math.max(compactTextPx, size));
+            return paint.measureText(unit);
+        }
+
+        private int decimalSeparator(String number) {
+            for (int i = 0; i < number.length(); i++) {
+                char ch = number.charAt(i);
+                if (ch == '.' || ch == ',') return i;
+            }
+            return -1;
         }
 
         private void drawNavigation(android.graphics.Canvas c, float w, float h,
@@ -4678,6 +5008,15 @@ public final class MainActivity extends Activity {
     private static final float LAUNCHER_STRIP_HEIGHT_DP = 148f;
     /** App-name caption under dock icons. Owner exception to the 18sp floor so more apps fit. */
     private static final float DOCK_CAPTION_SP = 16f;
+    /** Weekday initials indexed by {@code Calendar.DAY_OF_WEEK - 1} (Sunday first). */
+    private static final String WEEKDAY_INITIALS = "DSTQQSS";
+    private static final String ENERGY_FUEL_GLYPH =
+            "M 4 21 L 4 5 C 4 4 5 3 6 3 L 12 3 C 13 3 14 4 14 5 L 14 21 Z"
+            + " M 6 6 L 12 6 L 12 10 L 6 10 Z M 3 21 L 15 21"
+            + " M 14 9 L 17 9 C 18 9 18 10 18 11 L 18 16 C 18 17 19 18 20 17 C 21 17 21 16 21 15 L 21 8 L 18 5";
+    private static final String ENERGY_CLOCK_GLYPH =
+            "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z"
+            + " M 12 7 L 12 12 L 15.5 14";
     /** Breathing room between the widget boards and the dock strip. */
     private static final float SLOT_DOCK_GAP_DP = 16f;
 
@@ -9760,7 +10099,7 @@ public final class MainActivity extends Activity {
         QuickCardGraphicView graphic = new QuickCardGraphicView(this, descriptor);
         boolean fullGraphicCard = "tires".equals(descriptor.id) || "status".equals(descriptor.id)
                 || "navigation".equals(descriptor.id) || "range".equals(descriptor.id)
-                || "climate".equals(descriptor.id);
+                || "climate".equals(descriptor.id) || "consumption".equals(descriptor.id);
         if (fullGraphicCard) {
             graphic.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                     0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f));
@@ -9784,22 +10123,19 @@ public final class MainActivity extends Activity {
         }
         content.addView(graphic);
 
-        boolean isConsumption = "consumption".equals(descriptor.id);
         boolean isPower = "power".equals(descriptor.id);
-        boolean railFigure = isPower || isConsumption;
+        boolean railFigure = isPower;
         android.widget.LinearLayout copy = new android.widget.LinearLayout(this);
         copy.setOrientation(android.widget.LinearLayout.VERTICAL);
         // Power: pack figure + detail at the bottom so the big number sits right above its labels.
-        // Consumption: big figure slightly up in its original position, 2nd line aligned in remaining space.
-        copy.setGravity(isPower ? android.view.Gravity.BOTTOM
-                : (isConsumption ? android.view.Gravity.TOP : android.view.Gravity.CENTER_VERTICAL));
+        copy.setGravity(isPower ? android.view.Gravity.BOTTOM : android.view.Gravity.CENTER_VERTICAL);
         copy.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                 0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
         android.widget.TextView primary = new android.widget.TextView(this);
         primary.setTag("quickValue");
         primary.setText(quickVisualPrimaryText(descriptor));
-        // Power / CONSUMO share the climate setpoint scale (decimal at 50%).
+        // Power uses the climate setpoint scale (decimal at 50%).
         primary.setTextSize(railFigure ? 40f
                 : "clock".equals(descriptor.id) ? 24f : ("wallpaper".equals(descriptor.id) ? 18.5f : 21f));
         primary.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
@@ -9814,9 +10150,6 @@ public final class MainActivity extends Activity {
             android.widget.LinearLayout.LayoutParams primaryLp = new android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (isConsumption) {
-                primaryLp.topMargin = Math.round(5 * density);
-            }
             primary.setLayoutParams(primaryLp);
             // Digits have no descenders, but the TextView still reserves the font
             // descent under the baseline. Pull labels partway into that band so
@@ -9842,21 +10175,13 @@ public final class MainActivity extends Activity {
         // Three 18sp lines under the primary are all a 124dp card holds.
         detail.setMaxLines(3);
         detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        if (isConsumption) {
-            detail.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
-            android.widget.LinearLayout.LayoutParams detailLp = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    0, 1f);
-            detail.setLayoutParams(detailLp);
-        } else {
-            android.widget.LinearLayout.LayoutParams detailLp = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            detailLp.topMargin = railFigure
-                    ? -Math.round(railFigurePullUp)
-                    : Math.round(3 * density);
-            detail.setLayoutParams(detailLp);
-        }
+        android.widget.LinearLayout.LayoutParams detailLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        detailLp.topMargin = railFigure
+                ? -Math.round(railFigurePullUp)
+                : Math.round(3 * density);
+        detail.setLayoutParams(detailLp);
         copy.addView(detail);
         content.addView(copy);
         card.addView(content);
@@ -9970,7 +10295,8 @@ public final class MainActivity extends Activity {
         if ("power".equals(id)) return 318;
         if ("navigation".equals(id)) return 286;
         if ("roof".equals(id)) return 286;
-        if ("status".equals(id) || "tires".equals(id) || "consumption".equals(id)) return 270;
+        if ("status".equals(id) || "tires".equals(id) || "climate".equals(id)) return 270;
+        if ("consumption".equals(id)) return 286;
         if ("range".equals(id)) return 258;
         if ("wallpaper".equals(id)) return 248;
         if ("clock".equals(id)) return 224;
