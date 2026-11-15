@@ -837,7 +837,7 @@ window.HavalSplash = (function () {
                         <span class="leg-sub">SOC DA BATERIA</span>
                       </div>
                       <div class="fuel">
-                        <div class="leg-head"><span>COMBUSTÃO</span><span>{{ wg.rangeFuelLvl }}</span></div>
+                        <div class="leg-head"><span>COMB.</span><span>{{ wg.rangeFuelLvl }}</span></div>
                         <strong>{{ wg.rangeFuel }}<small>{{ wg.rangeUnit }}</small></strong>
                         <span class="leg-sub">TANQUE</span>
                       </div>
@@ -8344,7 +8344,9 @@ window.HavalSplash = (function () {
     .hv-range-split .fuel { background:#f2994a; box-shadow:0 0 10px rgba(242,153,74,.38); }
     .hv-range-legend { display:grid; grid-template-columns:1fr 1fr; gap:8px; min-width:0; }
     .hv-range-legend > div { min-width:0; overflow:hidden; padding:7px 9px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid var(--hv-widget-border); display:flex; flex-direction:column; gap:3px; }
-    .hv-range-legend .leg-head { display:flex; align-items:center; justify-content:space-between; font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
+    .hv-range-legend .leg-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
+    .hv-range-legend .leg-head > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hv-range-legend .leg-head > span:last-child { flex-shrink:0; }
     .hv-range-legend .ev .leg-head { color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); }
     .hv-range-legend .fuel .leg-head { color:#f2994a; }
     .hv-range-legend strong { font-size:var(--hv-fp-body); line-height:1.1; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; display:flex; align-items:baseline; gap:2px; }
