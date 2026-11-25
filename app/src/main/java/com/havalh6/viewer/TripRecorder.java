@@ -66,6 +66,13 @@ final class TripRecorder implements TripEngine.Listener {
             TripSetting.KEY_DRIVE_MODE, TripSetting.KEY_POWER_MODE, TripSetting.KEY_RESERVE, TripSetting.KEY_SOC_TARGET));
 
     private static TripRecorder instance;
+    /** A trip is open right now (TripEngine opened one and has not closed or discarded it). Read
+     *  by CameraRecorder's "durante as viagens" mode; nothing else depends on it. */
+    private static volatile boolean tripOpen;
+
+    static boolean tripOpen() {
+        return tripOpen;
+    }
 
     private final Context app;
     private final HandlerThread thread;
@@ -416,6 +423,7 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripOpened(long startMs) {
+        tripOpen = true;
         synchronized (pending) {
             pending.clear();
             pendingStartMs = startMs;
@@ -439,6 +447,7 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripClosed(TripSummary summary) {
+        tripOpen = false;
         TripStore s = store;
         if (s == null) return;
         flushPoints();
@@ -475,6 +484,7 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripDiscarded(long startMs) {
+        tripOpen = false;
         TripStore s = store;
         synchronized (pending) {
             pending.clear();

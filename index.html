@@ -1118,6 +1118,9 @@ window.HavalSplash = (function () {
               <div class="hv-widget-stub-title">{{ wg.cameraTitle }}</div>
               <div class="hv-widget-stub-hint">{{ wg.cameraHint }}</div>
             </div>
+            <sc-if value="{{ wg.cameraRecHit }}" hint-placeholder-val="{{ false }}">
+              <button type="button" class="hv-cam-rec-hit" onClick="{{ wg.onCameraRec }}" aria-label="Gravar ou parar a gravação"></button>
+            </sc-if>
           </sc-if>
           <sc-if value="{{ wg.isMap }}" hint-placeholder-val="{{ false }}">
             <div class="hv-widget-stub hv-stream-widget">
@@ -1601,6 +1604,9 @@ window.HavalSplash = (function () {
         <button type="button" class="{{ desksTabCardsClass }}" onClick="{{ desksOpenCards }}">Barra</button>
         <button type="button" class="{{ desksTabWidgetsClass }}" onClick="{{ desksOpenWidgets }}">Widgets</button>
         <button type="button" class="{{ desksTabAppearanceClass }}" onClick="{{ desksOpenAppearance }}">Aparência</button>
+        <sc-if value="{{ desksShowData }}" hint-placeholder-val="{{ false }}">
+          <button type="button" class="{{ desksTabDataClass }}" onClick="{{ desksOpenData }}">Dados</button>
+        </sc-if>
         <button type="button" class="{{ desksTabCarSettingsClass }}" onClick="{{ desksOpenCarSettings }}">Modelo 3D</button>
       </div>
       <span class="hv-desks-chrome-sep" aria-hidden="true"></span>
@@ -1708,6 +1714,44 @@ window.HavalSplash = (function () {
               <span class="hv-widget-thumb-sub">{{ pi.subLabel }}</span>
             </button>
           </sc-for>
+        </div>
+      </sc-if>
+      <sc-if value="{{ studioIsData }}" hint-placeholder-val="{{ false }}">
+        <div class="hv-studio-columns hv-rec-tab">
+          <div>
+            <div class="hv-studio-label">GRAVAÇÃO DA CÂMERA</div>
+            <div class="hv-studio-chip-row">
+              <sc-for list="{{ recModeItems }}" as="rm" hint-placeholder-count="3"><button type="button" class="{{ rm.cls }}" onClick="{{ rm.onClick }}">{{ rm.label }}</button></sc-for>
+            </div>
+            <p class="hv-studio-note" lang="pt-BR">{{ recStatus }}</p>
+            <sc-if value="{{ recShowToggle }}" hint-placeholder-val="{{ false }}">
+              <div class="hv-studio-actions"><button type="button" class="{{ recToggleClass }}" onClick="{{ recToggle }}">{{ recToggleLabel }}</button></div>
+            </sc-if>
+            <div class="hv-studio-label">MANTER POR</div>
+            <div class="hv-studio-chip-row">
+              <sc-for list="{{ recDayItems }}" as="rd" hint-placeholder-count="5"><button type="button" class="{{ rd.cls }}" onClick="{{ rd.onClick }}">{{ rd.label }}</button></sc-for>
+            </div>
+            <div class="hv-studio-label">ESPAÇO MÁXIMO</div>
+            <div class="hv-studio-chip-row">
+              <sc-for list="{{ recMbItems }}" as="rb" hint-placeholder-count="5"><button type="button" class="{{ rb.cls }}" onClick="{{ rb.onClick }}">{{ rb.label }}</button></sc-for>
+            </div>
+            <p class="hv-studio-note" lang="pt-BR">{{ recSpaceNote }}</p>
+          </div>
+          <div>
+            <div class="hv-studio-label">GRAVAÇÕES</div>
+            <div class="hv-rec-list slim-scrollbar">
+              <sc-for list="{{ recClips }}" as="rc" hint-placeholder-count="0">
+                <div class="hv-rec-row">
+                  <span class="hv-rec-when">{{ rc.when }}</span>
+                  <span class="hv-rec-size">{{ rc.size }}</span>
+                  <button type="button" class="hv-rec-keep {{ rc.keepClass }}" onClick="{{ rc.onKeep }}" aria-label="{{ rc.keepLabel }}" title="{{ rc.keepLabel }}">★</button>
+                  <button type="button" class="hv-rec-del" onClick="{{ rc.onDelete }}" aria-label="Excluir gravação" title="Excluir">×</button>
+                </div>
+              </sc-for>
+            </div>
+            <sc-if value="{{ recEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-studio-note" lang="pt-BR">Nenhuma gravação ainda.</p></sc-if>
+            <p class="hv-studio-note" lang="pt-BR">{{ recPrivacyNote }}</p>
+          </div>
         </div>
       </sc-if>
       <sc-if value="{{ studioIsAppearance }}" hint-placeholder-val="{{ false }}">
@@ -3509,6 +3553,25 @@ window.HavalSplash = (function () {
     /* opacity, NOT visibility: the stub carries the tap that changes the camera view, and a
        visibility:hidden element takes no touches - the tap fell through to nothing. */
     .hv-widget-card.hv-stream-on .hv-widget-stub { opacity: 0; }
+    /* The record badge is drawn natively over the picture's bottom-right corner
+       (MainActivity.applyStreamBadge); this invisible button under it takes the touch. Not the
+       top: the transparent .hv-chrome-main strip overlaps the first row and swallows taps there. */
+    .hv-cam-rec-hit {
+      position: absolute; bottom: 0; right: 0; width: 124px; height: 52px; z-index: 2;
+      background: transparent; border: 0; padding: 0; margin: 0; -webkit-tap-highlight-color: transparent;
+    }
+    .hv-rec-list { max-height: 330px; overflow-y: auto; margin: 10px 0 12px; }
+    .hv-rec-row {
+      display: grid; grid-template-columns: 1fr auto 44px 44px; align-items: center; gap: 8px;
+      min-height: 48px; border-bottom: 1px solid var(--hv-widget-border);
+      font-size: var(--hv-fp-body); color: var(--hv-text-primary, inherit);
+    }
+    .hv-rec-size { color: var(--hv-text-secondary); font-size: var(--hv-fp-label); }
+    .hv-rec-row button {
+      height: 40px; border-radius: 10px; border: 1px solid var(--hv-widget-border);
+      background: transparent; color: var(--hv-text-secondary); font-size: 20px;
+    }
+    .hv-rec-row button.on { color: #f5c542; border-color: #f5c542; }
     .hv-wallpaper {
       position: absolute;
       inset: 0;
@@ -10217,7 +10280,11 @@ const STREAM_WIDGET_TYPES = ['camera', 'map'];
 const CAMERA_TAP_HINT = 'Clique para alternar o modo de câmera';
 const CAMERA_TAP_HINT_KEY = 'h6_cameraTapHintSeen';
 const CAMERA_VARIANT_LABELS = { birdseye: '360°', camera: 'Câmera', full: '360° + câmera' };
-const H6_STUDIO_TABS = ['desktops', 'cards', 'widgets', 'appearance', 'clock'];
+const H6_STUDIO_TABS = ['desktops', 'cards', 'widgets', 'appearance', 'clock', 'data'];
+// Layout manager -> Dados: camera recording (CameraRecorder). Choices match CameraRecorder.*_CHOICES.
+const REC_MODES = [['off', 'Desligada'], ['manual', 'Manual'], ['trip', 'Durante as viagens']];
+const REC_DAY_CHOICES = [1, 3, 7, 14, 30];
+const REC_MB_CHOICES = [1024, 2048, 5120, 10240, 20480];
 // Layout manager → Cards & widgets explains each half in the driver's language.
 const H6_STUDIO_EXPLAIN_CARDS = 'Toque para adicionar à barra.';
 const H6_STUDIO_EXPLAIN_WIDGETS = 'Escolha o widget e a posição.';
@@ -30060,6 +30127,7 @@ class Component extends DCLogic {
     this._startRangeForecastReporter();
     this._streamViewsTimer = setInterval(() => {
       this._pollImpulseStreams();
+      this._pollRecorder();
       this._syncStreamViews();
     }, 500);
     // Keep the legacy/native widget channel pointed at the active desktop.
@@ -42073,6 +42141,15 @@ class Component extends DCLogic {
       desksTabCardsClass: tab === 'cards' ? 'on' : '',
       desksTabWidgetsClass: tab === 'widgets' ? 'on' : '',
       desksTabAppearanceClass: tab === 'appearance' ? 'on' : '',
+      desksTabDataClass: tab === 'data' ? 'on' : '',
+      // Only camera recording lives in Dados for now, and it needs Impulse's camera stream.
+      desksShowData: this._streamWidgetsOffered() || tab === 'data',
+      desksOpenData: (ev) => {
+        this._cardControlEvent(ev);
+        this._desksSession = false;
+        this._setStudioTab('data');
+        this._refreshRecordings();
+      },
       desksTabCarSettingsClass: '',
       desksOpenCards: (ev) => {
         this._cardControlEvent(ev);
@@ -42216,7 +42293,9 @@ class Component extends DCLogic {
       desktopStudioClass: (studioOpen && tab !== 'desktops' ? 'on ' : '') + 'tab-' + tab,
       desktopStudioBackdropClass: studioOpen && tab !== 'desktops' ? 'on' : '',
       closeDesktopStudio: () => this._closeDesktopStudioFramedOrAll(),
-      studioTitle: tab === 'appearance' ? 'Aparência' : 'Cards e widgets',
+      studioTitle: tab === 'appearance' ? 'Aparência' : (tab === 'data' ? 'Dados' : 'Cards e widgets'),
+      studioIsData: tab === 'data',
+      ...(studioOpen && tab === 'data' ? this._recorderStudioFields() : {}),
       studioTitleDisplay: tab === 'clock' ? 'none' : 'block',
       studioSegTabsDisplay: (tab === 'cards' || tab === 'widgets') ? 'flex' : 'none',
       studioTabCardsClass: tab === 'cards' ? 'on' : '',
@@ -42414,6 +42493,8 @@ class Component extends DCLogic {
       cameraHint: !this._streamWidgetsOffered() ? 'Indisponível'
         : (state === STREAM_STATE_LIVE ? ''
           : (state === STREAM_STATE_AVAILABLE ? 'Conectando…' : 'Câmera indisponível')),
+      cameraRecHit: this._recorderState().mode !== 'off' && this._streamWidgetsOffered(),
+      onCameraRec: (ev) => this._toggleRecording(ev),
       // The picture is a native view over the card that takes no touches, so a tap lands here.
       onCameraTap: (ev) => {
         this._cardControlEvent(ev);
@@ -42448,6 +42529,146 @@ class Component extends DCLogic {
     try { localStorage.setItem('h6_mapHideIdle', this._mapHideIdleFlag ? '1' : '0'); } catch (e) {}
     // A user tap: one commit to redraw the card and its menu label.
     this.setState({ widgetMenuId: null, widgetMenuSide: null });
+  }
+
+  // ── CAMERA RECORDING (CameraRecorder; Layout manager -> Dados) ──────────────
+  //
+  // Native owns the recording; the page only shows it and sets the policy. The state is read on
+  // the stream timer as a string and commits only when the Dados tab is open and it changed, or
+  // when the mode changed (the CÂMERA card shows its record button only when recording is on).
+
+  _recorderBridge() {
+    const b = window.AppLauncherBridge;
+    return b && typeof b.getRecorderState === 'function' ? b : null;
+  }
+
+  _recorderState() {
+    return this._recorder || { mode: 'off', state: 'idle', error: '', since: 0, segments: 0, maxDays: 7, maxMb: 2048 };
+  }
+
+  _pollRecorder() {
+    const b = this._recorderBridge();
+    if (!b) return;
+    let json = '';
+    try { json = b.getRecorderState() || ''; } catch (e) { return; }
+    if (!json || json === this._recorderJson) return;
+    const before = this._recorderState();
+    let next = null;
+    try { next = JSON.parse(json); } catch (e) { return; }
+    this._recorderJson = json;
+    this._recorder = next;
+    const tabOpen = this.state.desktopStudioOpen && this.state.desktopStudioTab === 'data';
+    if (tabOpen && next.segments !== before.segments) this._refreshRecordings(true);
+    if (tabOpen || next.mode !== before.mode) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
+    this._syncStreamViews(); // the badge
+  }
+
+  /** Re-read the clip list (Dados tab open, or after starring / deleting). */
+  _refreshRecordings(noCommit) {
+    const b = this._recorderBridge();
+    if (!b || typeof b.listRecordings !== 'function') return;
+    try { this._recordings = JSON.parse(b.listRecordings() || '{}') || {}; } catch (e) { this._recordings = {}; }
+    if (!noCommit) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
+  }
+
+  _setRecorderPolicy(patch, ev) {
+    this._cardControlEvent(ev);
+    const b = this._recorderBridge();
+    if (!b) return;
+    const cur = this._recorderState();
+    const next = Object.assign({ mode: cur.mode, maxDays: cur.maxDays, maxMb: cur.maxMb }, patch);
+    try { b.setRecorderPolicy(JSON.stringify(next)); } catch (e) {}
+    // Optimistic, so the chip moves on this tap; the next poll brings the native truth.
+    this._recorder = Object.assign({}, cur, next);
+    this._recorderJson = null;
+    this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
+    setTimeout(() => this._refreshRecordings(), 400);
+  }
+
+  _toggleRecording(ev) {
+    this._cardControlEvent(ev);
+    const b = this._recorderBridge();
+    if (!b || typeof b.setRecording !== 'function') return;
+    const st = this._recorderState();
+    if (st.mode === 'off') return;
+    try { b.setRecording(!(st.state === 'recording' || st.state === 'starting')); } catch (e) {}
+    this._recorderJson = null;
+    setTimeout(() => this._pollRecorder(), 150);
+  }
+
+  _fmtBytes(n) {
+    const v = Number(n) || 0;
+    if (v >= 1024 * 1024 * 1024) return (v / (1024 * 1024 * 1024)).toFixed(1).replace('.', ',') + ' GB';
+    return Math.max(0, Math.round(v / (1024 * 1024))) + ' MB';
+  }
+
+  _recorderStatusText(st) {
+    if (st.mode === 'off') return 'Desligada: nada é gravado.';
+    if (st.state === 'recording') {
+      const d = new Date(Number(st.since) || Date.now());
+      const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      return 'Gravando desde ' + hm + ' · trechos de 1 minuto.';
+    }
+    if (st.state === 'starting') return 'Iniciando a gravação…';
+    if (st.error === 'permission') return 'Sem permissão de armazenamento: conceda-a ao Impulse Launcher e tente de novo.';
+    if (st.error === 'waiting') return 'Aguardando a câmera.';
+    if (st.error === 'encoder') return 'O codificador de vídeo falhou; tentando de novo.';
+    if (st.error === 'storage') return 'Não foi possível criar a pasta de gravações.';
+    if (st.mode === 'trip') return 'Grava sozinha durante as viagens. Toque em GRAVAR para começar agora.';
+    return 'Parada. Toque em GRAVAR aqui ou no canto do widget CÂMERA.';
+  }
+
+  _recorderStudioFields() {
+    const st = this._recorderState();
+    const list = this._recordings || {};
+    const clips = Array.isArray(list.clips) ? list.clips : [];
+    const on = st.state === 'recording' || st.state === 'starting';
+    const chip = (active) => (active ? 'on' : '');
+    return {
+      recModeItems: REC_MODES.map(([key, label]) => ({
+        label, cls: chip(st.mode === key), onClick: (ev) => this._setRecorderPolicy({ mode: key }, ev),
+      })),
+      recStatus: this._recorderStatusText(st),
+      recShowToggle: st.mode !== 'off',
+      recToggleLabel: on ? 'PARAR' : 'GRAVAR',
+      recToggleClass: on ? 'on' : '',
+      recToggle: (ev) => this._toggleRecording(ev),
+      recDayItems: REC_DAY_CHOICES.map((d) => ({
+        label: d === 1 ? '1 dia' : d + ' dias', cls: chip(st.maxDays === d),
+        onClick: (ev) => this._setRecorderPolicy({ maxDays: d }, ev),
+      })),
+      recMbItems: REC_MB_CHOICES.map((mb) => ({
+        label: (mb / 1024) + ' GB', cls: chip(st.maxMb === mb),
+        onClick: (ev) => this._setRecorderPolicy({ maxMb: mb }, ev),
+      })),
+      recSpaceNote: 'Usando ' + this._fmtBytes(list.usedBytes) + ' de ' + this._fmtBytes((st.maxMb || 0) * 1024 * 1024)
+        + ' · ' + this._fmtBytes(list.freeBytes) + ' livres. As mais antigas saem primeiro.',
+      recClips: clips.slice(0, 60).map((c) => {
+        const d = new Date(Number(c.start) || 0);
+        const two = (n) => String(n).padStart(2, '0');
+        return {
+          when: two(d.getDate()) + '/' + two(d.getMonth() + 1) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()),
+          size: this._fmtBytes(c.bytes),
+          keepClass: c.kept ? 'on' : '',
+          keepLabel: c.kept ? 'Salva: não é apagada sozinha' : 'Salvar: não apagar sozinha',
+          onKeep: (ev) => {
+            this._cardControlEvent(ev);
+            const b = this._recorderBridge();
+            if (b && typeof b.keepRecording === 'function') { try { b.keepRecording(c.name, !c.kept); } catch (e) {} }
+            this._refreshRecordings();
+          },
+          onDelete: (ev) => {
+            this._cardControlEvent(ev);
+            const b = this._recorderBridge();
+            if (b && typeof b.deleteRecording === 'function') { try { b.deleteRecording(c.name); } catch (e) {} }
+            this._refreshRecordings();
+          },
+        };
+      }),
+      recEmpty: !clips.length,
+      recPrivacyNote: 'As gravações ficam só neste carro, em ' + String(list.dir || '/sdcard/HavalH6Viewer/recordings')
+        .replace(/^\/storage\/emulated\/0(?=\/|$)/, '/sdcard') + '. As salvas (★) não são apagadas automaticamente.',
+    };
   }
 
   /** One sync now and one shortly after a commit: a popup that animates in is not over the card on frame one. */
@@ -42520,6 +42741,8 @@ class Component extends DCLogic {
     // Placement and the studio replace the board outright: nothing to keep warm under them.
     const away = !!this.state.desktopStudioOpen || !!this.state.widgetPlaceType;
     const tapHint = this._cameraTapHintSeen() ? '' : CAMERA_TAP_HINT;
+    const rec = this._recorderState();
+    const recOn = rec.state === 'recording' || rec.state === 'starting';
     if (document.visibilityState === 'visible' && !away && this._streamWidgetsOffered()) {
       const byId = {};
       (this._board('left', 'appCar').items || []).forEach((it) => { byId[it.id] = it; });
@@ -42549,6 +42772,9 @@ class Component extends DCLogic {
           hidden: this._streamCardCovered(el, r),
           // Drawn natively over the picture: page text under a native view cannot show.
           hint: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE ? tapHint : '',
+          // The record badge, same reason; .hv-cam-rec-hit under it takes the touch.
+          badge: type === 'camera' && rec.mode !== 'off' ? (recOn ? '● REC' : '● GRAVAR') : '',
+          badgeOn: recOn,
         });
       }
     }
@@ -49943,8 +50169,9 @@ class Component extends DCLogic {
       showEdit: item.type === 'profile' || item.type === 'graphs' || item.type === 'climate'
         || item.type === 'consumption' || item.type === 'status'
         || item.type === 'driving' || item.type === 'power' || item.type === 'clock' || item.type === 'range'
-        || item.type === 'map',
+        || item.type === 'map' || item.type === 'camera',
       editLabel: item.type === 'map' ? (this._mapHideIdle() ? 'MOSTRAR SEMPRE' : 'OCULTAR SEM ROTA')
+        : item.type === 'camera' ? 'GRAVAÇÕES'
         : item.type === 'profile' ? 'PERSONALIZAR'
         : (item.type === 'clock' ? 'PERSONALIZAR' : ((item.type === 'climate' || item.type === 'consumption'
           || item.type === 'status' || item.type === 'driving'
@@ -50024,6 +50251,13 @@ class Component extends DCLogic {
       view.onEdit = (ev) => {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         this._toggleMapHideIdle();
+      };
+    } else if (item.type === 'camera') {
+      view.onEdit = (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        this._dismissWidgetMenu();
+        this._openDesktopStudio('data');
+        this._refreshRecordings();
       };
     } else if (item.type === 'climate' || item.type === 'consumption' || item.type === 'status' || item.type === 'power' || item.type === 'range') {
       view.onEdit = (ev) => {

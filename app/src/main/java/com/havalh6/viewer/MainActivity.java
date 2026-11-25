@@ -797,6 +797,41 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> applyStreamViews(json));
         }
 
+        // ── Camera recording (CameraRecorder). Files stay on this car. ──
+
+        /** Page timer: {"mode","state","error","since","segments","maxDays","maxMb"}. */
+        @JavascriptInterface
+        public String getRecorderState() {
+            return CameraRecorder.get(MainActivity.this).stateJson();
+        }
+
+        /** Layout manager -> Dados: the clips, newest first, and the space they use. */
+        @JavascriptInterface
+        public String listRecordings() {
+            return CameraRecorder.get(MainActivity.this).listJson();
+        }
+
+        @JavascriptInterface
+        public void setRecorderPolicy(String json) {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).setPolicy(json));
+        }
+
+        /** The record badge on a CÂMERA widget, or GRAVAR / PARAR in the tab. */
+        @JavascriptInterface
+        public void setRecording(boolean on) {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).setRecording(on));
+        }
+
+        @JavascriptInterface
+        public boolean keepRecording(String name, boolean on) {
+            return CameraRecorder.get(MainActivity.this).keep(name, on);
+        }
+
+        @JavascriptInterface
+        public boolean deleteRecording(String name) {
+            return CameraRecorder.get(MainActivity.this).delete(name);
+        }
+
         /** Open (true) or close the OEM surround view, through Impulse. */
         @JavascriptInterface
         public void setSurroundView(boolean open) {
@@ -4503,6 +4538,8 @@ public final class MainActivity extends Activity {
     private final java.util.LinkedHashMap<String, StreamView> streamViews = new java.util.LinkedHashMap<>();
     /** The page's one-line tip over a stream picture ("Clique para alternar..."), by widget id. */
     private final java.util.HashMap<String, android.widget.TextView> streamHints = new java.util.HashMap<>();
+    /** The record badge in a CÂMERA picture's top-right corner, by widget id. */
+    private final java.util.HashMap<String, android.widget.TextView> streamBadges = new java.util.HashMap<>();
     /** TripExportProvider.impulse while this activity lives: the recorder's bridge thread calls it. */
     private final TripExportProvider.ImpulseShare tripExportImpulse = new TripExportProvider.ImpulseShare() {
         @Override
@@ -14339,6 +14376,7 @@ public final class MainActivity extends Activity {
                 for (StreamView v : streamViews.values()) {
                     if (v.stream.equals(stream)) v.sync();
                 }
+                if (StreamProtocol.STREAM_CAMERA.equals(stream)) CameraRecorder.get(MainActivity.this).sync();
                 publishImpulseSnapshot();
                 pushStreamStateToPage(stream, state);
             }
@@ -14351,6 +14389,7 @@ public final class MainActivity extends Activity {
                     if (!ready) v.forget();
                     v.sync();
                 }
+                CameraRecorder.get(MainActivity.this).onHubChanged(ready);
                 // The page offers or greys out CÂMERA / MAPA on this ("requer Impulse atualizado").
                 if (webView != null) {
                     webView.evaluateJavascript("window.__app&&__app._onImpulseHub&&__app._onImpulseHub("
@@ -14359,6 +14398,7 @@ public final class MainActivity extends Activity {
             }
         });
         impulseHub.connect();
+        CameraRecorder.get(this).setHub(impulseHub);
     }
 
     /**
@@ -14432,8 +14472,10 @@ public final class MainActivity extends Activity {
                 v.setVariant(variant);
                 v.setCornerRadius((float) o.optDouble("rad", 12) * scale);
                 v.setCovered(o.optBoolean("hidden", false));
+                String badge = o.optString("badge", "");
                 applyStreamHint(v, o.optString("hint", ""), left, top, w, h, scale,
-                        (float) o.optDouble("rad", 12) * scale);
+                        (float) o.optDouble("rad", 12) * scale, !badge.isEmpty());
+                applyStreamBadge(v, badge, o.optBoolean("badgeOn", false), left, top, w, h, scale);
             }
         } catch (org.json.JSONException e) {
             Log.w(TAG, "bad stream view list", e);
@@ -14446,6 +14488,8 @@ public final class MainActivity extends Activity {
     private void removeStreamView(String id) {
         android.widget.TextView hint = streamHints.remove(id);
         if (hint != null) rootLayout.removeView(hint);
+        android.widget.TextView badge = streamBadges.remove(id);
+        if (badge != null) rootLayout.removeView(badge);
         StreamView v = streamViews.remove(id);
         if (v == null) return;
         v.release();
@@ -14459,7 +14503,7 @@ public final class MainActivity extends Activity {
      * popup covers the card.
      */
     private void applyStreamHint(StreamView v, String text, int left, int top, int w, int h,
-                                 float scale, float radius) {
+                                 float scale, float radius, boolean aboveBadge) {
         android.widget.TextView t = streamHints.get(v.id);
         boolean show = !text.isEmpty() && !v.isCovered();
         if (!show) {
@@ -14491,7 +14535,8 @@ public final class MainActivity extends Activity {
         if (!text.contentEquals(t.getText())) t.setText(text);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * scale);
         int padH = Math.round(10 * scale);
-        int padB = Math.round(8 * scale);
+        // Clear of the record badge in the bottom-right corner when there is one.
+        int padB = Math.round((aboveBadge ? 40 : 8) * scale);
         t.setPadding(padH, 0, padH, padB);
         t.setVisibility(View.VISIBLE);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
@@ -14502,6 +14547,60 @@ public final class MainActivity extends Activity {
             lp.topMargin = top;
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
             t.setLayoutParams(lp);
+        }
+    }
+
+    /**
+     * The record badge: "● GRAVAR" idle, "● REC" with a red dot while recording. Drawn here for
+     * the same reason as the hint; the touch lands on the page's own (invisible) button at the
+     * same corner of the card (.hv-cam-rec-hit), so this view takes none. Bottom-right, not
+     * top-right: the page's transparent top chrome overlaps the first widget row and takes
+     * touches there (measured in the page: y 22-80 over a card starting at y 40).
+     */
+    private void applyStreamBadge(StreamView v, String text, boolean on, int left, int top, int w, int h,
+                                  float scale) {
+        android.widget.TextView b = streamBadges.get(v.id);
+        if (text.isEmpty() || v.isCovered()) {
+            if (b != null) b.setVisibility(View.GONE);
+            return;
+        }
+        if (b == null) {
+            b = new android.widget.TextView(this);
+            b.setTextColor(android.graphics.Color.WHITE);
+            b.setSingleLine(true);
+            b.setClickable(false);
+            b.setFocusable(false);
+            b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0x99000000);
+            bg.setCornerRadius(999f);
+            b.setBackground(bg);
+            streamBadges.put(v.id, b);
+            android.widget.TextView hint = streamHints.get(v.id);
+            int above = rootLayout.indexOfChild(hint != null ? hint : v) + 1;
+            rootLayout.addView(b, above, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        android.text.SpannableString s = new android.text.SpannableString(text);
+        if (text.startsWith("●")) {
+            s.setSpan(new android.text.style.ForegroundColorSpan(on ? 0xFFFF3B30 : 0xFFB0B6BE), 0, 1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        b.setText(s);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * scale);
+        int padH = Math.round(9 * scale);
+        int padV = Math.round(4 * scale);
+        b.setPadding(padH, padV, padH, padV);
+        b.setVisibility(View.VISIBLE);
+        int margin = Math.round(8 * scale);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+        int right = Math.max(0, rootLayout.getWidth() - (left + w) + margin);
+        int bottom = Math.max(0, rootLayout.getHeight() - (top + h) + margin);
+        if (lp.rightMargin != right || lp.bottomMargin != bottom) {
+            lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
+            lp.rightMargin = right;
+            lp.bottomMargin = bottom;
+            b.setLayoutParams(lp);
         }
     }
 
