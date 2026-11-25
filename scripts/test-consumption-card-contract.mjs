@@ -22,7 +22,8 @@ const SOURCE = {
   recorder: read('app/src/main/java/com/havalh6/viewer/TripRecorder.java'),
   provider: read('app/src/main/java/com/havalh6/viewer/TripExportProvider.java'),
   manifest: read('app/src/main/AndroidManifest.xml'),
-  gwm: read('app/src/main/java/com/havalh6/viewer/GwmRebootService.java'),
+  hub: read('app/src/main/java/com/havalh6/viewer/ImpulseHubClient.java'),
+  main: read('app/src/main/java/com/havalh6/viewer/MainActivity.java'),
   link: read('app/src/main/java/com/havalh6/viewer/TripExportLink.java'),
 };
 
@@ -198,17 +199,17 @@ const CHECKS = {
     return trips.includes('onClick: (ev) => (pick ? this._toggleEnergyTripPick(r.key, r.live, ev) : this._selectEnergyTrip(r.key, ev)),')
       && /if \(live\) return;/.test(toggle) && noCommit(method(html, '_energyExportText'));
   },
-  // The MMI ships the Bluetooth share unexported, so it is started through
-  // Shizuku, as root there: no shell, a share activity and an export zip only.
-  // content:// + grant: file:// opened the picker but the transfer could not read the zip.
-  'Shizuku share runs no shell and checks its arguments': ({ gwm }) => {
-    const body = javaMethod(gwm, 'public int shareFile(') || '';
-    return body.includes('!COMPONENT.matcher(component).matches()') && body.includes('!EXPORT_DIR.matcher(parent).matches()')
-      && body.includes('!TripExport.isZipName(zip.getName())') && body.includes('exec(new String[] {')
-      && body.includes('content://com.havalh6.viewer.tripexport/')
-      && body.includes('--grant-read-uri-permission')
-      && !body.includes('file://')
-      && !/"(sh|\/system\/bin\/sh)"|"-c"/.test(body);
+  // The MMI ships the Bluetooth share unexported, so it is started as root - by Impulse's hub
+  // now (ImpulseHubService.shareFile: no shell, content:// + grant, a share activity and an
+  // export zip only, authority taken from the VERIFIED caller). This app holds no Shizuku: the
+  // share must go to the hub with our caller token, and no shell may come back here.
+  'unexported share goes through Impulse, never a shell here': ({ hub, main }) => {
+    const call = javaMethod(hub, 'void shareFile(') || '';
+    const share = javaMethod(main, 'private void shareViaImpulse(') || '';
+    return call.includes('h.shareFile(caller.get(), component, path)')
+      && share.includes('hub.shareFile(component, path,')
+      && !/Runtime\.getRuntime\(\)\.exec\(/.test(main)
+      && !/rikka\.shizuku/.test(main);
   },
   // Exported Bluetooth share: ClipData carries the URI so the read grant follows the Intent.
   'bluetooth send grants the zip through ClipData': ({ provider }) => {
@@ -293,8 +294,8 @@ const MUTANTS = {
     '(only == null ? ",\\"totals\\":" + totalsJson()', '("" == null ? "" : ",\\"totals\\":" + totalsJson()') }),
   'selecting ticks saved trips only': (s) => ({ ...s, html: s.html.replace(
     '    if (live) return;\n    this._uiOnlySetState((st) => {', '    this._uiOnlySetState((st) => {') }),
-  'Shizuku share runs no shell and checks its arguments': (s) => ({ ...s, gwm: s.gwm.replace(
-    'content://com.havalh6.viewer.tripexport/', 'file://') }),
+  'unexported share goes through Impulse, never a shell here': (s) => ({ ...s, hub: s.hub.replace(
+    'h.shareFile(caller.get(), component, path)', 'h.shareFile(null, component, path)') }),
   'bluetooth send grants the zip through ClipData': (s) => ({ ...s, provider: s.provider.replace(
     'send.setClipData(ClipData.newRawUri(zipName, uri));\n', '') }),
   'export link answers only on Wi-Fi': (s) => ({ ...s, link: s.link.replace(

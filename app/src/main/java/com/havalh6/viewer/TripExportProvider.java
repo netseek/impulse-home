@@ -27,23 +27,23 @@ import java.util.Locale;
  *
  * <p>The Haval MMI ships that activity unexported (measured on the car,
  * 2026-10-25: "not exported from uid 1002"), so an app cannot start it. There
- * the share goes through {@link #shizuku}: the app's Shizuku user service
- * (GwmRebootService.shareFile) starts it with this provider's content:// URI
- * and a read grant, as Shizuku's user.
+ * the share goes through {@link #impulse}: Impulse's hub (ImpulseHubService.shareFile)
+ * starts it with this provider's content:// URI and a read grant, as Impulse's Shizuku
+ * user. This app no longer holds Shizuku itself.
  */
 public final class TripExportProvider extends ContentProvider {
     private static final String TAG = "H6Trip";
     static final String MIME = "application/zip";
 
-    /** Starts the share as Shizuku's user; set by MainActivity while it lives. */
-    interface ShizukuShare {
-        /** Shizuku is running (its grant is asked for on first use). */
+    /** Starts the share through Impulse; set by MainActivity while it lives. */
+    interface ImpulseShare {
+        /** Impulse's hub is connected and accepted this app. */
         boolean available();
 
         void share(String component, String path);
     }
 
-    static volatile ShizukuShare shizuku;
+    static volatile ImpulseShare impulse;
 
     static String authority(Context c) {
         return c.getPackageName() + ".tripexport";
@@ -133,12 +133,12 @@ public final class TripExportProvider extends ContentProvider {
         return null;
     }
 
-    /** A Bluetooth share this app can reach: exported, or through Shizuku. */
+    /** A Bluetooth share this app can reach: exported, or through Impulse. */
     static boolean canSendBluetooth(Context c) {
         ResolveInfo bt = bluetoothTarget(c);
         if (bt == null) return false;
         if (bt.activityInfo.exported) return true;
-        ShizukuShare s = shizuku;
+        ImpulseShare s = impulse;
         return s != null && s.available();
     }
 
@@ -149,7 +149,7 @@ public final class TripExportProvider extends ContentProvider {
         File zip = new File(new File(PersistBackup.dir(), TripExport.DIR), zipName);
         if (!zip.isFile()) return false;
         if (!bt.activityInfo.exported) {
-            ShizukuShare s = shizuku;
+            ImpulseShare s = impulse;
             if (s == null || !s.available()) return false;
             s.share(bt.activityInfo.packageName + "/" + bt.activityInfo.name, zip.getAbsolutePath());
             return true;

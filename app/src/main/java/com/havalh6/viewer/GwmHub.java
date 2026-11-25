@@ -3,7 +3,7 @@ package com.havalh6.viewer;
 /**
  * The GWM dock hub: five actions in a card the size of a bottom-left 2×1
  * widget (two columns, the lower row of the 6×2 board). Home opens the
- * BeanTechs app list. Reboot is a Shizuku shell command, not a package.
+ * BeanTechs app list. Reboot is not a package: Impulse runs it (ImpulseHubClient.reboot).
  */
 public final class GwmHub {
     private GwmHub() {}
@@ -12,11 +12,6 @@ public final class GwmHub {
     public static final String ENERGY = "com.beantechs.energyassistant";
     public static final String SYSTEM = "com.beantechs.settings";
     public static final String CAR = "com.beantechs.vehiclecenter";
-    /**
-     * Absolute path so the process does not depend on a shell PATH.
-     * Shizuku runs it as the same user that started Shizuku.
-     */
-    public static final String REBOOT_COMMAND = "/system/bin/reboot";
 
     public static final class Action {
         /** Package to launch, or null for {@link #reboot}. */

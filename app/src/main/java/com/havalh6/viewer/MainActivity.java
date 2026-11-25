@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import android.app.ActivityOptions;
 import android.widget.FrameLayout;
 import android.content.pm.PackageManager;
-import rikka.shizuku.Shizuku;
+import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -541,7 +541,6 @@ public final class MainActivity extends Activity {
 
     /** Packages the GWM hub can open. Reboot is not a package; see {@link GwmHub}. */
     private static final String[] PINNED_PACKAGES = GwmHub.packages();
-    private static final int SHIZUKU_REBOOT_REQUEST = 51;
     /** Extra scrolling-row GWM stubs on emulator when OEM packages are absent. */
     private static final String[][] EMULATOR_EXTRA_GWM_STUBS = {
         {"com.beantechs.fake.mediacenter", "Media Center"},
@@ -786,6 +785,26 @@ public final class MainActivity extends Activity {
          * Put the viewer's own chrome above the freeform windows while a menu is
          * open, instead of closing those windows to see it.
          */
+        /** Page timer: Impulse hub status and stream states, {"hub":N,"streams":{"camera":N,"map":N}}. */
+        @JavascriptInterface
+        public String getImpulseStreams() {
+            return impulseStreamsJson;
+        }
+
+        /** Page -> native: the camera/map widgets on screen (JSON list, CSS px). See applyStreamViews. */
+        @JavascriptInterface
+        public void setStreamViews(String json) {
+            mainHandler.post(() -> applyStreamViews(json));
+        }
+
+        /** Open (true) or close the OEM surround view, through Impulse. */
+        @JavascriptInterface
+        public void setSurroundView(boolean open) {
+            mainHandler.post(() -> {
+                if (impulseHub != null) impulseHub.setSurroundView(open, null);
+            });
+        }
+
         @JavascriptInterface
         public void setChromeOnTop(boolean onTop) {
             mainHandler.post(() -> applyChromeOnTop(onTop));
@@ -4475,40 +4494,28 @@ public final class MainActivity extends Activity {
      * on the strip.
      */
     private MotionTrailLayout gwmHubItem;
-    private boolean shizukuRebootListening;
-    private android.content.ServiceConnection gwmRebootConnection;
-    /** Waiting for the Shizuku grant: what to run once it is given, and what to say if it fails. */
-    private GwmServiceCall pendingGwmCall;
-    private String pendingGwmFail;
-    /** TripExportProvider.shizuku while this activity lives: the recorder's bridge thread calls it. */
-    private final TripExportProvider.ShizukuShare tripExportShizuku = new TripExportProvider.ShizukuShare() {
+    /**
+     * Impulse's hub: the camera and AA map streams, and the root actions Impulse now runs for us
+     * (reboot, Bluetooth share, surround view). Impulse is the only app holding Shizuku.
+     */
+    private ImpulseHubClient impulseHub;
+    /** Stream widgets on screen, by widget id; the page sends the set (setStreamViews). */
+    private final java.util.LinkedHashMap<String, StreamView> streamViews = new java.util.LinkedHashMap<>();
+    /** The page's one-line tip over a stream picture ("Clique para alternar..."), by widget id. */
+    private final java.util.HashMap<String, android.widget.TextView> streamHints = new java.util.HashMap<>();
+    /** TripExportProvider.impulse while this activity lives: the recorder's bridge thread calls it. */
+    private final TripExportProvider.ImpulseShare tripExportImpulse = new TripExportProvider.ImpulseShare() {
         @Override
         public boolean available() {
-            try {
-                return Shizuku.pingBinder();
-            } catch (Throwable t) {
-                return false;
-            }
+            ImpulseHubClient hub = impulseHub;
+            return hub != null && hub.isReady();
         }
 
         @Override
         public void share(String component, String path) {
-            mainHandler.post(() -> shareViaShizuku(component, path));
+            mainHandler.post(() -> shareViaImpulse(component, path));
         }
     };
-    private final Shizuku.OnRequestPermissionResultListener shizukuRebootListener =
-            (requestCode, grantResult) -> mainHandler.post(() -> {
-                if (requestCode != SHIZUKU_REBOOT_REQUEST) return;
-                GwmServiceCall call = pendingGwmCall;
-                pendingGwmCall = null;
-                if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    if (call != null) runGwmService(call, pendingGwmFail);
-                } else {
-                    android.widget.Toast.makeText(MainActivity.this,
-                            "Permissão do Shizuku negada",
-                            android.widget.Toast.LENGTH_SHORT).show();
-                }
-            });
     /** Launcher tile that enters Side by Side (the two-app split). Not a package. */
     private MotionTrailLayout sideBySideItem;
     /** Layout manager → Cards is open on the page: the rail jiggles and can be dragged. */
@@ -7745,7 +7752,8 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new MediaBridge(), "MediaBridge");
         // Process-scoped and fed by its own receiver: see TripRecorder.get.
         tripRecorder = TripRecorder.get(this);
-        TripExportProvider.shizuku = tripExportShizuku;
+        TripExportProvider.impulse = tripExportImpulse;
+        ensureImpulseHub();
         webView.addJavascriptInterface(new TripBridge(tripRecorder), "TripBridge");
         webView.addJavascriptInterface(new PersistBridge(), "PersistBridge");
 
@@ -14252,7 +14260,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             dismissGwmHubMenu();
-            if (action.reboot) rebootViaShizuku();
+            if (action.reboot) rebootViaImpulse();
             else launchAppForPackage(action.packageName, action.label);
         });
         return tile;
@@ -14283,127 +14291,223 @@ public final class MainActivity extends Activity {
         return drawn;
     }
 
-    private void ensureShizukuRebootListener() {
-        if (shizukuRebootListening) return;
-        try {
-            Shizuku.addRequestPermissionResultListener(shizukuRebootListener);
-            shizukuRebootListening = true;
-        } catch (Throwable t) {
-            Log.w(TAG, "Shizuku listener failed", t);
+    /** Reboot the head unit. Impulse runs it as its Shizuku user. */
+    private void rebootViaImpulse() {
+        ImpulseHubClient hub = impulseHub;
+        if (hub == null || !hub.isReady()) {
+            android.widget.Toast.makeText(this, "Impulse indisponível para reiniciar",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
         }
-    }
-
-    /** One use of the Shizuku user service (GwmRebootService): true when it worked. */
-    private interface GwmServiceCall {
-        boolean run(IGwmRebootService service) throws android.os.RemoteException;
-
-        /** A reboot keeps the service bound (it is taking the unit down); anything else lets it go. */
-        default boolean keepBound() {
-            return false;
-        }
-    }
-
-    /** Reboot the head unit through Shizuku. The first tap asks for its grant. */
-    private void rebootViaShizuku() {
-        callGwmService(new GwmServiceCall() {
-            @Override
-            public boolean run(IGwmRebootService service) throws android.os.RemoteException {
-                return service.reboot() == 0;
+        Log.w(TAG, "reboot via Impulse");
+        hub.reboot(code -> {
+            if (code != 0) {
+                android.widget.Toast.makeText(this, "Não foi possível reiniciar",
+                        android.widget.Toast.LENGTH_SHORT).show();
             }
-
-            @Override
-            public boolean keepBound() {
-                return true;
-            }
-        }, "Não foi possível reiniciar");
+        });
     }
 
     /**
      * ENVIAR POR BLUETOOTH where the share activity is not exported
-     * (TripExportProvider.shizuku): Shizuku's user starts it.
+     * (TripExportProvider.impulse): Impulse starts it as its Shizuku user.
      */
-    private void shareViaShizuku(String component, String path) {
-        callGwmService(service -> service.shareFile(component, path) == 0,
-                "Não foi possível abrir o envio por Bluetooth");
-    }
-
-    /** Runs {@code call} in the Shizuku user service. The first use asks for Shizuku's grant. */
-    private void callGwmService(GwmServiceCall call, String failText) {
-        try {
-            if (!Shizuku.pingBinder()) {
-                android.widget.Toast.makeText(this, "Shizuku não está em execução",
+    private void shareViaImpulse(String component, String path) {
+        ImpulseHubClient hub = impulseHub;
+        if (hub == null) return;
+        hub.shareFile(component, path, code -> {
+            if (code != 0) {
+                android.widget.Toast.makeText(this, "Não foi possível abrir o envio por Bluetooth",
                         android.widget.Toast.LENGTH_SHORT).show();
-                return;
             }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                ensureShizukuRebootListener();
-                pendingGwmCall = call;
-                pendingGwmFail = failText;
-                Shizuku.requestPermission(SHIZUKU_REBOOT_REQUEST);
-                return;
-            }
-            runGwmService(call, failText);
-        } catch (Throwable t) {
-            Log.w(TAG, "Shizuku call failed", t);
-            android.widget.Toast.makeText(this, failText, android.widget.Toast.LENGTH_SHORT).show();
-        }
+        });
     }
 
-    private Shizuku.UserServiceArgs gwmRebootArgs() {
-        return new Shizuku.UserServiceArgs(
-                new android.content.ComponentName(this, GwmRebootService.class))
-                .daemon(false)
-                .processNameSuffix("reboot")
-                .debuggable(false)
-                // 3: shareFile uses content:// + grant (was file://). A new version makes Shizuku replace a service still running the old code.
-                .version(3);
-    }
+    // ── Stream widgets (camera, AA map) ──────────────────────────────────────
+    //
+    // The page owns the widgets and sends their rects (setStreamViews). Each one gets a StreamView
+    // over its card, directly above the WebView; Impulse draws the frames into it on its GPU.
 
-    private void unbindGwmReboot() {
-        android.content.ServiceConnection connection = gwmRebootConnection;
-        gwmRebootConnection = null;
-        if (connection == null) return;
-        try {
-            Shizuku.unbindUserService(gwmRebootArgs(), connection, true);
-        } catch (Throwable ignored) {}
+    /** Impulse's camera runs at 15 fps; no widget needs more, and the map gets the same cap. */
+    private static final int STREAM_MAX_FPS = 15;
+
+    private void ensureImpulseHub() {
+        if (impulseHub != null) return;
+        impulseHub = new ImpulseHubClient(this, this::apiCallerToken, new ImpulseHubClient.Listener() {
+            @Override
+            public void onStreamState(String stream, int state) {
+                for (StreamView v : streamViews.values()) {
+                    if (v.stream.equals(stream)) v.sync();
+                }
+                publishImpulseSnapshot();
+                pushStreamStateToPage(stream, state);
+            }
+
+            @Override
+            public void onHubStatus(int status) {
+                boolean ready = status == ImpulseHubClient.HUB_READY;
+                publishImpulseSnapshot();
+                for (StreamView v : streamViews.values()) {
+                    if (!ready) v.forget();
+                    v.sync();
+                }
+                // The page offers or greys out CÂMERA / MAPA on this ("requer Impulse atualizado").
+                if (webView != null) {
+                    webView.evaluateJavascript("window.__app&&__app._onImpulseHub&&__app._onImpulseHub("
+                            + status + ")", null);
+                }
+            }
+        });
+        impulseHub.connect();
     }
 
     /**
-     * Shizuku 13 keeps shell execution inside a user service. That service
-     * runs as the Shizuku user: it starts {@link GwmHub#REBOOT_COMMAND}, or
-     * the Bluetooth share for a trip export.
+     * What the page reads on its timer (getImpulseStreams): the pushes below are lost if they land
+     * before the page has booted, and the hub connects at startup, often before it has.
      */
-    private void runGwmService(GwmServiceCall call, String failText) {
-        if (gwmRebootConnection != null) return;
-        Log.w(TAG, "GWM service call via Shizuku");
-        gwmRebootConnection = new android.content.ServiceConnection() {
-            @Override
-            public void onServiceConnected(android.content.ComponentName name, android.os.IBinder binder) {
-                boolean ok = false;
-                try {
-                    ok = call.run(IGwmRebootService.Stub.asInterface(binder));
-                } catch (Throwable t) {
-                    Log.w(TAG, "GWM service binder failed", t);
-                }
-                if (!ok) {
-                    android.widget.Toast.makeText(MainActivity.this, failText,
-                            android.widget.Toast.LENGTH_SHORT).show();
-                }
-                if (!ok || !call.keepBound()) unbindGwmReboot();
-            }
+    private volatile String impulseStreamsJson = "{\"hub\":0,\"streams\":{}}";
 
-            @Override
-            public void onServiceDisconnected(android.content.ComponentName name) {
-                gwmRebootConnection = null;
-            }
-        };
+    /** Main thread. */
+    private void publishImpulseSnapshot() {
+        ImpulseHubClient hub = impulseHub;
+        if (hub == null) return;
         try {
-            Shizuku.bindUserService(gwmRebootArgs(), gwmRebootConnection);
-        } catch (Throwable t) {
-            Log.w(TAG, "bind GWM service failed", t);
-            gwmRebootConnection = null;
-            android.widget.Toast.makeText(this, failText, android.widget.Toast.LENGTH_SHORT).show();
+            org.json.JSONObject streams = new org.json.JSONObject();
+            streams.put(StreamProtocol.STREAM_CAMERA, hub.state(StreamProtocol.STREAM_CAMERA));
+            streams.put(StreamProtocol.STREAM_MAP, hub.state(StreamProtocol.STREAM_MAP));
+            impulseStreamsJson = new org.json.JSONObject()
+                    .put("hub", hub.status())
+                    .put("streams", streams)
+                    .toString();
+        } catch (org.json.JSONException ignored) {}
+    }
+
+    /** Rare (a stream starting or stopping), so the page may commit on it. */
+    private void pushStreamStateToPage(String stream, int state) {
+        if (webView == null) return;
+        webView.evaluateJavascript("window.__app&&__app._onImpulseStream&&__app._onImpulseStream("
+                + org.json.JSONObject.quote(stream) + "," + state + ")", null);
+    }
+
+    /** Page -> native: every stream widget on screen, as a JSON list in CSS px. Replaces the set. */
+    private void applyStreamViews(String json) {
+        if (webView == null || rootLayout == null || impulseHub == null) return;
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        try {
+            org.json.JSONArray list = new org.json.JSONArray(json == null ? "[]" : json);
+            float scale = webView.getScale();
+            if (scale <= 0f) scale = 1f;
+            for (int i = 0; i < list.length(); i++) {
+                org.json.JSONObject o = list.getJSONObject(i);
+                String id = o.optString("id");
+                String stream = o.optString("stream");
+                String variant = o.optString("variant", StreamProtocol.VARIANT_FULL);
+                if (id.isEmpty() || !(StreamProtocol.STREAM_CAMERA.equals(stream)
+                        || StreamProtocol.STREAM_MAP.equals(stream))) continue;
+                int left = webView.getLeft() + Math.round((float) o.optDouble("l", 0) * scale);
+                int top = webView.getTop() + Math.round((float) o.optDouble("t", 0) * scale);
+                int w = Math.round((float) o.optDouble("w", 0) * scale);
+                int h = Math.round((float) o.optDouble("h", 0) * scale);
+                if (w < 2 || h < 2) continue;
+                seen.add(id);
+                StreamView v = streamViews.get(id);
+                if (v != null && !v.stream.equals(stream)) {
+                    removeStreamView(id);
+                    v = null;
+                }
+                if (v == null) {
+                    v = new StreamView(this, impulseHub, id, stream, variant, STREAM_MAX_FPS);
+                    rootLayout.addView(v, rootLayout.indexOfChild(webView) + 1, new FrameLayout.LayoutParams(w, h));
+                    streamViews.put(id, v);
+                }
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+                if (lp.width != w || lp.height != h || lp.leftMargin != left || lp.topMargin != top) {
+                    lp.width = w;
+                    lp.height = h;
+                    lp.leftMargin = left;
+                    lp.topMargin = top;
+                    lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                    v.setLayoutParams(lp);
+                }
+                v.setVariant(variant);
+                v.setCornerRadius((float) o.optDouble("rad", 12) * scale);
+                v.setCovered(o.optBoolean("hidden", false));
+                applyStreamHint(v, o.optString("hint", ""), left, top, w, h, scale,
+                        (float) o.optDouble("rad", 12) * scale);
+            }
+        } catch (org.json.JSONException e) {
+            Log.w(TAG, "bad stream view list", e);
         }
+        for (String id : new java.util.ArrayList<>(streamViews.keySet())) {
+            if (!seen.contains(id)) removeStreamView(id);
+        }
+    }
+
+    private void removeStreamView(String id) {
+        android.widget.TextView hint = streamHints.remove(id);
+        if (hint != null) rootLayout.removeView(hint);
+        StreamView v = streamViews.remove(id);
+        if (v == null) return;
+        v.release();
+        rootLayout.removeView(v);
+    }
+
+    /**
+     * Page text cannot show through a native view, so a tip over the live picture is drawn here:
+     * a view the size of the card, right above its StreamView, with the text along the bottom on a
+     * dark fade. Takes no touches, so a tap still reaches the card. Hidden with the picture when a
+     * popup covers the card.
+     */
+    private void applyStreamHint(StreamView v, String text, int left, int top, int w, int h,
+                                 float scale, float radius) {
+        android.widget.TextView t = streamHints.get(v.id);
+        boolean show = !text.isEmpty() && !v.isCovered();
+        if (!show) {
+            if (t != null) t.setVisibility(View.GONE);
+            return;
+        }
+        if (t == null) {
+            t = new android.widget.TextView(this);
+            t.setTextColor(android.graphics.Color.WHITE);
+            t.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            t.setMaxLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setClickable(false);
+            t.setFocusable(false);
+            t.setBackground(new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[] {0x00000000, 0x00000000, 0xB3000000}));
+            t.setClipToOutline(true);
+            streamHints.put(v.id, t);
+            rootLayout.addView(t, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(w, h));
+        }
+        final float r = radius > 0 ? radius : 12 * scale;
+        t.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
+            }
+        });
+        if (!text.contentEquals(t.getText())) t.setText(text);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * scale);
+        int padH = Math.round(10 * scale);
+        int padB = Math.round(8 * scale);
+        t.setPadding(padH, 0, padH, padB);
+        t.setVisibility(View.VISIBLE);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        if (lp.width != w || lp.height != h || lp.leftMargin != left || lp.topMargin != top) {
+            lp.width = w;
+            lp.height = h;
+            lp.leftMargin = left;
+            lp.topMargin = top;
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            t.setLayoutParams(lp);
+        }
+    }
+
+    /** Window visible or not: a hidden window detaches, so Impulse stops drawing (and the camera idles). */
+    private void setStreamViewsActive(boolean on) {
+        for (StreamView v : streamViews.values()) v.setActive(on);
     }
 
     /** Small leading glyph for each GWM flyout row. */
@@ -15633,6 +15737,7 @@ public final class MainActivity extends Activity {
         keepOverlayTasksOnTop();
         syncOverlaySlots(false);
         mainHandler.postDelayed(() -> syncOverlaySlots(true), 500);
+        setStreamViewsActive(true);
     }
 
     @Override
@@ -15643,6 +15748,8 @@ public final class MainActivity extends Activity {
         // Freeform on top keeps our window visible. A fullscreen app covering
         // the MMI hides it — that's when we close both slots.
         if (decor != null && decor.getWindowVisibility() == View.VISIBLE) return;
+        // Covered by a fullscreen app: nobody can see a stream widget, so let Impulse stop drawing.
+        setStreamViewsActive(false);
         DesktopSwitcherHitService.applyFromViewer(this, 0, 0, 0, 0, false);
         dismissAllOverlays();
     }
@@ -15660,14 +15767,8 @@ public final class MainActivity extends Activity {
         mediaNowPlaying.stop();
         dismissDockEditMenu();
         dismissGwmHubMenu();
-        if (shizukuRebootListening) {
-            try {
-                Shizuku.removeRequestPermissionResultListener(shizukuRebootListener);
-            } catch (Throwable ignored) {}
-            shizukuRebootListening = false;
-        }
-        if (TripExportProvider.shizuku == tripExportShizuku) TripExportProvider.shizuku = null;
-        unbindGwmReboot();
+        for (String id : new java.util.ArrayList<>(streamViews.keySet())) removeStreamView(id);
+        if (TripExportProvider.impulse == tripExportImpulse) TripExportProvider.impulse = null;
         if (projectionPresence != null) projectionPresence.stop();
         if (placeGlance != null) placeGlance.stop();
         // Drops the lease so Impulse restores the car's A/C app. A crash skips this, which is

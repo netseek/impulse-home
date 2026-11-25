@@ -28,7 +28,6 @@ public class GwmHubTest {
         assertNull(actions[2].packageName);
         assertEquals("Reiniciar", actions[2].label);
         assertTrue(actions[2].reboot);
-        assertEquals("/system/bin/reboot", GwmHub.REBOOT_COMMAND);
 
         assertEquals(GwmHub.SYSTEM, actions[3].packageName);
         assertEquals("Sistema", actions[3].label);

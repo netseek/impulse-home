@@ -672,7 +672,7 @@ window.HavalSplash = (function () {
         <button type="button" class="hv-widget-cell {{ pc.cls }}" style="{{ pc.gridStyle }}" onClick="{{ pc.onClick }}"></button>
       </sc-for>
       <sc-for list="{{ leftWidgetItems }}" as="wg" hint-placeholder-count="0">
-        <div class="hv-widget-card {{ wg.cardClass }}" style="{{ wg.gridStyle }}" onTouchStart="{{ wg.onHoldStart }}" onTouchEnd="{{ wg.onHoldEnd }}" onTouchCancel="{{ wg.onHoldCancel }}" onMouseDown="{{ wg.onHoldStart }}" onMouseUp="{{ wg.onHoldEnd }}" onMouseLeave="{{ wg.onHoldCancel }}" onContextMenu="{{ wg.onContextMenu }}">
+        <div class="hv-widget-card {{ wg.cardClass }}" data-wtype="{{ wg.wtype }}" data-wid="{{ wg.id }}" style="{{ wg.gridStyle }}" onTouchStart="{{ wg.onHoldStart }}" onTouchEnd="{{ wg.onHoldEnd }}" onTouchCancel="{{ wg.onHoldCancel }}" onMouseDown="{{ wg.onHoldStart }}" onMouseUp="{{ wg.onHoldEnd }}" onMouseLeave="{{ wg.onHoldCancel }}" onContextMenu="{{ wg.onContextMenu }}">
           <sc-if value="{{ wg.isProfile }}" hint-placeholder-val="{{ false }}">
             <div class="hv-profile {{ wg.profileSizeClass }}" onClick="{{ wg.onProfileOpen }}"><div class="hv-profile-stage" style="{{ wg.profileStyle }}"><div class="hv-profile-meta"><span>{{ wg.profileTrim }} · {{ wg.profileScene }}</span><span>{{ wg.profileTheme }}</span></div><div class="hv-profile-copy"><small>PERFIL DO VEÍCULO</small><strong>{{ wg.profilePaintName }}</strong><small>{{ wg.profilePaint }} · TAP TO CUSTOMIZE</small></div></div></div>
           </sc-if>
@@ -1110,6 +1110,21 @@ window.HavalSplash = (function () {
               <div class="hv-widget-stub-kicker">{{ wg.label }}</div>
               <div class="hv-widget-stub-title">{{ wg.stubTitle }}</div>
               <div class="hv-widget-stub-hint">{{ wg.stubHint }}</div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ wg.isCamera }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-widget-stub hv-stream-widget" onClick="{{ wg.onCameraTap }}" role="button" aria-label="Câmera: toque para trocar a vista">
+              <div class="hv-widget-stub-kicker">{{ wg.label }}</div>
+              <div class="hv-widget-stub-title">{{ wg.cameraTitle }}</div>
+              <div class="hv-widget-stub-hint">{{ wg.cameraHint }}</div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ wg.isMap }}" hint-placeholder-val="{{ false }}">
+            <div class="hv-widget-stub hv-stream-widget">
+              <div class="hv-widget-stub-kicker">{{ wg.label }}</div>
+              <div class="hv-widget-stub-title">{{ wg.mapPlace }}</div>
+              <sc-if value="{{ wg.mapHasCity }}" hint-placeholder-val="{{ false }}"><div class="hv-map-city">{{ wg.mapCity }}</div></sc-if>
+              <div class="hv-widget-stub-hint">{{ wg.mapHint }}</div>
             </div>
           </sc-if>
           <sc-if value="{{ wg.isStub }}" hint-placeholder-val="{{ true }}">
@@ -3479,6 +3494,21 @@ window.HavalSplash = (function () {
       margin-top: 4px;
     }
     .hv-widget-stub-hint { font-size: var(--hv-fp-label); margin-top: 6px; color: var(--hv-text-tertiary); }
+    /* Stream widgets (camera, AA map): the live picture is a native StreamView that Impulse draws
+       over the card. What is here shows only before it attaches, or when there is no stream. */
+    .hv-stream-widget { cursor: pointer; }
+    .hv-map-city { font-size: var(--hv-fp-label); margin-top: 2px; color: var(--hv-widget-muted); }
+    /* MAPA set to hide when no route is guiding: the card keeps its slot (the car does not move)
+       but draws nothing. Still holdable, so the menu can switch it back. */
+    .hv-widget-card.hv-stream-ghost { opacity: 0; transition: opacity .25s ease; }
+    /* A live picture covers the card. Anything light left under it (the card's own background or
+       border) shows through the picture's anti-aliased rounded edge as a white fringe. */
+    .hv-widget-card.hv-stream-on, #hv-root .hv-widget-card.hv-stream-on {
+      background: #000; border-color: transparent; box-shadow: none;
+    }
+    /* opacity, NOT visibility: the stub carries the tap that changes the camera view, and a
+       visibility:hidden element takes no touches - the tap fell through to nothing. */
+    .hv-widget-card.hv-stream-on .hv-widget-stub { opacity: 0; }
     .hv-wallpaper {
       position: absolute;
       inset: 0;
@@ -10175,6 +10205,18 @@ const H6_DESKTOP_ACCENTS = [
 ];
 const H6_CUSTOM_ACCENTS_KEY = 'h6_custom_accents_v1';
 const H6_CUSTOM_ACCENT_SLOTS = 4;
+// Impulse hub stream states and camera views (StreamProtocol on the native side).
+const STREAM_STATE_UNAVAILABLE = 0;
+const STREAM_STATE_AVAILABLE = 1;
+const STREAM_STATE_LIVE = 2;
+const CAMERA_VARIANTS = ['birdseye', 'camera', 'full'];
+// ImpulseHubClient.HUB_*: 0 checking, 1 ready, 2 Impulse missing/too old, 3 hub outdated, 4 refused.
+const IMPULSE_HUB_READY = 1;
+const STREAM_WIDGET_TYPES = ['camera', 'map'];
+// Shown over the live picture (natively, see _syncStreamViews) until the first tap on any CÂMERA.
+const CAMERA_TAP_HINT = 'Clique para alternar o modo de câmera';
+const CAMERA_TAP_HINT_KEY = 'h6_cameraTapHintSeen';
+const CAMERA_VARIANT_LABELS = { birdseye: '360°', camera: 'Câmera', full: '360° + câmera' };
 const H6_STUDIO_TABS = ['desktops', 'cards', 'widgets', 'appearance', 'clock'];
 // Layout manager → Cards & widgets explains each half in the driver's language.
 const H6_STUDIO_EXPLAIN_CARDS = 'Toque para adicionar à barra.';
@@ -29682,6 +29724,9 @@ class Component extends DCLogic {
   componentDidUpdate() {
     this._setStateCount = (this._setStateCount || 0) + 1;
     this._syncDockIndicators();
+    // A popup that just opened must not wait for the 500 ms stream timer to push the native
+    // pictures out of its way.
+    this._streamViewsSoon();
     const curDesk = this._desktops && this._desktops[this._clampedDesktopIndex()];
     const desktopId = curDesk && curDesk.id;
     if (desktopId !== this._paintedDesktopId) {
@@ -30013,6 +30058,10 @@ class Component extends DCLogic {
     this._ensureDemoDoorTicker();
     this._ensureDemoPowerTicker();
     this._startRangeForecastReporter();
+    this._streamViewsTimer = setInterval(() => {
+      this._pollImpulseStreams();
+      this._syncStreamViews();
+    }, 500);
     // Keep the legacy/native widget channel pointed at the active desktop.
     // The versioned store remains authoritative for all desktop snapshots.
     this._persistWidgets();
@@ -42250,6 +42299,265 @@ class Component extends DCLogic {
     if (ev && ev.preventDefault) ev.preventDefault();
   }
 
+  // ── STREAMS: CÂMERA and MAPA ─────────────────────────────────────────────
+  //
+  // Both pictures are native. Impulse owns the sources (the OEM surround view, AA's cluster map)
+  // and draws them on its GPU straight into a StreamView laid over the card (ImpulseHubClient,
+  // StreamView). The page only says WHERE and WHAT: a 500 ms timer measures the stream cards and
+  // calls AppLauncherBridge.setStreamViews when that changes. Nothing per tick touches React.
+  //
+  // Stream states (Impulse up, camera live, a route guiding) change rarely, so they DO commit, via
+  // _onImpulseStream: the MAPA card has to swap between the map and its idle text.
+
+  _onImpulseStream(stream, state) {
+    const current = this.state.impulseStreams || {};
+    if (current[stream] === state) return;
+    this.setState({ impulseStreams: Object.assign({}, current, { [stream]: state }) }, () => {
+      this._streamViewsKey = null;
+      this._syncStreamViews();
+    });
+  }
+
+  /** Native push (ImpulseHubClient.Listener.onHubStatus). Rare: Impulse installed, updated, removed. */
+  _onImpulseHub(status) {
+    if (this.state.impulseHubStatus === status) return;
+    this.setState({ impulseHubStatus: status }, () => {
+      this._streamViewsKey = null;
+      this._syncStreamViews();
+    });
+  }
+
+  /**
+   * The same, read on the stream timer: a push that lands before the page has booted is lost, and
+   * the hub connects at startup. One string compare per tick; a commit only when something moved.
+   */
+  _pollImpulseStreams() {
+    const bridge = window.AppLauncherBridge;
+    if (!bridge || typeof bridge.getImpulseStreams !== 'function') return;
+    let json = '';
+    try { json = bridge.getImpulseStreams() || ''; } catch (e) { return; }
+    if (!json || json === this._impulseStreamsJson) return;
+    this._impulseStreamsJson = json;
+    let snap = null;
+    try { snap = JSON.parse(json); } catch (e) { return; }
+    const streams = Object.assign({}, this.state.impulseStreams || {}, snap.streams || {});
+    this.setState({ impulseHubStatus: snap.hub, impulseStreams: streams }, () => {
+      this._streamViewsKey = null;
+      this._syncStreamViews();
+    });
+  }
+
+  /**
+   * CÂMERA / MAPA exist only while the installed Impulse serves them (hub READY). Impulse and
+   * this app are released separately, so an Impulse without the hub - missing, older, downgraded,
+   * or still being checked at boot - simply has no such widgets here: not in the pickers, and a
+   * placed one is ghosted (kept, so it returns with an updated Impulse; still holdable, so it can
+   * be removed). There is no "which version do I need" to explain.
+   */
+  _streamWidgetsOffered() {
+    return this.state.impulseHubStatus === IMPULSE_HUB_READY;
+  }
+
+  _widgetTypeOffered(type) {
+    return STREAM_WIDGET_TYPES.indexOf(type) < 0 || this._streamWidgetsOffered();
+  }
+
+  _streamState(stream) {
+    const states = this.state.impulseStreams;
+    return states && typeof states[stream] === 'number' ? states[stream] : STREAM_STATE_UNAVAILABLE;
+  }
+
+  _cameraVariants() {
+    if (!this._cameraVariantMap) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('h6_cameraVariants') || '{}') || {}; } catch (e) {}
+      this._cameraVariantMap = saved;
+    }
+    return this._cameraVariantMap;
+  }
+
+  /**
+   * What a camera widget shows. Its size picks the default - 1x1 the 360° bird's-eye, 2x1 the
+   * camera view the car has selected, 3x1 both - and a tap on the card overrides it.
+   */
+  _cameraVariantFor(item) {
+    const saved = this._cameraVariants()[item.id];
+    if (CAMERA_VARIANTS.indexOf(saved) >= 0) return saved;
+    return item.w >= 3 ? 'full' : (item.w >= 2 ? 'camera' : 'birdseye');
+  }
+
+  _cycleCameraVariant(item) {
+    const current = this._cameraVariantFor(item);
+    const next = CAMERA_VARIANTS[(CAMERA_VARIANTS.indexOf(current) + 1) % CAMERA_VARIANTS.length];
+    this._cameraVariants()[item.id] = next;
+    try { localStorage.setItem('h6_cameraVariants', JSON.stringify(this._cameraVariantMap)); } catch (e) {}
+    if (!this._cameraTapHintSeen()) {
+      this._cameraTapHintSeenFlag = true;
+      try { localStorage.setItem(CAMERA_TAP_HINT_KEY, '1'); } catch (e) {}
+    }
+    this._syncStreamViews();
+  }
+
+  /** Has the driver ever tapped a CÂMERA widget? Until then the picture carries CAMERA_TAP_HINT. */
+  _cameraTapHintSeen() {
+    if (this._cameraTapHintSeenFlag == null) {
+      try { this._cameraTapHintSeenFlag = localStorage.getItem(CAMERA_TAP_HINT_KEY) === '1'; } catch (e) { this._cameraTapHintSeenFlag = false; }
+    }
+    return this._cameraTapHintSeenFlag;
+  }
+
+  _cameraWidgetView(item) {
+    const variant = this._cameraVariantFor(item);
+    const state = this._streamState('camera');
+    return {
+      cameraTitle: CAMERA_VARIANT_LABELS[variant] || 'Câmera',
+      cameraHint: !this._streamWidgetsOffered() ? 'Indisponível'
+        : (state === STREAM_STATE_LIVE ? ''
+          : (state === STREAM_STATE_AVAILABLE ? 'Conectando…' : 'Câmera indisponível')),
+      // The picture is a native view over the card that takes no touches, so a tap lands here.
+      onCameraTap: (ev) => {
+        this._cardControlEvent(ev);
+        if (this._widgetSuppressClick || this.state.widgetMenuId || !this._streamWidgetsOffered()) return;
+        this._cycleCameraVariant(item);
+      },
+    };
+  }
+
+  /** Idle MAPA: where the car is, the same reverse geocode NAVEGAÇÃO uses (_placeLive). */
+  _mapWidgetView(item) {
+    const place = this._placeLive || { neighborhood: '', city: '', street: '' };
+    const primary = place.neighborhood || place.city || '—';
+    const city = (place.city && place.city !== primary) ? place.city : '';
+    return {
+      mapPlace: primary,
+      mapCity: city,
+      mapHasCity: !!city,
+      mapHint: this._streamWidgetsOffered() ? 'Sem navegação ativa' : 'Indisponível',
+    };
+  }
+
+  _mapHideIdle() {
+    if (this._mapHideIdleFlag == null) {
+      try { this._mapHideIdleFlag = localStorage.getItem('h6_mapHideIdle') === '1'; } catch (e) { this._mapHideIdleFlag = false; }
+    }
+    return this._mapHideIdleFlag;
+  }
+
+  _toggleMapHideIdle() {
+    this._mapHideIdleFlag = !this._mapHideIdle();
+    try { localStorage.setItem('h6_mapHideIdle', this._mapHideIdleFlag ? '1' : '0'); } catch (e) {}
+    // A user tap: one commit to redraw the card and its menu label.
+    this.setState({ widgetMenuId: null, widgetMenuSide: null });
+  }
+
+  /** One sync now and one shortly after a commit: a popup that animates in is not over the card on frame one. */
+  _streamViewsSoon() {
+    if (!window.AppLauncherBridge || this._streamViewsSoonTimer) return;
+    this._syncStreamViews();
+    this._streamViewsSoonTimer = setTimeout(() => {
+      this._streamViewsSoonTimer = 0;
+      this._syncStreamViews();
+    }, 320); // past the popup's 0.24 s slide-in (.hv-card-focus)
+  }
+
+  /**
+   * Is anything of the page drawn over this card? The pictures are native views ABOVE the
+   * WebView, so whatever the page puts over a card - a popup, a sheet, a dialog, a menu - would
+   * otherwise be painted UNDER the picture. Rather than list every overlay this page has (that
+   * list was three entries long and missed the rest), hit-test a 3x3 grid on the card and look at
+   * what lies above the card at each point. Nine hit tests per stream card, on the 500 ms timer
+   * and after commits only.
+   *
+   * Only something that PAINTS counts. The top chrome (.hv-chrome-main) is a transparent strip
+   * that overlaps the board's first row and takes touches; a plain "is the card on top" test
+   * hid every first-row picture permanently.
+   */
+  _streamCardCovered(el, r) {
+    const inset = 6;
+    const xs = [r.left + inset, (r.left + r.right) / 2, r.right - inset];
+    const ys = [r.top + inset, (r.top + r.bottom) / 2, r.bottom - inset];
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    for (let j = 0; j < ys.length; j++) {
+      for (let i = 0; i < xs.length; i++) {
+        const x = xs[i];
+        const y = ys[j];
+        if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
+        // Every hit-testable box under the point, topmost first, occluded ones included. Only
+        // what comes before the card is above it; with the card not in the list at all (boards
+        // take no touches during boot) the point says nothing either way.
+        const stack = document.elementsFromPoint(x, y);
+        let top = -1;
+        for (let k = 0; k < stack.length; k++) {
+          if (stack[k] === el || el.contains(stack[k])) { top = k; break; }
+        }
+        for (let k = 0; k < top; k++) {
+          if (this._paintsAt(stack[k])) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Does this element draw anything of its own (a fill, an image, a picture)? Text-only and
+   *  transparent layout boxes do not hide a picture under them. */
+  _paintsAt(e) {
+    const tag = e.tagName;
+    if (tag === 'IMG' || tag === 'CANVAS' || tag === 'VIDEO' || tag === 'svg' || tag === 'SVG') return true;
+    const s = getComputedStyle(e);
+    if (parseFloat(s.opacity) < 0.05) return false;
+    if (s.backgroundImage && s.backgroundImage !== 'none') return true;
+    const m = /rgba?\(([^)]+)\)/.exec(s.backgroundColor || '');
+    if (!m) return false;
+    const parts = m[1].split(',');
+    return parts.length < 4 || parseFloat(parts[3]) > 0.02;
+  }
+
+  _syncStreamViews() {
+    const bridge = window.AppLauncherBridge;
+    if (!bridge || typeof bridge.setStreamViews !== 'function') return;
+    const list = [];
+    // Placement and the studio replace the board outright: nothing to keep warm under them.
+    const away = !!this.state.desktopStudioOpen || !!this.state.widgetPlaceType;
+    const tapHint = this._cameraTapHintSeen() ? '' : CAMERA_TAP_HINT;
+    if (document.visibilityState === 'visible' && !away && this._streamWidgetsOffered()) {
+      const byId = {};
+      (this._board('left', 'appCar').items || []).forEach((it) => { byId[it.id] = it; });
+      const cards = document.querySelectorAll('.hv-widget-card[data-wtype="camera"], .hv-widget-card[data-wtype="map"]');
+      for (let i = 0; i < cards.length; i++) {
+        const el = cards[i];
+        const item = byId[el.getAttribute('data-wid')];
+        if (!item || el.offsetParent === null) continue;
+        // Card menu / move draw over the card.
+        if (el.classList.contains('editing') || el.classList.contains('moving')) continue;
+        const type = el.getAttribute('data-wtype');
+        // Listed whenever the stream can be had: for MAPA that attach is what asks AA for the
+        // map. StreamView stays invisible until frames flow, so the idle text shows meanwhile.
+        if (this._streamState(type) === STREAM_STATE_UNAVAILABLE) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4 || r.right <= 0 || r.left >= window.innerWidth
+          || r.bottom <= 0 || r.top >= window.innerHeight) continue;
+        list.push({
+          id: item.id,
+          stream: type,
+          variant: type === 'camera' ? this._cameraVariantFor(item) : 'full',
+          l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+          // StreamView matches it, so no card edge shows past the picture's corners.
+          rad: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12,
+          // Under a popup the view is kept but hidden and detached (StreamView.setCovered), so it
+          // comes back without re-creating its surface when the popup closes.
+          hidden: this._streamCardCovered(el, r),
+          // Drawn natively over the picture: page text under a native view cannot show.
+          hint: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE ? tapHint : '',
+        });
+      }
+    }
+    const json = JSON.stringify(list);
+    if (json === this._streamViewsKey) return;
+    this._streamViewsKey = json;
+    try { bridge.setStreamViews(json); } catch (e) {}
+  }
+
   // ── CLIMA ────────────────────────────────────────────────────────────────
   //
   // Rail card, widget and popup read one model. It is NOT React state: the car
@@ -48466,6 +48774,11 @@ class Component extends DCLogic {
       graphs: { label: 'GRÁFICOS', title: 'Gráficos de energia', hint: '', sizes: [[1, 1], [2, 1], [3, 1], [2, 2], [3, 2]] },
       climate: { label: 'CLIMA', title: 'Clima das duas zonas', hint: '', sizes: [[1, 1], [2, 1], [2, 2], [3, 1]] },
       consumption: { label: 'CONSUMO', title: 'Viagens e consumo', hint: '', sizes: [[1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [3, 2]] },
+      // Live pictures from Impulse (StreamView over the card); see _syncStreamViews.
+      camera: { label: 'CÂMERA', title: 'Câmera 360°', hint: '',
+        sizes: [[1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2], [4, 2], [6, 2]] },
+      map: { label: 'MAPA', title: 'Mapa do Android Auto', hint: '',
+        sizes: [[1, 1], [2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [6, 2]] },
     };
   }
 
@@ -49614,8 +49927,13 @@ class Component extends DCLogic {
       isClimate: item.type === 'climate',
       isConsumption: item.type === 'consumption',
       isHint: item.type === 'hint',
+      isCamera: item.type === 'camera',
+      isMap: item.type === 'map',
+      // Read by _syncStreamViews off the card element (data-wtype / data-wid).
+      wtype: item.type,
       isStub: item.type !== 'profile' && item.type !== 'clock' && item.type !== 'navigation' && item.type !== 'media' && item.type !== 'status' && item.type !== 'range' && item.type !== 'graphs' && item.type !== 'power'
-        && item.type !== 'climate' && item.type !== 'consumption' && item.type !== 'driving' && item.type !== 'hint',
+        && item.type !== 'climate' && item.type !== 'consumption' && item.type !== 'driving' && item.type !== 'hint'
+        && item.type !== 'camera' && item.type !== 'map',
       graphSizeClass: '',
       graphShowBars: false,
       graphGridStyle: '',
@@ -49624,8 +49942,10 @@ class Component extends DCLogic {
       menuOpen: menuOpen,
       showEdit: item.type === 'profile' || item.type === 'graphs' || item.type === 'climate'
         || item.type === 'consumption' || item.type === 'status'
-        || item.type === 'driving' || item.type === 'power' || item.type === 'clock' || item.type === 'range',
-      editLabel: item.type === 'profile' ? 'PERSONALIZAR'
+        || item.type === 'driving' || item.type === 'power' || item.type === 'clock' || item.type === 'range'
+        || item.type === 'map',
+      editLabel: item.type === 'map' ? (this._mapHideIdle() ? 'MOSTRAR SEMPRE' : 'OCULTAR SEM ROTA')
+        : item.type === 'profile' ? 'PERSONALIZAR'
         : (item.type === 'clock' ? 'PERSONALIZAR' : ((item.type === 'climate' || item.type === 'consumption'
           || item.type === 'status' || item.type === 'driving'
           || item.type === 'power' || item.type === 'range') ? 'ABRIR' : 'CONFIGURAR')),
@@ -49643,7 +49963,14 @@ class Component extends DCLogic {
         // press is not on one of its buttons or sliders.
         + (item.type === 'status' ? ' has-controls' : '')
         // The wide ENERGIA widget is the whole workspace: tabs, map, lists.
-        + (item.type === 'consumption' && item.w >= 4 && item.h >= 2 ? ' has-controls' : ''),
+        + (item.type === 'consumption' && item.w >= 4 && item.h >= 2 ? ' has-controls' : '')
+        // MAPA hidden while no route is guiding, if the user asked for it (never while editing it).
+        + (STREAM_WIDGET_TYPES.indexOf(item.type) >= 0 && !menuOpen && !moving
+          && (!this._streamWidgetsOffered()
+            || (item.type === 'map' && this._mapHideIdle() && this._streamState('map') !== STREAM_STATE_LIVE))
+          ? ' hv-stream-ghost' : '')
+        + (STREAM_WIDGET_TYPES.indexOf(item.type) >= 0 && !menuOpen && !moving
+          && this._streamState(item.type) === STREAM_STATE_LIVE ? ' hv-stream-on' : ''),
       onHoldStart: (ev) => this._onWidgetHoldStart(side, item, ev),
       onHoldEnd: (ev) => this._onWidgetHoldEnd(side, item, ev),
       onHoldCancel: (ev) => this._onWidgetHoldCancel(side, item, ev),
@@ -49687,10 +50014,17 @@ class Component extends DCLogic {
     if (item.type === 'power') Object.assign(view, this._powerWidgetView(item));
     if (item.type === 'climate') Object.assign(view, this._climateWidgetView(item));
     if (item.type === 'consumption') Object.assign(view, this._consumptionWidgetView(item));
+    if (item.type === 'camera') Object.assign(view, this._cameraWidgetView(item));
+    if (item.type === 'map') Object.assign(view, this._mapWidgetView(item));
     if (item.type === 'clock') {
       view.onEdit = view.onClockConfigure;
     } else if (item.type === 'profile') {
       view.onEdit = view.onProfileOpen;
+    } else if (item.type === 'map') {
+      view.onEdit = (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        this._toggleMapHideIdle();
+      };
     } else if (item.type === 'climate' || item.type === 'consumption' || item.type === 'status' || item.type === 'power' || item.type === 'range') {
       view.onEdit = (ev) => {
         if (ev && ev.stopPropagation) ev.stopPropagation();
@@ -49841,6 +50175,9 @@ class Component extends DCLogic {
   }
 
   _widgetTypeBlocked(mode, type) {
+    // CÂMERA is the exception: several cards can show different crops of the one stream
+    // (360°, câmera, both), each drawn by Impulse from the same frame.
+    if (type === 'camera') return false;
     // One instance per card type keeps the picker predictable while allowing
     // the expanded catalog to grow without another hard-coded condition.
     return this._hasWidgetType(mode, type);
@@ -49855,7 +50192,7 @@ class Component extends DCLogic {
     const only = this.state.widgetPlaceType;
     return Object.keys(cat).some((key) => {
       if (only && key !== only) return false;
-      if (this._widgetTypeBlocked(mode, key)) return false;
+      if (this._widgetTypeBlocked(mode, key) || !this._widgetTypeOffered(key)) return false;
       const sizes = cat[key].sizes || [];
       return this._widgetSizes(key, mode).some((sz) => this._fits(items, cols, x, y, sz[0], sz[1], null, rows));
     });
@@ -50651,7 +50988,7 @@ class Component extends DCLogic {
    */
   _widgetThumbItems(reasonBlocked, onPick) {
     const cat = this._widgetCatalog();
-    return Object.keys(cat).map((key) => {
+    return Object.keys(cat).filter((key) => this._widgetTypeOffered(key)).map((key) => {
       const reason = reasonBlocked(key) || '';
       const entry = cat[key];
       return {
@@ -50692,6 +51029,7 @@ class Component extends DCLogic {
   /** Layout manager → Widgets: the type is chosen, now the board picks a slot. */
   _startWidgetPlacement(type) {
     if (!this._widgetCatalog()[type] || this._widgetTypeBlocked('appCar', type)) return;
+    if (!this._widgetTypeOffered(type)) return;
     this._closeDesktopStudio();
     if ((this._shellMode || this.state.shellMode) === 'appsOnly') this._setShellMode('appCar');
     this._slotUseBeforePicker = null;
