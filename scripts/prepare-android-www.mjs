@@ -92,10 +92,12 @@ await copyDownlevelJs(
   path.join(outDir, 'vendor', 'three'),
 );
 
-// Non-Three vendor assets (fonts, draco, basis, react) copy as-is.
+// Non-Three vendor assets (fonts, draco, basis, react, maplibre) copy as-is.
 // basis/ is the Basis Universal transcoder backing KTX2Loader — emscripten
 // output, same situation as draco/, so it is copied rather than downleveled.
-for (const name of ['draco', 'fonts', 'basis', 'react']) {
+// maplibre/ is MapLibre GL JS 4.7.1, prebuilt, with its one Chrome 91 gap patched
+// by hand (vendor/maplibre/README.md); MAPA's idle map loads it lazily.
+for (const name of ['draco', 'fonts', 'basis', 'react', 'maplibre']) {
   const from = path.join(root, 'vendor', name);
   const to = path.join(outDir, 'vendor', name);
   fs.cpSync(from, to, { recursive: true });

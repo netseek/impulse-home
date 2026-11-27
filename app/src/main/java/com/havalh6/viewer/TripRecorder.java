@@ -74,6 +74,14 @@ final class TripRecorder implements TripEngine.Listener {
         return tripOpen;
     }
 
+    /** The newest GPS fix this recorder received (null before the first). MAPA's idle map reads
+     *  it through MainActivity.getLocationFix; the recorder itself does not depend on it. */
+    private static volatile Location lastFix;
+
+    static Location lastFix() {
+        return lastFix;
+    }
+
     private final Context app;
     private final HandlerThread thread;
     private final Handler worker;
@@ -106,6 +114,7 @@ final class TripRecorder implements TripEngine.Listener {
     private final LocationListener gps = new LocationListener() {
         @Override
         public void onLocationChanged(Location loc) {
+            if (loc != null) lastFix = new Location(loc);
             if (engine == null || loc == null) return;
             engine.onLocation(loc.getLatitude(), loc.getLongitude(),
                     loc.hasAltitude() ? loc.getAltitude() : Double.NaN,

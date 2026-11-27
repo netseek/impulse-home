@@ -798,6 +798,51 @@ public final class MainActivity extends Activity {
         }
 
         /**
+         * MAPA's idle 3D map: where the car is, to the metre. The trip recorder's GPS fix while it
+         * is fresh (it listens at 1 Hz during a trip), else the platform's newest last-known fix
+         * (parked). "" when there is none or no location grant. Stays in this process: the page
+         * only uses it to place the map and the dot.
+         */
+        @JavascriptInterface
+        public String getLocationFix() {
+            android.location.Location best = TripRecorder.lastFix();
+            long now = System.currentTimeMillis();
+            String src = "gps";
+            if (best == null || now - best.getTime() > 5_000L) {
+                src = "last";
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    android.location.LocationManager lm =
+                            (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+                    if (lm != null) {
+                        for (String p : new String[] {android.location.LocationManager.GPS_PROVIDER,
+                                android.location.LocationManager.NETWORK_PROVIDER,
+                                android.location.LocationManager.PASSIVE_PROVIDER}) {
+                            try {
+                                android.location.Location l = lm.getLastKnownLocation(p);
+                                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                            } catch (SecurityException | IllegalArgumentException ignored) {}
+                        }
+                    }
+                }
+            }
+            if (best == null) return "";
+            try {
+                return new org.json.JSONObject()
+                        .put("lat", best.getLatitude())
+                        .put("lon", best.getLongitude())
+                        .put("bearing", best.hasBearing() ? best.getBearing() : -1)
+                        .put("speed", best.hasSpeed() ? best.getSpeed() : -1)
+                        .put("acc", best.hasAccuracy() ? best.getAccuracy() : -1)
+                        .put("age", Math.max(0, now - best.getTime()))
+                        .put("src", src)
+                        .toString();
+            } catch (org.json.JSONException e) {
+                return "";
+            }
+        }
+
+        /**
          * Diagnostics: per stream widget, the frames Impulse has delivered so far, its cap and
          * whether it is attached. Read twice and divide by the gap to get the delivered rate.
          */

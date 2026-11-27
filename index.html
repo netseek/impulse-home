@@ -1111,6 +1111,7 @@ window.HavalSplash = (function () {
               <sc-if value="{{ wg.mapHasCity }}" hint-placeholder-val="{{ false }}"><div class="hv-map-city">{{ wg.mapCity }}</div></sc-if>
               <div class="hv-widget-stub-hint">{{ wg.mapHint }}</div>
             </div>
+            <span class="hv-map3d-attr">© OpenStreetMap</span>
           </sc-if>
           <sc-if value="{{ wg.isStub }}" hint-placeholder-val="{{ true }}">
             <div class="hv-widget-stub">
@@ -3538,6 +3539,28 @@ window.HavalSplash = (function () {
        over the card. What is here shows only before it attaches, or when there is no stream. */
     .hv-stream-widget { cursor: pointer; }
     .hv-map-city { font-size: var(--hv-fp-label); margin-top: 2px; color: var(--hv-widget-muted); }
+    /* MAPA idle 3D map (_syncIdleMaps): a MapLibre canvas under the card's text. Hidden until its
+       first frame is ready, so a map that never loads (offline) leaves the text face as it was. */
+    /* Child selector on purpose: maplibre-gl.css loads later and sets .maplibregl-map
+       { position: relative } on this same element, which collapsed it to 0 px tall. */
+    .hv-widget-card > .hv-map3d { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; z-index: 0;
+      visibility: hidden; pointer-events: none; background: #1b222b; }
+    .hv-widget-card.hv-map-3d .hv-map3d { visibility: visible; }
+    .hv-map3d .maplibregl-canvas { outline: none; }
+    .hv-map3d-dot { width: 30px; height: 30px; position: relative; }
+    .hv-map3d-dot::before { content: ''; position: absolute; inset: 7px; border-radius: 50%;
+      background: var(--hv-accent, #2aa7b7); border: 3px solid #fff; box-shadow: 0 0 0 7px rgba(42,167,183,.28); }
+    .hv-map3d-dot::after { content: ''; position: absolute; left: 50%; top: -9px; margin-left: -6px;
+      border: 6px solid transparent; border-bottom: 10px solid #fff; }
+    .hv-map3d-attr { display: none; }
+    .hv-widget-card.hv-map-3d .hv-map3d-attr { display: block; position: absolute; top: 6px; right: 9px; z-index: 2;
+      font: 600 11px/1 var(--hv-font); color: rgba(255,255,255,.8); text-shadow: 0 1px 2px rgba(0,0,0,.7); pointer-events: none; }
+    .hv-widget-card.hv-map-3d .hv-widget-stub { position: absolute; left: 0; right: 0; bottom: 0; height: auto;
+      padding: 18px 12px 10px; z-index: 1; background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0)); pointer-events: none; }
+    .hv-widget-card.hv-map-3d .hv-widget-stub-kicker, .hv-widget-card.hv-map-3d .hv-widget-stub-hint,
+    .hv-widget-card.hv-map-3d .hv-map-city { display: none; }
+    .hv-widget-card.hv-map-3d .hv-widget-stub-title { color: #fff; margin: 0; font-size: var(--hv-fp-label);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* MAPA set to hide when no route is guiding: the card keeps its slot (the car does not move)
        but draws nothing. Still holdable, so the menu can switch it back. */
     .hv-widget-card.hv-stream-ghost { opacity: 0; transition: opacity .25s ease; }
@@ -30648,10 +30671,15 @@ class Component extends DCLogic {
     this._ensureDemoPowerTicker();
     this._startRangeForecastReporter();
     window.__streamFps = (n) => (n == null ? this._streamFps() : this._setStreamFps(Number(n)));
+    window.__map3d = () => Object.keys(this._idleMaps || {}).map((id) => {
+      const m = this._idleMaps[id];
+      return { id, ready: m.ready, failedAt: m.failedAt, style: m.style, at: m.at, bearing: m.bearing };
+    });
     this._streamViewsTimer = setInterval(() => {
       this._pollImpulseStreams();
       this._pollRecorder();
       this._syncStreamViews();
+      this._syncIdleMaps();
     }, 500);
     // Keep the legacy/native widget channel pointed at the active desktop.
     // The versioned store remains authoritative for all desktop snapshots.
@@ -43081,6 +43109,213 @@ class Component extends DCLogic {
     this.setState({ widgetMenuId: null, widgetMenuSide: null });
   }
 
+  // ── MAPA idle 3D map (MapLibre GL JS + OpenFreeMap tiles) ──────────────────
+  //
+  // While no AA map stream is coming, a MAPA card shows the streets around the car: a tilted
+  // OpenStreetMap view with 3D buildings and the car as a dot pointing where it heads. The map is
+  // DOM inside the card, so popups draw over it naturally (unlike the native stream pictures).
+  // Cost rules, from this app's measurements (see CLAUDE.md): nothing at boot (the library loads
+  // on first need), no React commit per fix (the fix is polled at 1 Hz on the stream timer and
+  // painted straight into the map), and a redraw only when the car moved > 2 m or turned > 3 deg.
+  // NOT YET MEASURED ON THE CAR: it is a second WebGL context next to the car scene.
+  // Off switch: localStorage h6_map3d = '0'. Offline, or with no fix, the card keeps its text.
+
+  _map3dEnabled() {
+    if (this._map3dFlag == null) {
+      try { this._map3dFlag = localStorage.getItem('h6_map3d') !== '0'; } catch (e) { this._map3dFlag = true; }
+    }
+    return this._map3dFlag;
+  }
+
+  _ensureMapLibre() {
+    if (window.maplibregl) return Promise.resolve(window.maplibregl);
+    if (this._mapLibreLoading) return this._mapLibreLoading;
+    this._mapLibreLoading = new Promise((resolve, reject) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'vendor/maplibre/maplibre-gl.css';
+      document.head.appendChild(css);
+      const s = document.createElement('script');
+      s.src = 'vendor/maplibre/maplibre-gl.js';
+      s.async = true;
+      s.onload = () => (window.maplibregl ? resolve(window.maplibregl) : reject(new Error('maplibregl missing')));
+      s.onerror = () => reject(new Error('maplibre failed to load'));
+      document.head.appendChild(s);
+    }).catch((e) => {
+      this._mapLibreLoading = null;
+      throw e;
+    });
+    return this._mapLibreLoading;
+  }
+
+  /** {lat, lon, bearing (-1 unknown), speed m/s (-1), acc, age ms, src} or null. */
+  _readLocationFix() {
+    const b = window.AppLauncherBridge;
+    if (!b || typeof b.getLocationFix !== 'function') return null;
+    let raw = '';
+    try { raw = b.getLocationFix() || ''; } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      const f = JSON.parse(raw);
+      return isFinite(f.lat) && isFinite(f.lon) ? f : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  _idleMapStyle() {
+    return this._effectiveWidgetTheme(this.state) === 'light'
+      ? 'https://tiles.openfreemap.org/styles/liberty'
+      : 'https://tiles.openfreemap.org/styles/dark';
+  }
+
+  _idleMapReady(id) {
+    const m = this._idleMaps && this._idleMaps[id];
+    return !!(m && m.ready && !m.failedAt);
+  }
+
+  /** Stream timer (500 ms). Creates, moves and drops the idle maps; never commits per fix. */
+  _syncIdleMaps() {
+    const maps = this._idleMaps || (this._idleMaps = {});
+    const seen = {};
+    const want = this._map3dEnabled() && document.visibilityState === 'visible'
+      && this._streamWidgetsOffered() && this._streamState('map') !== STREAM_STATE_LIVE
+      && !this.state.desktopStudioOpen;
+    let fix = null;
+    if (want) {
+      this._mapFixTick = ((this._mapFixTick || 0) + 1) % 2;
+      if (this._mapFixTick === 0 || !this._mapFixLast) this._mapFixLast = this._readLocationFix() || this._mapFixLast;
+      fix = this._mapFixLast;
+    }
+    const cards = want ? document.querySelectorAll('.hv-widget-card[data-wtype="map"]') : [];
+    for (let i = 0; i < cards.length; i++) {
+      const el = cards[i];
+      const id = el.getAttribute('data-wid');
+      if (!id || el.offsetParent === null || el.classList.contains('hv-stream-ghost')
+        || el.classList.contains('hv-stream-on')) continue;
+      if (!fix && !maps[id]) continue;
+      seen[id] = true;
+      this._ensureIdleMap(id, el, fix);
+    }
+    Object.keys(maps).forEach((id) => { if (!seen[id]) this._dropIdleMap(id); });
+  }
+
+  _ensureIdleMap(id, el, fix) {
+    const maps = this._idleMaps;
+    let m = maps[id];
+    const style = this._idleMapStyle();
+    if (m && m.style !== style) {
+      this._dropIdleMap(id);
+      m = null;
+    }
+    if (m && m.failedAt) {
+      if (Date.now() - m.failedAt < 60000) return; // offline or tiles down: text face, retry in a minute
+      this._dropIdleMap(id);
+      m = null;
+    }
+    if (!m) {
+      if (!fix) return;
+      m = maps[id] = { id, style, box: null, map: null, marker: null, ready: false, at: null, bearing: 0, failedAt: 0 };
+      m.box = document.createElement('div');
+      m.box.className = 'hv-map3d';
+      el.insertBefore(m.box, el.firstChild);
+      const start = fix;
+      this._ensureMapLibre().then((gl) => {
+        if (maps[id] === m) this._createIdleMap(m, gl, start);
+      }).catch(() => { m.failedAt = Date.now(); });
+      return;
+    }
+    // A commit can re-create the card element: carry the map's box over to the new one.
+    if (m.box.parentNode !== el) {
+      el.insertBefore(m.box, el.firstChild);
+      if (m.map) m.map.resize();
+    }
+    if (fix) this._moveIdleMap(m, fix);
+  }
+
+  _createIdleMap(m, gl, fix) {
+    let map;
+    try {
+      map = new gl.Map({
+        container: m.box,
+        style: m.style,
+        center: [fix.lon, fix.lat],
+        zoom: 16.3,
+        pitch: 58,
+        bearing: 0,
+        interactive: false,
+        attributionControl: false, // the card carries its own "© OpenStreetMap"
+        fadeDuration: 0,
+        pixelRatio: 1,
+        antialias: false,
+        refreshExpiredTiles: false,
+        maxTileCacheSize: 48,
+      });
+    } catch (e) {
+      m.failedAt = Date.now();
+      return;
+    }
+    m.map = map;
+    map.on('load', () => {
+      if (this._idleMaps[m.id] !== m) return;
+      this._addIdleMapBuildings(map);
+      const dot = document.createElement('div');
+      dot.className = 'hv-map3d-dot';
+      m.marker = new gl.Marker({ element: dot, rotationAlignment: 'map', pitchAlignment: 'map' })
+        .setLngLat([fix.lon, fix.lat])
+        .addTo(map);
+      m.ready = true;
+      m.failedAt = 0;
+      m.at = null;
+      this._moveIdleMap(m, this._mapFixLast || fix);
+      this._uiOnlySetState((st) => ({ map3dRev: (st.map3dRev || 0) + 1 }));
+    });
+    // A tile that fails is normal in a car (signal drops); only a map that never loaded falls back.
+    map.on('error', () => { if (!m.ready) m.failedAt = Date.now(); });
+  }
+
+  /** The dark style has no extruded buildings of its own; liberty does (building-3d). */
+  _addIdleMapBuildings(map) {
+    try {
+      const layers = (map.getStyle() || {}).layers || [];
+      if (layers.some((l) => l.type === 'fill-extrusion')) return;
+      map.addLayer({
+        id: 'h6-building-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
+        paint: {
+          'fill-extrusion-color': '#2c3540',
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+          // Translucent and close to the ground's tone: dense blocks must not hide the streets.
+          'fill-extrusion-opacity': 0.55,
+        },
+      });
+    } catch (e) {}
+  }
+
+  _moveIdleMap(m, fix) {
+    if (!m.map || !m.ready || !fix) return;
+    const moving = fix.speed > 1.5 && fix.bearing >= 0;
+    const bearing = moving ? fix.bearing : m.bearing;
+    const at = m.at;
+    const dy = at ? (fix.lat - at.lat) * 111320 : 1e9;
+    const dx = at ? (fix.lon - at.lon) * 111320 * Math.cos(fix.lat * Math.PI / 180) : 1e9;
+    const turn = Math.abs(((bearing - m.bearing + 540) % 360) - 180);
+    if (at && Math.hypot(dx, dy) < 2 && turn < 3) return;
+    m.at = { lat: fix.lat, lon: fix.lon };
+    m.bearing = bearing;
+    m.map.jumpTo({ center: [fix.lon, fix.lat], bearing });
+    if (m.marker) m.marker.setLngLat([fix.lon, fix.lat]).setRotation(bearing);
+  }
+
+  _dropIdleMap(id) {
+    const m = this._idleMaps && this._idleMaps[id];
+    if (!m) return;
+    delete this._idleMaps[id];
+    try { if (m.map) m.map.remove(); } catch (e) {}
+    if (m.box && m.box.parentNode) m.box.parentNode.removeChild(m.box);
+    if (m.ready) this._uiOnlySetState((st) => ({ map3dRev: (st.map3dRev || 0) + 1 }));
+  }
+
   // ── CAMERA RECORDING (CameraRecorder; Layout manager -> Dados) ──────────────
   //
   // Native owns the recording; the page only shows it and sets the policy. The state is read on
@@ -50868,7 +51103,8 @@ class Component extends DCLogic {
             || (item.type === 'map' && this._mapHideIdle() && this._streamState('map') !== STREAM_STATE_LIVE))
           ? ' hv-stream-ghost' : '')
         + (STREAM_WIDGET_TYPES.indexOf(item.type) >= 0 && !menuOpen && !moving
-          && this._streamState(item.type) === STREAM_STATE_LIVE ? ' hv-stream-on' : ''),
+          && this._streamState(item.type) === STREAM_STATE_LIVE ? ' hv-stream-on' : '')
+        + (item.type === 'map' && this._idleMapReady(item.id) ? ' hv-map-3d' : ''),
       onHoldStart: (ev) => this._onWidgetHoldStart(side, item, ev),
       onHoldEnd: (ev) => this._onWidgetHoldEnd(side, item, ev),
       onHoldCancel: (ev) => this._onWidgetHoldCancel(side, item, ev),

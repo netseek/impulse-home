@@ -8,7 +8,7 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 
 | Library | Version | License | Why it is here |
 | --- | --- | --- | --- |
-| Shizuku API and provider (`dev.rikka.shizuku`) | 13.1.5 | Apache-2.0 | The GWM hub's Reiniciar tile runs `/system/bin/reboot` in Shizuku's shell. |
+| (none at the moment: Shizuku left with the move of reboot and share to Impulse's hub) | | | |
 
 ## Code, vendored in `vendor/`
 
@@ -19,7 +19,14 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 | Babel Standalone | 7.26.4 | MIT | `vendor/react/` |
 | Draco decoder (Google) | as vendored | Apache-2.0 | `vendor/draco/` |
 | Basis Universal transcoder | as vendored | Apache-2.0 | `vendor/basis/` |
+| MapLibre GL JS | 4.7.1, one-line patch for Chrome 91 (`vendor/maplibre/README.md`) | BSD-3-Clause | `vendor/maplibre/` (MAPA's idle 3D map) |
 | QR Code generator library, Java ([Project Nayuki](https://www.nayuki.io/page/qr-code-generator-library)) | 1.8.0 | MIT | `app/src/main/java/io/nayuki/qrcodegen/` (the trip export's QR CODE) |
+
+## Map data (fetched at run time, not bundled)
+
+| Source | License | Where |
+|---|---|---|
+| OpenStreetMap data via [OpenFreeMap](https://openfreemap.org) tiles and styles | ODbL 1.0 (data); attribution "© OpenStreetMap" shown on the card | MAPA's idle 3D map, only while the card is on screen and online |
 
 ## Fonts
 
