@@ -14365,7 +14365,7 @@ public final class MainActivity extends Activity {
     // The page owns the widgets and sends their rects (setStreamViews). Each one gets a StreamView
     // over its card, directly above the WebView; Impulse draws the frames into it on its GPU.
 
-    /** Impulse's camera runs at 15 fps; no widget needs more, and the map gets the same cap. */
+    /** The default rate for the camera and map widgets; the page can ask for up to 30 (h6_streamFps). */
     private static final int STREAM_MAX_FPS = 15;
 
     private void ensureImpulseHub() {
@@ -14442,6 +14442,8 @@ public final class MainActivity extends Activity {
                 String id = o.optString("id");
                 String stream = o.optString("stream");
                 String variant = o.optString("variant", StreamProtocol.VARIANT_FULL);
+                // The page's rate (h6_streamFps, 15 by default); Impulse caps it at 30.
+                int fps = Math.max(1, Math.min(30, o.optInt("fps", STREAM_MAX_FPS)));
                 if (id.isEmpty() || !(StreamProtocol.STREAM_CAMERA.equals(stream)
                         || StreamProtocol.STREAM_MAP.equals(stream))) continue;
                 int left = webView.getLeft() + Math.round((float) o.optDouble("l", 0) * scale);
@@ -14456,7 +14458,7 @@ public final class MainActivity extends Activity {
                     v = null;
                 }
                 if (v == null) {
-                    v = new StreamView(this, impulseHub, id, stream, variant, STREAM_MAX_FPS);
+                    v = new StreamView(this, impulseHub, id, stream, variant, fps);
                     rootLayout.addView(v, rootLayout.indexOfChild(webView) + 1, new FrameLayout.LayoutParams(w, h));
                     streamViews.put(id, v);
                 }
@@ -14470,6 +14472,7 @@ public final class MainActivity extends Activity {
                     v.setLayoutParams(lp);
                 }
                 v.setVariant(variant);
+                v.setMaxFps(fps);
                 v.setCornerRadius((float) o.optDouble("rad", 12) * scale);
                 v.setCovered(o.optBoolean("hidden", false));
                 String badge = o.optString("badge", "");

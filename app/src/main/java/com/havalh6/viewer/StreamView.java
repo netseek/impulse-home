@@ -28,7 +28,7 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
     final String stream;
     private final ImpulseHubClient hub;
     private String variant;
-    private final int maxFps;
+    private int maxFps;
     private Surface surface;
     private int handle;
     private boolean attaching;
@@ -63,6 +63,17 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
         if (px <= 0 || px == cornerRadius) return;
         cornerRadius = px;
         invalidateOutline();
+    }
+
+    /** A new rate cap. The hub takes it only at attach, so an attached view re-attaches. */
+    void setMaxFps(int fps) {
+        if (fps <= 0 || fps == maxFps) return;
+        maxFps = fps;
+        if (handle > 0) {
+            hub.detach(handle);
+            handle = 0;
+        }
+        sync();
     }
 
     void setVariant(String next) {

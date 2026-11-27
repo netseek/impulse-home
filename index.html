@@ -30125,6 +30125,7 @@ class Component extends DCLogic {
     this._ensureDemoDoorTicker();
     this._ensureDemoPowerTicker();
     this._startRangeForecastReporter();
+    window.__streamFps = (n) => (n == null ? this._streamFps() : this._setStreamFps(Number(n)));
     this._streamViewsTimer = setInterval(() => {
       this._pollImpulseStreams();
       this._pollRecorder();
@@ -42671,6 +42672,27 @@ class Component extends DCLogic {
     };
   }
 
+  /**
+   * The rate the camera and map widgets ask Impulse for: 15 (default) or 30. A test knob for now -
+   * localStorage h6_streamFps, or window.__streamFps(30) from devtools - until 30 has been
+   * measured on the car: above 15 Impulse runs the camera dump at the source's full rate.
+   */
+  _streamFps() {
+    if (this._streamFpsValue == null) {
+      let v = 15;
+      try { v = parseInt(localStorage.getItem('h6_streamFps') || '15', 10); } catch (e) {}
+      this._streamFpsValue = v === 30 ? 30 : 15;
+    }
+    return this._streamFpsValue;
+  }
+
+  _setStreamFps(n) {
+    this._streamFpsValue = n === 30 ? 30 : 15;
+    try { localStorage.setItem('h6_streamFps', String(this._streamFpsValue)); } catch (e) {}
+    this._syncStreamViews();
+    return this._streamFpsValue;
+  }
+
   /** One sync now and one shortly after a commit: a popup that animates in is not over the card on frame one. */
   _streamViewsSoon() {
     if (!window.AppLauncherBridge || this._streamViewsSoonTimer) return;
@@ -42767,6 +42789,7 @@ class Component extends DCLogic {
           l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
           // StreamView matches it, so no card edge shows past the picture's corners.
           rad: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12,
+          fps: this._streamFps(),
           // Under a popup the view is kept but hidden and detached (StreamView.setCovered), so it
           // comes back without re-creating its surface when the popup closes.
           hidden: this._streamCardCovered(el, r),
