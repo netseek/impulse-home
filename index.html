@@ -49104,7 +49104,9 @@ class Component extends DCLogic {
     const placed = [];
     const seenTypes = {};
     (Array.isArray(items) ? items : []).forEach((raw) => {
-      if (!raw || !raw.type || seenTypes[raw.type]) return;
+      // One per type, as the picker enforces - except the types the picker lets you add more
+      // than once. Dropping those here is what lost the second CÂMERA on every restart.
+      if (!raw || !raw.type || (seenTypes[raw.type] && !this._widgetTypeAllowsMany(raw.type))) return;
       const it = Object.assign({}, raw);
       const requestedW = Math.max(1, Math.min(cols, parseInt(it.w, 10) || 1));
       const requestedH = Math.max(1, Math.min(rows, parseInt(it.h, 10) || 1));
@@ -50408,10 +50410,18 @@ class Component extends DCLogic {
     return true;
   }
 
+  /**
+   * CÂMERA is the one type that may appear more than once: several cards can show different
+   * crops of the one stream (360°, câmera, both), each drawn by Impulse from the same frame.
+   * Read by the picker (_widgetTypeBlocked) AND by the layout restore (_fitFullGridItems); the
+   * restore used to keep one per type regardless.
+   */
+  _widgetTypeAllowsMany(type) {
+    return type === 'camera';
+  }
+
   _widgetTypeBlocked(mode, type) {
-    // CÂMERA is the exception: several cards can show different crops of the one stream
-    // (360°, câmera, both), each drawn by Impulse from the same frame.
-    if (type === 'camera') return false;
+    if (this._widgetTypeAllowsMany(type)) return false;
     // One instance per card type keeps the picker predictable while allowing
     // the expanded catalog to grow without another hard-coded condition.
     return this._hasWidgetType(mode, type);
