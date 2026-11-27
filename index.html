@@ -680,7 +680,7 @@ window.HavalSplash = (function () {
             <h6-clock class="hv-widget-clock" surface="widget" size="{{ wg.clockSize }}" clock-style="{{ wg.clockStyle }}" hour-format="{{ wg.clockHourFormat }}" onClick="{{ wg.onClockConfigure }}"></h6-clock>
           </sc-if>
           <sc-if value="{{ wg.isNavigation }}" hint-placeholder-val="{{ false }}">
-            <div class="hv-navigation {{ wg.navigationSizeClass }} {{ wg.navigationLiveClass }}" onClick="{{ wg.onNavigationOpen }}"><div class="hv-glance-head"><span>NAVEGAÇÃO</span><span class="hv-nav-head-meta"><sc-if value="{{ wg.navigationHasAppIcon }}" hint-placeholder-val="{{ false }}"><img class="hv-nav-app-icon" src="{{ wg.navigationAppIcon }}" alt=""></sc-if><small>{{ wg.navigationSource }}</small></span></div><div class="hv-navigation-tbt"><div class="hv-navigation-maneuver"><div class="hv-navigation-turn"><sc-if value="{{ wg.navigationHasTurnIcon }}" hint-placeholder-val="{{ true }}"><span class="hv-navigation-turn-icon" style="{{ wg.navigationTurnStyle }}"></span></sc-if><sc-if value="{{ wg.navigationHasTurnGlyph }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24"><path d="{{ wg.navigationTurnGlyph }}"></path></svg></sc-if></div><strong>{{ wg.navigationDistance }}</strong><svg class="hv-navigation-doodle" viewBox="0 0 60 60" aria-hidden="true"><path class="track" d="M9 52C13 30 30 40 32 25S45 9 55 9"></path><path class="route" d="M9 52C13 30 30 40 32 25S45 9 55 9"></path><circle cx="9" cy="52" r="3"></circle></svg></div><div class="hv-navigation-text"><strong>{{ wg.navigationHeadline }}</strong><div class="hv-navigation-metrics"><sc-if value="{{ wg.navigationHasRemaining }}" hint-placeholder-val="{{ true }}"><div class="hv-navigation-metric"><strong>{{ wg.navigationRemaining }}</strong><span>Restante</span></div></sc-if><sc-if value="{{ wg.navigationHasDuration }}" hint-placeholder-val="{{ true }}"><div class="hv-navigation-metric"><strong>{{ wg.navigationDuration }}</strong><span>Tempo</span></div></sc-if><sc-if value="{{ wg.navigationHasEta }}" hint-placeholder-val="{{ false }}"><div class="hv-navigation-metric is-eta"><strong>{{ wg.navigationEta }}</strong><span>Chegada</span></div></sc-if></div><div class="hv-navigation-idle"><sc-if value="{{ wg.navigationHasIdleCity }}" hint-placeholder-val="{{ false }}"><span class="hv-navigation-idle-city">{{ wg.navigationIdleCity }}</span></sc-if><span class="hv-navigation-idle-action">{{ wg.navigationIdleActionHint }}</span></div></div></div></div>
+            <div class="hv-navigation {{ wg.navigationSizeClass }} {{ wg.navigationLiveClass }}" onClick="{{ wg.onNavigationOpen }}"><div class="hv-glance-head"><span>NAVEGAÇÃO</span><span class="hv-nav-head-meta" aria-label="{{ wg.navigationSource }}"><sc-if value="{{ wg.navigationHasAppIcon }}" hint-placeholder-val="{{ false }}"><img class="hv-nav-app-icon" src="{{ wg.navigationAppIcon }}" alt=""></sc-if></span></div><div class="hv-navigation-tbt"><div class="hv-navigation-maneuver"><div class="hv-navigation-turn"><sc-if value="{{ wg.navigationHasTurnIcon }}" hint-placeholder-val="{{ true }}"><span class="hv-navigation-turn-icon" style="{{ wg.navigationTurnStyle }}"></span></sc-if><sc-if value="{{ wg.navigationHasTurnGlyph }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24"><path d="{{ wg.navigationTurnGlyph }}"></path></svg></sc-if></div><strong>{{ wg.navigationDistance }}</strong><svg class="hv-navigation-doodle" viewBox="0 0 60 60" aria-hidden="true"><path class="track" d="M9 52C13 30 30 40 32 25S45 9 55 9"></path><path class="route" d="M9 52C13 30 30 40 32 25S45 9 55 9"></path><circle cx="9" cy="52" r="3"></circle></svg></div><div class="hv-navigation-text"><strong>{{ wg.navigationHeadline }}</strong><div class="hv-navigation-metrics"><sc-if value="{{ wg.navigationHasRemaining }}" hint-placeholder-val="{{ true }}"><div class="hv-navigation-metric"><strong>{{ wg.navigationRemaining }}</strong><span>Restante</span></div></sc-if><sc-if value="{{ wg.navigationHasDuration }}" hint-placeholder-val="{{ true }}"><div class="hv-navigation-metric"><strong>{{ wg.navigationDuration }}</strong><span>Tempo</span></div></sc-if><sc-if value="{{ wg.navigationHasEta }}" hint-placeholder-val="{{ false }}"><div class="hv-navigation-metric is-eta"><strong>{{ wg.navigationEta }}</strong><span>Chegada</span></div></sc-if></div><div class="hv-navigation-idle"><sc-if value="{{ wg.navigationHasIdleCity }}" hint-placeholder-val="{{ false }}"><span class="hv-navigation-idle-city">{{ wg.navigationIdleCity }}</span></sc-if><span class="hv-navigation-idle-action">{{ wg.navigationIdleActionHint }}</span></div></div></div></div>
           </sc-if>
           <sc-if value="{{ wg.isMedia }}" hint-placeholder-val="{{ false }}">
             <div class="hv-media {{ wg.mediaSizeClass }} {{ wg.mediaLayoutClass }} {{ wg.mediaArtClass }} {{ wg.mediaOpenClass }} {{ wg.mediaLyricsClass }}" onClick="{{ wg.onMediaOpen }}">
@@ -8401,6 +8401,10 @@ window.HavalSplash = (function () {
     .hv-navigation-1x1 .hv-navigation-tbt { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto auto; align-content:center; column-gap:14px; row-gap:12px; align-items:center; padding:0 4px; }
     .hv-navigation-1x1 .hv-navigation-text { display:contents; }
     .hv-navigation-1x1 .hv-navigation-text > strong { grid-column:1 / -1; grid-row:1; font-size:26px; text-align:center; }
+    /* Idle 1x1: the empty turn column (only the route doodle) halved the width the place name and
+       city had, so both were cut to "Cha…" / "N…". Without a route the text gets the whole card. */
+    .hv-navigation-1x1.is-idle .hv-navigation-maneuver { display:none; }
+    .hv-navigation-1x1.is-idle .hv-navigation-idle { grid-column:1 / -1; grid-row:2; align-items:center; text-align:center; }
     .hv-navigation-1x1 .hv-navigation-maneuver { grid-column:1; grid-row:2; justify-content:center; gap:6px; min-width:0; }
     .hv-navigation-1x1 .hv-navigation-turn { width:100%; height:64px; flex:0 0 auto; }
     .hv-navigation-1x1 .hv-navigation-turn-icon { width:100%; height:100%; max-height:56px; }
@@ -43058,7 +43062,8 @@ class Component extends DCLogic {
       mapPlace: primary,
       mapCity: city,
       mapHasCity: !!city,
-      mapHint: this._streamWidgetsOffered() ? 'Sem navegação ativa' : 'Indisponível',
+      mapHint: !this._streamWidgetsOffered() ? 'Indisponível'
+        : ((item.w || 1) >= 2 ? 'Sem navegação ativa' : 'Sem rota'),
     };
   }
 
@@ -47755,12 +47760,16 @@ class Component extends DCLogic {
     const idlePrimary = place.neighborhood || place.city || (demoIdle ? 'SÃO PAULO' : '—');
     const idleCity = (place.city && place.city !== idlePrimary) ? place.city : '';
     const idleHint = place.street || (session ? 'SEM ROTA' : (demoIdle ? 'NENHUMA ROTA EM ANDAMENTO' : 'ABRIR NAVEGAÇÃO'));
-    const idleActionHint = 'Inicie a navegação para direções';
+    // 1x1 has room for the place and nothing else; a tap on the card opens the navigation app.
+    const idleActionHint = (item.w || 1) >= 2 ? 'Toque para navegar' : '';
     const appPackage = (session || guiding) ? CAR_AA_PACKAGE : '';
     const appIcon = appPackage ? this._navAppIcon(appPackage) : '';
     return {
       navigationSizeClass: 'hv-navigation-' + (item.w || 2) + 'x' + (item.h || 1),
       navigationLiveClass: showTurn ? 'is-live' : 'is-idle',
+      // Not drawn any more, only read aloud (the header's aria-label): the visible line -
+      // "NAVEGAÇÃO · SEM DADOS DE ROTA", "ANDROID AUTO · AO VIVO" - repeated the title, said what
+      // the AA icon and the arrow already say, and wrapped over three lines on a 1x1.
       navigationSource: this._widgetSourceLabel(source),
       navigationDistance: distance,
       navigationStreet: street,
