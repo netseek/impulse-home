@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v73-range-legend-comb";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v137-consumo-faixa";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -1352,6 +1352,7 @@ public final class MainActivity extends Activity {
         String battery12vVoltage = "";
         boolean battery12vCharging = false;
         String battery12vState = "";
+        int battery12vPct = -1;
         final boolean demo;
         /**
          * Command for a tap on the graphic alone, empty when the icon is not a
@@ -1425,6 +1426,7 @@ public final class MainActivity extends Activity {
                     && java.util.Objects.equals(battery12vVoltage, other.battery12vVoltage)
                     && battery12vCharging == other.battery12vCharging
                     && java.util.Objects.equals(battery12vState, other.battery12vState)
+                    && battery12vPct == other.battery12vPct
                     && demo == other.demo
                     && java.util.Objects.equals(iconAction, other.iconAction)
                     && java.util.Objects.equals(longAction, other.longAction)
@@ -2319,53 +2321,59 @@ public final class MainActivity extends Activity {
             paint.setTextSize(Math.max(readableTextPx, 11f * density));
             c.drawText(unitStr, totalW + 4f * density, yHero, paint);
 
-            // 1b. Top row right: 12V auxiliary battery indicator (glyph + voltage)
+            // 1b. Rail 12V only when low (<90%) — healthy pack stays off the card.
             String v12Str = descriptor != null ? descriptor.battery12vVoltage : "";
-            if (!v12Str.isEmpty()) {
-                boolean isCharging = descriptor.battery12vCharging;
-                int v12Color = isCharging ? accent : (dockUiLight ? 0xFF2B3A42 : 0xFFCFDCE6);
-                if ("low".equals(descriptor.battery12vState)) v12Color = 0xFFF2994A;
-                else if ("critical".equals(descriptor.battery12vState)) v12Color = 0xFFEB5757;
+            int v12Pct = descriptor != null ? descriptor.battery12vPct : -1;
+            if (v12Pct < 0 && !v12Str.isEmpty()) v12Pct = 100;
+            if (v12Pct >= 0 && v12Pct < 90) {
+                v12Pct = Math.max(0, Math.min(100, v12Pct));
+                int v12Color = 0xFFD92D20;
+                String pctStr = v12Pct + "%";
 
+                float battW = 34f * density;
+                float battH = 18f * density;
+                float pctSize = 11f * density;
+                paint.setTextSize(pctSize);
+                float pctW = paint.measureText(pctStr);
+                float battRight = w - pctW - 4.5f * density;
+                float battLeft = battRight - battW;
+                float battBottom = yHero + 1.2f * density;
+                float battTop = battBottom - battH;
+
+                paint.setStyle(android.graphics.Paint.Style.FILL);
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-                paint.setTextSize(Math.max(readableTextPx, 11f * density));
+                paint.setTextSize(pctSize);
                 paint.setColor(v12Color);
-                c.drawText(v12Str, w, yHero, paint);
-                float v12TextW = paint.measureText(v12Str);
+                c.drawText(pctStr, w, yHero, paint);
 
-                float battW = 15f * density;
-                float battH = 9f * density;
-                float battRight = w - v12TextW - 5f * density;
-                float battLeft = battRight - battW;
-                float battTop = yHero - battH * 0.85f;
-                float battBottom = battTop + battH;
-
-                // Terminal posts on top (+ and -)
-                paint.setStyle(android.graphics.Paint.Style.FILL);
+                float termH = 2.4f * density;
+                float termW = 4f * density;
                 paint.setColor(v12Color);
-                float termH = 1.6f * density;
-                float termW = 2.8f * density;
-                c.drawRect(battLeft + 2.2f * density, battTop - termH, battLeft + 2.2f * density + termW, battTop, paint);
-                c.drawRect(battRight - 2.2f * density - termW, battTop - termH, battRight - 2.2f * density, battTop, paint);
+                c.drawRoundRect(battLeft + 4.2f * density, battTop - termH, battLeft + 4.2f * density + termW, battTop + 0.6f * density, 0.7f * density, 0.7f * density, paint);
+                c.drawRoundRect(battRight - 4.2f * density - termW, battTop - termH, battRight - 4.2f * density, battTop + 0.6f * density, 0.7f * density, 0.7f * density, paint);
 
-                // Body outline
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
-                paint.setStrokeWidth(1.2f * density);
+                paint.setStrokeWidth(1.25f * density);
                 oval.set(battLeft, battTop, battRight, battBottom);
-                c.drawRoundRect(oval, 1.8f * density, 1.8f * density, paint);
+                c.drawRoundRect(oval, 2.2f * density, 2.2f * density, paint);
 
-                // Fill interior
                 paint.setStyle(android.graphics.Paint.Style.FILL);
-                float fillW12 = isCharging ? (battW - 3.6f * density) : (battW - 3.6f * density) * 0.75f;
-                oval.set(battLeft + 1.8f * density, battTop + 1.8f * density, battLeft + 1.8f * density + fillW12, battBottom - 1.8f * density);
-                c.drawRoundRect(oval, 1f * density, 1f * density, paint);
+                float inset = 1.7f * density;
+                float innerW = Math.max(0f, (battW - inset * 2f) * (v12Pct / 100f));
+                if (innerW > 0.5f * density) {
+                    oval.set(battLeft + inset, battTop + inset, battLeft + inset + innerW, battBottom - inset);
+                    c.drawRoundRect(oval, 1.3f * density, 1.3f * density, paint);
+                }
 
-                // "12V" micro label to left of battery glyph
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(Math.max(readableTextPx, 9f * density));
-                paint.setColor(muted);
-                c.drawText("12V", battLeft - 3.5f * density, yHero, paint);
+                int v12Inside = (v12Pct >= 45) ? 0xFFFFFFFF : v12Color;
+                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+                paint.setTextSize(7.4f * density);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setColor(v12Inside);
+                android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+                float textY = (battTop + battBottom) * 0.5f - (fm.ascent + fm.descent) * 0.5f;
+                c.drawText("12V", (battLeft + battRight) * 0.5f, textY, paint);
             }
 
             // 2. Middle row: Dual split track showing used % in gray on the right
@@ -2397,12 +2405,17 @@ public final class MainActivity extends Activity {
             float fillW = Math.max(evW + 4f * density, Math.round(w * fillShare));
             fillW = Math.min(w, fillW);
 
+            // EV = cyan/azul da legenda HTML (#00b4d8). Nunca usar o accent do
+            // tema aqui — com accent laranja EV e combustível ficavam iguais.
+            final int evColor = 0xFF00B4D8;
+            final int fuelColor = 0xFFF2994A;
+
             // Left (EV) pill with rounded left end
             android.graphics.Path evPath = new android.graphics.Path();
             float[] evRadii = {r, r, 0f, 0f, 0f, 0f, r, r};
             evPath.addRoundRect(new android.graphics.RectF(0f, trackTop, Math.max(r, evW - 1f * density), trackBottom),
                     evRadii, android.graphics.Path.Direction.CW);
-            paint.setColor(accent);
+            paint.setColor(evColor);
             c.drawPath(evPath, paint);
 
             // Middle (Fuel) pill: fills up to fillW; remainder from fillW to w is gray (used %)
@@ -2411,70 +2424,110 @@ public final class MainActivity extends Activity {
             float[] fuelRadii = {0f, 0f, rightR, rightR, rightR, rightR, 0f, 0f};
             fuelPath.addRoundRect(new android.graphics.RectF(evW + 1f * density, trackTop, fillW, trackBottom),
                     fuelRadii, android.graphics.Path.Direction.CW);
-            paint.setColor(0xFFF2994A);
+            paint.setColor(fuelColor);
             c.drawPath(fuelPath, paint);
 
-            // 3. Bottom row: Chips for EV (left) and GAS (right) with enlarged fonts and gap before %
+            // 3. Bottom row: bolt/pump + km (ícones = identidade EV vs combustível).
             float yChips = h * 0.88f;
-            float gap = 6f * density;
+            float ico = Math.max(15f * density, Math.min(18f * density, h * 0.30f));
+            float icoGap = 5f * density;
 
-            // EV chip on the left, Comb. chip on the right: label, km, unit, then %.
-            // The percentages go first when both chips cannot share the row.
             android.graphics.Typeface chipBold = android.graphics.Typeface.create("sans-serif-medium",
                     android.graphics.Typeface.BOLD);
-            android.graphics.Typeface chipRegular = android.graphics.Typeface.create("sans-serif",
-                    android.graphics.Typeface.NORMAL);
-            String evLblStr = "EV ";
             String evValStr = evKm + " ";
-            String evLvlStr = evSoc + "%";
-            String gasLblStr = "Comb. ";
             String gasValStr = fuelKm + " ";
-            String gasLvlStr = fuelLevel + "%";
 
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             paint.setTypeface(chipBold);
-            paint.setTextSize(Math.max(readableTextPx, 12f * density));
-            float evLblW = paint.measureText(evLblStr);
-            float gasLblW = paint.measureText(gasLblStr);
             paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
             float evValW = paint.measureText(evValStr);
             float gasValW = paint.measureText(gasValStr);
             paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
             float unitW = paint.measureText(unitStr);
-            paint.setTypeface(chipRegular);
-            paint.setTextSize(Math.max(compactTextPx, 12f * density));
-            float evLvlW = paint.measureText(evLvlStr);
-            float gasLvlW = paint.measureText(gasLvlStr);
 
-            float evCoreW = evLblW + evValW + unitW;
-            float gasCoreW = gasLblW + gasValW + unitW;
-            boolean showLevels = evCoreW + gap + evLvlW + 2f * gap + gasCoreW + gap + gasLvlW <= w;
+            float evCoreW = ico + icoGap + evValW + unitW;
+            float gasCoreW = ico + icoGap + gasValW + unitW;
 
-            paint.setTypeface(chipBold);
-            paint.setColor(accent);
-            paint.setTextSize(Math.max(readableTextPx, 12f * density));
-            c.drawText(evLblStr, 0f, yChips, paint);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(evColor);
+            // Centro do ícone ~ meio da caixa tipográfica do valor.
             paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
-            c.drawText(evValStr, evLblW, yChips, paint);
-            paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
-            c.drawText(unitStr, evLblW + evValW, yChips, paint);
-
-            float gasStart = w - gasCoreW - (showLevels ? gap + gasLvlW : 0f);
-            paint.setColor(0xFFF2994A);
-            paint.setTextSize(Math.max(readableTextPx, 12f * density));
-            c.drawText(gasLblStr, gasStart, yChips, paint);
+            android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+            float icoCy = yChips + (fm.ascent + fm.descent) * 0.5f;
+            drawRangeBoltIcon(c, ico * 0.5f, icoCy, ico, paint);
             paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
-            c.drawText(gasValStr, gasStart + gasLblW, yChips, paint);
+            c.drawText(evValStr, ico + icoGap, yChips, paint);
             paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
-            c.drawText(unitStr, gasStart + gasLblW + gasValW, yChips, paint);
+            c.drawText(unitStr, ico + icoGap + evValW, yChips, paint);
 
-            if (showLevels) {
-                paint.setTypeface(chipRegular);
-                paint.setColor(muted);
-                paint.setTextSize(Math.max(compactTextPx, 12f * density));
-                c.drawText(evLvlStr, evCoreW + gap, yChips, paint);
-                c.drawText(gasLvlStr, gasStart + gasCoreW + gap, yChips, paint);
-            }
+            float gasStart = w - gasCoreW;
+            paint.setColor(fuelColor);
+            drawRangeFuelIcon(c, gasStart + ico * 0.5f, icoCy, ico, paint);
+            paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
+            c.drawText(gasValStr, gasStart + ico + icoGap, yChips, paint);
+            paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
+            c.drawText(unitStr, gasStart + ico + icoGap + gasValW, yChips, paint);
+        }
+
+        /** Raio — mesma geometria do Consumo (`drawEnergyBolt`), legível no chip. */
+        private void drawRangeBoltIcon(android.graphics.Canvas c, float cx, float cy, float size,
+                android.graphics.Paint paint) {
+            float s = size / 24f;
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(cx + 1f * s, cy - 11f * s);
+            path.lineTo(cx - 8f * s, cy + 2f * s);
+            path.lineTo(cx - 1f * s, cy + 2f * s);
+            path.lineTo(cx - 2f * s, cy + 11f * s);
+            path.lineTo(cx + 8f * s, cy - 2f * s);
+            path.lineTo(cx + 1f * s, cy - 2f * s);
+            path.close();
+            android.graphics.Paint.Style prev = paint.getStyle();
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            c.drawPath(path, paint);
+            paint.setStyle(prev);
+        }
+
+        /**
+         * Bomba — silhueta Material-like (corpo + mangueira + bico), sem visor:
+         * no chip ~16 px o buraco virava um blob.
+         */
+        private void drawRangeFuelIcon(android.graphics.Canvas c, float cx, float cy, float size,
+                android.graphics.Paint paint) {
+            float s = size / 24f;
+            int color = paint.getColor();
+            android.graphics.Paint.Style prev = paint.getStyle();
+            android.graphics.Paint.Cap prevCap = paint.getStrokeCap();
+            android.graphics.Paint.Join prevJoin = paint.getStrokeJoin();
+            float stroke = Math.max(1.85f * s, 1.35f);
+
+            paint.setColor(color);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            // Corpo (centrado em cx,cy)
+            float left = cx - 8.5f * s;
+            float top = cy - 10.5f * s;
+            oval.set(left + 1.5f * s, top + 1.5f * s, left + 12.5f * s, top + 20.5f * s);
+            c.drawRoundRect(oval, 1.8f * s, 1.8f * s, paint);
+            // Base
+            c.drawRect(left + 0.5f * s, top + 19.5f * s, left + 13.5f * s, top + 21.8f * s, paint);
+
+            // Mangueira + bico
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            android.graphics.Path hose = new android.graphics.Path();
+            hose.moveTo(left + 12.5f * s, top + 6f * s);
+            hose.cubicTo(
+                    left + 16.5f * s, top + 6f * s,
+                    left + 19.5f * s, top + 9f * s,
+                    left + 19.5f * s, top + 13.5f * s);
+            hose.lineTo(left + 19.5f * s, top + 17f * s);
+            hose.lineTo(left + 17.2f * s, top + 19.2f * s);
+            c.drawPath(hose, paint);
+
+            paint.setStyle(prev);
+            paint.setStrokeCap(prevCap);
+            paint.setStrokeJoin(prevJoin);
         }
 
         private void drawRangeGauge(android.graphics.Canvas c, float w, float h,
@@ -12444,6 +12497,7 @@ public final class MainActivity extends Activity {
                 descriptor.battery12vVoltage = cleanBottomCardText(raw.optString("battery12vVoltage", ""), 8);
                 descriptor.battery12vCharging = raw.optBoolean("battery12vCharging", false);
                 descriptor.battery12vState = cleanBottomCardText(raw.optString("battery12vState", ""), 16);
+                descriptor.battery12vPct = Math.max(-1, Math.min(100, raw.optInt("battery12vPct", -1)));
             }
             descriptor.editMenu = parseEditMenu(raw.optJSONArray("editMenu"));
             next.add(descriptor);
