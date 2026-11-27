@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v137-consumo-faixa";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v138-consumo-icones";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -1237,6 +1237,11 @@ public final class MainActivity extends Activity {
     private final java.util.Map<String, SourceChip> quickCardSourceChips =
             new java.util.HashMap<>();
     private boolean quickMediaCanLaunch;
+    /** Saved default music app, painted only while the card has no track. */
+    private String quickMediaDefaultPackage = "";
+    private boolean quickMediaNeedsListener;
+    private String quickMediaDefaultLabel = "";
+    private android.graphics.drawable.Drawable quickMediaDefaultIcon;
     private QuickMediaBarsView quickMediaBars;
     /** Session-0 Visualizer probe for the MEDIA rail bars; null until first play. */
     private MediaAudioVisualizer mediaAudioViz;
@@ -10060,6 +10065,7 @@ public final class MainActivity extends Activity {
      */
     private void replayMediaPayload() {
         if (lastMediaPayload != null) updateQuickMediaCard(lastMediaPayload);
+        else if (!quickMediaDefaultPackage.isEmpty()) updateQuickMediaCard(new JSONObject());
     }
 
     /**
@@ -11024,10 +11030,11 @@ public final class MainActivity extends Activity {
         // letting it fall through to the 3D canvas underneath.
         card.setClickable(true);
         card.setFocusable(true);
+        final String bodyCommand = descriptor != null && descriptor.action != null
+                && !descriptor.action.isEmpty() ? descriptor.action : "openMediaApp";
         card.setOnClickListener(v -> {
             // Only a player with a track (or one that is playing) is opened here.
-            // An idle session with no metadata falls through to the page, which
-            // opens the saved default app.
+            // With nothing on screen the card command opens the saved default app.
             String pkg = (quickMediaAvailable || quickMediaPlaying) ? quickMediaPackage : "";
             if ((pkg == null || pkg.isEmpty()) && (quickMediaAvailable || quickMediaPlaying)) {
                 if (mediaNowPlaying != null) {
@@ -11040,7 +11047,9 @@ public final class MainActivity extends Activity {
             if (pkg != null && !pkg.isEmpty()) {
                 launchAppForPackage(pkg,
                         quickMediaTitle != null ? quickMediaTitle.getText().toString() : "Mídia");
+                return;
             }
+            callViewerDock(bodyCommand);
         });
         if (descriptor != null && !descriptor.longAction.isEmpty()) {
             final String longCommand = descriptor.longAction;
@@ -11437,6 +11446,67 @@ public final class MainActivity extends Activity {
         return new android.graphics.drawable.BitmapDrawable(getResources(), bmp);
     }
 
+    /**
+     * The default app is a launcher preference. Remember it here and, while
+     * nothing is playing, paint its icon in place of the disc.
+     */
+    private void noteMediaDefault(String pkg, String label) {
+        if (pkg == null) pkg = "";
+        if (label == null) label = "";
+        // Dock payloads arrive with the vehicle signals. Compare first so the
+        // package check is not a regex compile on that path.
+        if (pkg.equals(quickMediaDefaultPackage) && label.equals(quickMediaDefaultLabel)) return;
+        if (!isIdleMediaPackage(pkg)) pkg = "";
+        if (pkg.equals(quickMediaDefaultPackage) && label.equals(quickMediaDefaultLabel)) return;
+        quickMediaDefaultPackage = pkg;
+        quickMediaDefaultLabel = label;
+        quickMediaDefaultIcon = null;
+        if (quickMediaArt == null) return;
+        if (lastMediaPayload != null && lastMediaPayload.optBoolean("hasTrack", false)) return;
+        updateQuickMediaCard(lastMediaPayload != null ? lastMediaPayload : new JSONObject());
+    }
+
+    private static boolean isIdleMediaPackage(String pkg) {
+        return pkg != null && pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
+    }
+
+    /** The saved app's own icon, copied once so the shared system drawable is not mutated. */
+    private android.graphics.drawable.Drawable mediaDefaultIcon() {
+        if (quickMediaDefaultPackage.isEmpty()) return null;
+        if (quickMediaDefaultIcon != null) return quickMediaDefaultIcon;
+        try {
+            android.graphics.drawable.Drawable raw =
+                    getPackageManager().getApplicationIcon(quickMediaDefaultPackage);
+            if (raw == null) return null;
+            int size = Math.round(96 * getResources().getDisplayMetrics().density);
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+            raw.setBounds(0, 0, size, size);
+            raw.draw(canvas);
+            quickMediaDefaultIcon = new android.graphics.drawable.BitmapDrawable(getResources(), bmp);
+            return quickMediaDefaultIcon;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Disc, or the default app's icon when the card is idle and one is saved. */
+    private void paintQuickMediaArtFallback(float density) {
+        if (quickMediaArt == null) return;
+        int pad = Math.round(MEDIA_ART_GLYPH_PAD_DP * density);
+        quickMediaArt.setPadding(pad, pad, pad, pad);
+        android.graphics.drawable.Drawable idle =
+                (quickMediaAvailable || quickMediaNeedsListener) ? null : mediaDefaultIcon();
+        if (idle != null) {
+            quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+            quickMediaArt.setImageDrawable(idle);
+            return;
+        }
+        quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        quickMediaArt.setImageDrawable(mediaArtPlaceholder(density));
+    }
+
     private void updateQuickMediaCard(JSONObject payload) {
         if (payload == null) return;
         lastMediaPayload = payload;
@@ -11448,7 +11518,9 @@ public final class MainActivity extends Activity {
         }
         syncMediaVisualizerWanted(mediaAudioWanted());
         boolean hasTrack = payload.optBoolean("hasTrack", false);
+        boolean needsListener = payload.optBoolean("needsListener", false);
         quickMediaAvailable = hasTrack && mediaNowPlaying != null;
+        quickMediaNeedsListener = needsListener;
         for (android.widget.ImageView button : quickMediaButtons) {
             button.setEnabled(quickMediaAvailable);
             button.setAlpha(quickMediaAvailable ? 1f : 0.35f);
@@ -11457,7 +11529,9 @@ public final class MainActivity extends Activity {
         String artist = payload.optString("artist", "");
         String app = payload.optString("appLabel", "");
         String display = hasTrack && !title.isEmpty() ? title
-                : (!app.isEmpty() ? app : "Nada tocando");
+                : (!hasTrack && !needsListener && !quickMediaDefaultLabel.isEmpty()
+                        ? quickMediaDefaultLabel
+                : (!app.isEmpty() ? app : "Nada tocando"));
         if (quickMediaTitle != null) quickMediaTitle.setText(display);
         if (quickMediaArtist != null) {
             String album = payload.optString("album", "");
@@ -11467,16 +11541,14 @@ public final class MainActivity extends Activity {
                     quickMediaArtist.getText().length() == 0 ? View.INVISIBLE : View.VISIBLE);
         }
         if (quickMediaArt != null) {
-            Bitmap art = decodeDataUrlBitmap(payload.optString("artDataUrl", ""));
+            Bitmap art = hasTrack ? decodeDataUrlBitmap(payload.optString("artDataUrl", "")) : null;
             quickMediaHasArt = art != null;
             if (quickMediaHasArt) {
+                quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 quickMediaArt.setPadding(0, 0, 0, 0);
                 quickMediaArt.setImageBitmap(art);
             } else {
-                float d = getResources().getDisplayMetrics().density;
-                int pad = Math.round(MEDIA_ART_GLYPH_PAD_DP * d);
-                quickMediaArt.setPadding(pad, pad, pad, pad);
-                quickMediaArt.setImageDrawable(mediaArtPlaceholder(d));
+                paintQuickMediaArtFallback(getResources().getDisplayMetrics().density);
             }
         }
         if (quickMediaPlayPause != null) {
@@ -11538,9 +11610,7 @@ public final class MainActivity extends Activity {
         if (quickMediaBars != null) quickMediaBars.retint();
         if (quickMediaArt != null) {
             quickMediaArt.setBackground(makeDockPlateDrawable(false, density));
-            if (!quickMediaHasArt) {
-                quickMediaArt.setImageDrawable(mediaArtPlaceholder(density));
-            }
+            if (!quickMediaHasArt) paintQuickMediaArtFallback(density);
         }
         // Not on every call: this runs on every dock update, and the demo
         // telemetry updates about once a second, which closed a menu (the rail
@@ -12500,6 +12570,11 @@ public final class MainActivity extends Activity {
                 descriptor.battery12vPct = Math.max(-1, Math.min(100, raw.optInt("battery12vPct", -1)));
             }
             descriptor.editMenu = parseEditMenu(raw.optJSONArray("editMenu"));
+            if ("media".equals(id)) {
+                noteMediaDefault(
+                        cleanBottomCardText(raw.optString("defaultPackage", ""), 80),
+                        cleanBottomCardText(raw.optString("defaultLabel", ""), 40));
+            }
             next.add(descriptor);
         }
 
