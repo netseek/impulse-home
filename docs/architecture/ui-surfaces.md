@@ -112,6 +112,18 @@ native's left inset on the right (`_fullBoardBounds`). Offered types are
 lives in `_widgetLayout` — `{ version: 2, appCar: { left: { use, items } } }` —
 and is persisted per desktop.
 
+Holding a widget opens `.hv-widget-stage-sheet` on the left two columns of the
+board. The held card keeps its cell, so the others do not reflow, and slides
+beside the sheet (`_widgetStageShift`). It keeps its footprint and scales down
+only when the remaining slot is smaller than the card. The other widgets dim
+for that hold. Actions stay at the top of the sheet. Options under them, when
+the type has any, name their scope: Autonomia's face and unit are **Todos**,
+because `h6_range_compact_face` and `h6_range_unit` are shared by every range
+widget and the popup. Status pressure and temperature are **Todos** too: they
+are `h6_tire_display_v1`, the same units as the popup and the studio. The theme
+button names the theme on screen (Claro, Escuro, or Auto). Abrir, when the type
+has it, is the first action. Tamanho and Mover leave the sheet and return to the board.
+
 **The car takes the rightmost run of columns no widget touches**
 (`_carGapColumns` / `_carGapRect`). A run reaching either grid edge extends to
 that panel edge; with every column taken, the car frames on the whole panel.
