@@ -672,7 +672,7 @@ window.HavalSplash = (function () {
         <button type="button" class="hv-widget-cell {{ pc.cls }}" style="{{ pc.gridStyle }}" onClick="{{ pc.onClick }}"></button>
       </sc-for>
       <sc-for list="{{ leftWidgetItems }}" as="wg" hint-placeholder-count="0">
-        <div class="hv-widget-card {{ wg.cardClass }}" style="{{ wg.gridStyle }}" onTouchStart="{{ wg.onHoldStart }}" onTouchEnd="{{ wg.onHoldEnd }}" onTouchCancel="{{ wg.onHoldCancel }}" onMouseDown="{{ wg.onHoldStart }}" onMouseUp="{{ wg.onHoldEnd }}" onMouseLeave="{{ wg.onHoldCancel }}" onContextMenu="{{ wg.onContextMenu }}">
+        <div class="hv-widget-card {{ wg.cardClass }}" style="{{ wg.gridStyle }}" data-wid="{{ wg.id }}" onTouchStart="{{ wg.onHoldStart }}" onTouchEnd="{{ wg.onHoldEnd }}" onTouchCancel="{{ wg.onHoldCancel }}" onMouseDown="{{ wg.onHoldStart }}" onMouseUp="{{ wg.onHoldEnd }}" onMouseLeave="{{ wg.onHoldCancel }}" onContextMenu="{{ wg.onContextMenu }}">
           <sc-if value="{{ wg.isProfile }}" hint-placeholder-val="{{ false }}">
             <div class="hv-profile {{ wg.profileSizeClass }}" onClick="{{ wg.onProfileOpen }}"><div class="hv-profile-stage" style="{{ wg.profileStyle }}"><div class="hv-profile-meta"><span>{{ wg.profileTrim }} · {{ wg.profileScene }}</span><span>{{ wg.profileTheme }}</span></div><div class="hv-profile-copy"><small>PERFIL DO VEÍCULO</small><strong>{{ wg.profilePaintName }}</strong><small>{{ wg.profilePaint }} · TAP TO CUSTOMIZE</small></div></div></div>
           </sc-if>
@@ -724,101 +724,66 @@ window.HavalSplash = (function () {
             </div>
           </sc-if>
           <sc-if value="{{ wg.isRange }}" hint-placeholder-val="{{ false }}">
-            <button type="button" class="hv-range-card {{ wg.rangeSizeClass }}" onClick="{{ wg.onRangeOpen }}" aria-label="{{ wg.rangeAriaLabel }}">
+            <div role="button" tabindex="0" class="hv-range-card {{ wg.rangeSizeClass }} {{ wg.rangeFaceClass }}" onClick="{{ wg.onRangeOpen }}" onKeyDown="{{ wg.onRangeKey }}" aria-label="{{ wg.rangeAriaLabel }}">
               <div class="hv-glance-head"><span>{{ wg.rangeHeaderTitle }}</span><small>{{ wg.rangeSource }}</small></div>
+              <sc-if value="{{ wg.rangeFaceChart }}" hint-placeholder-val="{{ false }}">
+                <div class="hv-range-widget-ciclo">
+                  <div class="hv-range-burn-hero">
+                    <div class="hero-main">
+                      <strong>{{ wg.rangeBurnFull100 }}</strong>
+                      <span class="hero-unit">{{ wg.rangeBurnUnitLo }} EV / carga</span>
+                      <sc-if value="{{ wg.rangeBurnHasDiffBadge }}" hint-placeholder-val="{{ false }}"><b class="diff-badge {{ wg.rangeBurnDiffAvgClass }}">{{ wg.rangeBurnDiffAvg }}</b></sc-if>
+                    </div>
+                    <sc-if value="{{ wg.rangeBurnHasMix }}" hint-placeholder-val="{{ false }}">
+                      <div class="hero-mix">
+                        <div class="hv-range-burn-mix-bar"><sc-for list="{{ wg.rangeBurnMix }}" as="seg" hint-placeholder-count="0"><span class="{{ seg.kind }}" style="flex-grow:{{ seg.flex }}"></span></sc-for></div>
+                        <div class="hv-range-burn-mix-lbl hero-mix-sum"><span class="ev">{{ wg.rangeBurnMixEvLabel }}</span><span class="hyb">{{ wg.rangeBurnMixHybLabel }}</span></div>
+                      </div>
+                    </sc-if>
+                    <div class="hero-meta">
+                      <span class="hero-bat"><b>{{ wg.rangeBurnSoc0 }}</b><span class="bat-arrow">→</span><b>{{ wg.rangeBurnSocNow }}</b></span>
+                      <span class="hero-rate"><b>{{ wg.rangeBurnKwh100 }}</b> {{ wg.rangeBurnKwhUnit }}</span>
+                      <span class="hero-remaining">ainda ~{{ wg.rangeBurnRemaining }} {{ wg.rangeBurnUnitLo }} EV</span>
+                    </div>
+                    <div class="hero-comps">
+                      <div class="comp"><small>esta carga @100%</small><strong>{{ wg.rangeBurnFull100 }} <span>{{ wg.rangeBurnUnitLo }}</span></strong></div>
+                      <div class="comp"><small>suas cargas</small><strong>~{{ wg.rangeBurnHistFull100 }} <span>{{ wg.rangeBurnUnitLo }}</span></strong></div>
+                    </div>
+                  </div>
+                  <div class="hv-range-burn-chart">
+                    <div class="hv-range-burn-y"><span>{{ wg.rangeBurnYMax }}</span><span>{{ wg.rangeBurnYMid }}</span><span>0%</span></div>
+                    <svg viewBox="0 0 600 240" preserveAspectRatio="none" aria-hidden="true"><path class="hv-rb-grid" d="M 0 120 H 600 M 0 239.5 H 600"></path><sc-for list="{{ wg.rangeBurnHybBands }}" as="hb" hint-placeholder-count="0"><rect class="hv-rb-hyb" x="{{ hb.x }}" y="0" width="{{ hb.w }}" height="240"></rect></sc-for><path class="hv-rb-area" d="{{ wg.rangeBurnSocArea }}"></path><path class="hv-rb-f0 ref" d="{{ wg.rangeBurnRef0Path }}"></path><path class="hv-rb-soc" d="{{ wg.rangeBurnSocPath }}"></path><path class="hv-rb-extrap" d="{{ wg.rangeBurnExtrapPath }}"></path><circle class="hv-rb-estimate" cx="598" cy="238" r="4"></circle></svg>
+                    <div class="hv-range-burn-x"><span>0</span><span>{{ wg.rangeBurnDriven }} {{ wg.rangeBurnUnitLo }}</span><span>{{ wg.rangeBurnFull100 }} {{ wg.rangeBurnUnitLo }} estimados</span></div>
+                  </div>
+                  <div class="hv-range-burn-legend"><span class="soc"><i></i>Bateria real</span><span class="hist"><i></i>Sua média</span><sc-if value="{{ wg.rangeBurnHasMix }}" hint-placeholder-val="{{ false }}"><span class="motor"><i></i>Trecho híbrido</span></sc-if></div>
+                </div>
+              </sc-if>
               <sc-if value="{{ wg.rangeIs2x2 }}" hint-placeholder-val="{{ false }}">
-                <div class="hv-range-2x2-body">
+                <div class="hv-range-2x2-body hv-range-2x2-simple">
                   <div class="hv-range-2x2-top">
                     <div class="hv-range-total">
                       <span class="hv-range-total-lbl">{{ wg.rangeTotalLabel }}</span>
                       <div class="hv-range-num-wrap"><strong>{{ wg.rangeTotal }}</strong><small>{{ wg.rangeUnit }}</small></div>
                     </div>
-                    <div class="hv-range-top-right">
-                      <div class="hv-range-12v-pill {{ wg.range12vClass }}">
-                        <svg viewBox="0 0 22 13" class="hv-12v-icon" aria-hidden="true">
-                          <rect x="1" y="2" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"></rect>
-                          <rect x="3.5" y="0.5" width="3.5" height="1.5" rx="0.5" fill="currentColor"></rect>
-                          <rect x="13" y="0.5" width="3.5" height="1.5" rx="0.5" fill="currentColor"></rect>
-                          <rect x="3" y="4" width="{{ wg.range12vFillW }}" height="6" rx="1" fill="currentColor" opacity="0.8"></rect>
-                        </svg>
-                        <span class="hv-12v-lbl">12V</span>
-                        <strong class="hv-12v-val">{{ wg.range12vPct }}%</strong>
-                        <span class="hv-12v-sep">·</span>
-                        <span class="hv-12v-volt">{{ wg.range12vVoltage }}</span>
-                      </div>
-                    </div>
                   </div>
-                  <div class="hv-range-2x2-trackers">
-                    <div class="hv-range-tracker ev">
-                      <div class="hv-range-gauge-bg" style="width:{{ wg.rangeSocVal }}%;"></div>
-                      <div class="gauge-layer-base">
-                        <div class="hv-range-gauge-grid">
-                          <div class="gauge-col col-left">
-                            <span class="gauge-name">BATERIA</span>
-                            <sc-if value="{{ wg.rangeShowAvg }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">MÉDIA: <strong>{{ wg.rangeEvConsume }}</strong></span></sc-if>
-                          </div>
-                          <div class="gauge-col col-center">
-                            <strong class="gauge-pct">{{ wg.rangeSoc }}</strong>
-                            <sc-if value="{{ wg.rangeShowSize }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">{{ wg.rangeEvEnergy }}</span></sc-if>
-                          </div>
-                          <div class="gauge-col col-right">
-                            <div class="val-grp"><strong class="gauge-val">{{ wg.rangeEv }}</strong><small class="gauge-unit">{{ wg.rangeUnit }}</small></div>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="gauge-layer-fill" style="clip-path:inset(0 {{ wg.rangeSocClipRight }} 0 0);-webkit-clip-path:inset(0 {{ wg.rangeSocClipRight }} 0 0);">
-                        <div class="hv-range-gauge-grid">
-                          <div class="gauge-col col-left">
-                            <span class="gauge-name">BATERIA</span>
-                            <sc-if value="{{ wg.rangeShowAvg }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">MÉDIA: <strong>{{ wg.rangeEvConsume }}</strong></span></sc-if>
-                          </div>
-                          <div class="gauge-col col-center">
-                            <strong class="gauge-pct">{{ wg.rangeSoc }}</strong>
-                            <sc-if value="{{ wg.rangeShowSize }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">{{ wg.rangeEvEnergy }}</span></sc-if>
-                          </div>
-                          <div class="gauge-col col-right">
-                            <div class="val-grp"><strong class="gauge-val">{{ wg.rangeEv }}</strong><small class="gauge-unit">{{ wg.rangeUnit }}</small></div>
-                          </div>
-                        </div>
+                  <div class="hv-range-split" aria-hidden="true"><i class="ev" style="width:{{ wg.rangeEvPct }}%;"></i><i class="fuel" style="width:{{ wg.rangeFuelPct }}%;"></i></div>
+                  <div class="hv-range-legend is-visual is-bigger">
+                    <div class="ev">
+                      <div class="leg-body">
+                        <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-14h-7l0-6z"></path></svg><span>ELÉTRICO</span></div>
+                        <strong>{{ wg.rangeEv }}<small>{{ wg.rangeUnit }}</small></strong>
+                        <span class="leg-sub">{{ wg.rangeEvSub }}</span>
+                        <span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeSocVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeSoc }}</span></span>
                       </div>
                     </div>
-                    <div class="hv-range-tracker fuel">
-                      <div class="hv-range-gauge-bg" style="width:{{ wg.rangeFuelLvlVal }}%;"></div>
-                      <div class="gauge-layer-base">
-                        <div class="hv-range-gauge-grid">
-                          <div class="gauge-col col-left">
-                            <span class="gauge-name">COMBUSTÍVEL</span>
-                            <sc-if value="{{ wg.rangeShowAvg }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">MÉDIA: <strong>{{ wg.rangeFuelAvg }}</strong></span></sc-if>
-                          </div>
-                          <div class="gauge-col col-center">
-                            <strong class="gauge-pct">{{ wg.rangeFuelLvl }}</strong>
-                            <sc-if value="{{ wg.rangeShowSize }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">{{ wg.rangeFuelVolume }}</span></sc-if>
-                          </div>
-                          <div class="gauge-col col-right">
-                            <div class="val-grp"><strong class="gauge-val">{{ wg.rangeFuel }}</strong><small class="gauge-unit">{{ wg.rangeUnit }}</small></div>
-                          </div>
-                        </div>
-                      </div>
-                      <div class="gauge-layer-fill" style="clip-path:inset(0 {{ wg.rangeFuelClipRight }} 0 0);-webkit-clip-path:inset(0 {{ wg.rangeFuelClipRight }} 0 0);">
-                        <div class="hv-range-gauge-grid">
-                          <div class="gauge-col col-left">
-                            <span class="gauge-name">COMBUSTÍVEL</span>
-                            <sc-if value="{{ wg.rangeShowAvg }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">MÉDIA: <strong>{{ wg.rangeFuelAvg }}</strong></span></sc-if>
-                          </div>
-                          <div class="gauge-col col-center">
-                            <strong class="gauge-pct">{{ wg.rangeFuelLvl }}</strong>
-                            <sc-if value="{{ wg.rangeShowSize }}" hint-placeholder-val="{{ true }}"><span class="gauge-sub">{{ wg.rangeFuelVolume }}</span></sc-if>
-                          </div>
-                          <div class="gauge-col col-right">
-                            <div class="val-grp"><strong class="gauge-val">{{ wg.rangeFuel }}</strong><small class="gauge-unit">{{ wg.rangeUnit }}</small></div>
-                          </div>
-                        </div>
+                    <div class="fuel">
+                      <div class="leg-body">
+                        <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h8a2 2 0 0 1 2 2v14H4V3zm10 4h1.5A2.5 2.5 0 0 1 18 9.5V14a2 2 0 1 0 4 0V8.8l-2.4-2.4.9-.9L23 8.1V14a4 4 0 0 1-8 0V7H14v12H2V3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2z"></path></svg><span>COMBUSTÍVEL</span></div>
+                        <strong>{{ wg.rangeFuel }}<small>{{ wg.rangeUnit }}</small></strong>
+                        <span class="leg-sub">{{ wg.rangeFuelSub }}</span>
+                        <span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeFuelLvlVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeFuelLvl }}</span></span>
                       </div>
                     </div>
-                  </div>
-                  <div class="hv-range-2x2-foot">
-                    <span>DISTRIBUIÇÃO: <b class="ev">{{ wg.rangeEvPct }}%</b> BATERIA · <b class="fuel">{{ wg.rangeFuelPct }}%</b> COMBUSTÍVEL</span>
-                    <sc-if value="{{ wg.rangeToggleShow }}" hint-placeholder-val="{{ false }}"><span class="hv-range-toggle-group hv-range-toggle-inline {{ wg.rangeToggleClass }}" role="switch" aria-checked="{{ wg.rangeToggleIsOn }}" onClick="{{ wg.rangeToggleSourceMode }}"><span class="hv-range-toggle-label">Usar estimativa média por histórico</span><span class="hv-range-toggle-control"><span class="hv-range-toggle-track"><span class="hv-range-toggle-thumb"></span></span><span class="hv-range-toggle-state">{{ wg.rangeToggleStateText }}</span></span></span></sc-if>
                   </div>
                 </div>
               </sc-if>
@@ -830,22 +795,39 @@ window.HavalSplash = (function () {
                   </div>
                   <div class="hv-range-detail">
                     <div class="hv-range-split" aria-hidden="true"><i class="ev" style="width:{{ wg.rangeEvPct }}%;"></i><i class="fuel" style="width:{{ wg.rangeFuelPct }}%;"></i></div>
-                    <div class="hv-range-legend">
+                    <div class="hv-range-legend {{ wg.rangeLegBiggerClass }} {{ wg.rangeLegVisualClass }}">
                       <div class="ev">
-                        <div class="leg-head"><span>ELÉTRICO</span><span>{{ wg.rangeSoc }}</span></div>
-                        <strong>{{ wg.rangeEv }}<small>{{ wg.rangeUnit }}</small></strong>
-                        <span class="leg-sub">SOC DA BATERIA</span>
+                        <div class="leg-body">
+                          <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-14h-7l0-6z"></path></svg><span>ELÉTRICO</span></div>
+                          <strong>{{ wg.rangeEv }}<small>{{ wg.rangeUnit }}</small></strong>
+                          <sc-if value="{{ wg.rangeLegShowSub }}" hint-placeholder-val="{{ false }}"><span class="leg-sub">{{ wg.rangeEvSub }}</span></sc-if>
+                          <sc-if value="{{ wg.rangeLegShowFill }}" hint-placeholder-val="{{ false }}"><span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeSocVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeSoc }}</span></span></sc-if>
+                        </div>
                       </div>
                       <div class="fuel">
-                        <div class="leg-head"><span>COMB.</span><span>{{ wg.rangeFuelLvl }}</span></div>
-                        <strong>{{ wg.rangeFuel }}<small>{{ wg.rangeUnit }}</small></strong>
-                        <span class="leg-sub">TANQUE</span>
+                        <div class="leg-body">
+                          <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h8a2 2 0 0 1 2 2v14H4V3zm10 4h1.5A2.5 2.5 0 0 1 18 9.5V14a2 2 0 1 0 4 0V8.8l-2.4-2.4.9-.9L23 8.1V14a4 4 0 0 1-8 0V7H14v12H2V3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2z"></path></svg><span>COMB.</span></div>
+                          <strong>{{ wg.rangeFuel }}<small>{{ wg.rangeUnit }}</small></strong>
+                          <sc-if value="{{ wg.rangeLegShowSub }}" hint-placeholder-val="{{ false }}"><span class="leg-sub">{{ wg.rangeFuelSub }}</span></sc-if>
+                          <sc-if value="{{ wg.rangeLegShowFill }}" hint-placeholder-val="{{ false }}"><span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeFuelLvlVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeFuelLvl }}</span></span></sc-if>
+                        </div>
                       </div>
                     </div>
+                    <sc-if value="{{ wg.rangeLegShow12v }}" hint-placeholder-val="{{ false }}">
+                      <div class="hv-range-legend-12v {{ wg.range12vClass }} {{ wg.rangeLeg12vMeterClass }}">
+                        <span class="hv-12v-lbl">12V</span>
+                        <sc-if value="{{ wg.rangeLegShow12vMeter }}" hint-placeholder-val="{{ false }}">
+                          <span class="hv-12v-meter" aria-hidden="true"><i style="width:{{ wg.range12vPct }}%;"></i></span>
+                        </sc-if>
+                        <strong class="hv-12v-val">{{ wg.range12vPct }}%</strong>
+                        <span class="hv-12v-sep">·</span>
+                        <span class="hv-12v-volt">{{ wg.range12vVoltage }}</span>
+                      </div>
+                    </sc-if>
                   </div>
                 </div>
               </sc-if>
-            </button>
+            </div>
           </sc-if>
           <sc-if value="{{ wg.isDriving }}" hint-placeholder-val="{{ false }}">
             <div class="hv-driving {{ wg.drivingSizeClass }}"><div class="hv-glance-head"><span>CONDUÇÃO</span><small>{{ wg.drivingSource }}</small></div><div class="hv-driving-groups"><sc-for list="{{ wg.drivingRows }}" as="dr" hint-placeholder-count="4"><div class="hv-driving-row {{ dr.linesClass }}"><div class="hv-driving-row-head"><span>{{ dr.label }}</span></div><div class="hv-driving-row-chips {{ dr.colsClass }}"><sc-for list="{{ dr.chips }}" as="dc" hint-placeholder-count="3"><button type="button" class="hv-driving-chip {{ dc.cls }}" onClick="{{ dc.onClick }}" disabled="{{ wg.drivingControlsDisabled }}" aria-disabled="{{ wg.drivingControlsDisabled }}" title="{{ dc.title }}" aria-pressed="{{ dc.pressed }}"><sc-if value="{{ dc.hasIcon }}" hint-placeholder-val="{{ false }}"><svg class="hv-driving-chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ dc.icon }}"></path></svg></sc-if><span>{{ dc.label }}</span><sc-if value="{{ dc.hasState }}" hint-placeholder-val="{{ false }}"><em>{{ dc.state }}</em></sc-if></button></sc-for></div></div></sc-for></div></div>
@@ -1119,29 +1101,73 @@ window.HavalSplash = (function () {
               <div class="hv-widget-stub-hint">{{ wg.stubHint }}</div>
             </div>
           </sc-if>
-          <sc-if value="{{ wg.menuOpen }}" hint-placeholder-val="{{ false }}">
-            <div class="hv-widget-card-menu">
-              <button type="button" class="hv-widget-exit" onClick="{{ wg.onMenuDismiss }}" title="Voltar">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg>
-              </button>
-              <button type="button" class="hv-widget-remove" onClick="{{ wg.onRemove }}" title="Remover">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"></path></svg>
-              </button>
-              <button type="button" onClick="{{ wg.onThemeToggle }}" title="Tema do card">{{ widgetThemeLabel }}</button>
-              <sc-if value="{{ wg.showEdit }}" hint-placeholder-val="{{ false }}">
-                <button type="button" onClick="{{ wg.onEdit }}">{{ wg.editLabel }}</button>
-              </sc-if>
-              <sc-if value="{{ wg.showResize }}" hint-placeholder-val="{{ false }}">
-                <button type="button" onClick="{{ wg.onResize }}">REDIMENSIONAR</button>
-              </sc-if>
-              <sc-if value="{{ wg.showMove }}" hint-placeholder-val="{{ false }}">
-                <button type="button" onClick="{{ wg.onMove }}">MOVER</button>
-              </sc-if>
-            </div>
-          </sc-if>
         </div>
       </sc-for>
     </div>
+    <sc-if value="{{ widgetStageOpen }}" hint-placeholder-val="{{ false }}">
+      <div class="hv-widget-stage-sheet">
+        <button type="button" class="hv-widget-exit" onClick="{{ stageDismiss }}" title="Voltar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg>
+        </button>
+        <button type="button" class="hv-widget-remove" onClick="{{ stageRemove }}" title="Remover">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"></path></svg>
+        </button>
+        <div class="hv-stage-actions">
+          <sc-if value="{{ stageShowEdit }}" hint-placeholder-val="{{ false }}">
+            <button type="button" class="hv-widget-menu-act {{ stageEditClass }}" onClick="{{ stageEdit }}" aria-label="{{ stageEditLabel }}">
+              <svg class="ico-open" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9z"></path></svg>
+              <svg class="ico-config" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"></path></svg>
+              <span>{{ stageEditLabel }}</span>
+            </button>
+          </sc-if>
+          <button type="button" class="hv-widget-menu-act" onClick="{{ stageTheme }}" aria-label="{{ stageThemeLabel }}">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18V4c4.41 0 8 3.59 8 8s-3.59 8-8 8z"></path></svg>
+            <span>{{ stageThemeLabel }}</span>
+          </button>
+          <sc-if value="{{ stageShowResize }}" hint-placeholder-val="{{ false }}">
+            <button type="button" class="hv-widget-menu-act" onClick="{{ stageResize }}" aria-label="Redimensionar">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5v4h2V5h4V3H5c-1.1 0-2 .9-2 2zm2 10H3v4c0 1.1.9 2 2 2h4v-2H5v-4zm14 4h-4v2h4c1.1 0 2-.9 2-2v-4h-2v4zm0-16h-4v2h4v4h2V5c0-1.1-.9-2-2-2z"></path></svg>
+              <span>Redimensionar</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ stageShowMove }}" hint-placeholder-val="{{ false }}">
+            <button type="button" class="hv-widget-menu-act" onClick="{{ stageMove }}" aria-label="Mover">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 9h4V6h3l-5-5-5 5h3v3zm-1 1H6V7l-5 5 5 5v-3h3v-4zm14 2l-5-5v3h-3v4h3v3l5-5zm-9 3h-4v3H7l5 5 5-5h-3v-3z"></path></svg>
+              <span>Mover</span>
+            </button>
+          </sc-if>
+        </div>
+        <sc-if value="{{ stageRangeOpen }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-stage-options">
+            <p class="hv-stage-kicker"><span>Face</span><small>Todos</small></p>
+            <div class="hv-stage-row">
+              <button type="button" class="{{ stageFaceInfoClass }}" onClick="{{ stageFaceInfo }}">Info</button>
+              <button type="button" class="{{ stageFaceChartClass }}" onClick="{{ stageFaceChart }}">Gráfico</button>
+            </div>
+            <p class="hv-stage-kicker"><span>Unidade</span><small>Todos</small></p>
+            <div class="hv-stage-row">
+              <button type="button" class="{{ stageUnitKmClass }}" onClick="{{ stageUnitKm }}">km</button>
+              <button type="button" class="{{ stageUnitMiClass }}" onClick="{{ stageUnitMi }}">mi</button>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ stageStatusOpen }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-stage-options">
+            <p class="hv-stage-kicker"><span>Pressão</span><small>Todos</small></p>
+            <div class="hv-stage-row">
+              <button type="button" class="{{ stagePressBarClass }}" onClick="{{ stagePressBar }}">BAR</button>
+              <button type="button" class="{{ stagePressKpaClass }}" onClick="{{ stagePressKpa }}">kPa</button>
+              <button type="button" class="{{ stagePressPsiClass }}" onClick="{{ stagePressPsi }}">PSI</button>
+            </div>
+            <p class="hv-stage-kicker"><span>Temperatura</span><small>Todos</small></p>
+            <div class="hv-stage-row">
+              <button type="button" class="{{ stageTempCClass }}" onClick="{{ stageTempC }}">°C</button>
+              <button type="button" class="{{ stageTempFClass }}" onClick="{{ stageTempF }}">°F</button>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
   </div>
 
 </template>
@@ -1866,7 +1892,7 @@ window.HavalSplash = (function () {
 </template>
 <template id="hv-focusPanelView-template">
 <section class="hv-card-focus {{ focusedCardPopupClass }}" role="dialog" aria-label="{{ focusedCardTitle }}" onTouchStart="{{ desktopSwipeStart }}" onTouchMove="{{ desktopSwipeMove }}" onTouchEnd="{{ desktopSwipeEnd }}" onTouchCancel="{{ desktopSwipeCancel }}" onMouseDown="{{ desktopSwipeStart }}" onMouseMove="{{ desktopSwipeMove }}" onMouseUp="{{ desktopSwipeEnd }}">
-    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><sc-if value="{{ focusedConsumptionSettingsOpen }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-pop-back" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></button></sc-if><sc-if value="{{ !focusedConsumptionSettingsOpen }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ closeFocusedCard }}" aria-label="Fechar">×</button></sc-if><span>{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta">DENTRO <b data-cv="inside">—</b> · FORA <b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if></sc-if></header>
+    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><sc-if value="{{ focusedSettingsBackOpen }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-pop-back" onClick="{{ focusedSettingsBack }}" aria-label="Voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></button></sc-if><sc-if value="{{ focusedSettingsBackClosed }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ closeFocusedCard }}" aria-label="Fechar">×</button></sc-if><span>{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta">DENTRO <b data-cv="inside">—</b> · FORA <b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if></sc-if></header>
         <sc-if value="{{ focusedConsumptionSettingsOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-energy-settings slim-scrollbar" role="dialog" aria-label="Configurações de consumo">
             <section class="hv-energy-set-tall">
@@ -1988,13 +2014,13 @@ window.HavalSplash = (function () {
         <sc-if value="{{ focusedConsumptionShowNow }}" hint-placeholder-val="{{ true }}">
           <div class="hv-energy-now2">
             <section class="hv-energy-zone hv-energy-z-instant">
-              <div class="hv-energy-instant">
-                <div>
-                  <p class="hv-energy-zlabel">COMBUSTÍVEL</p>
+              <div class="hv-energy-faixa">
+                <div class="hv-energy-faixa-hero" title="Consumo de combustível">
+                  <svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8h1.1a1.6 1.6 0 0 1 1.6 1.6V18a1.4 1.4 0 1 0 2.8 0v-6.2L17.2 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 7h4M8 10h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M19.4 11.2c.7.5 1.1 1.3 1.1 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
                   <div class="hv-energy-big {{ focusedConsumptionNowFuelState }}" data-en-cls="nowFuelState" data-en-base="hv-energy-big"><b data-en="nowFuelShown">{{ focusedConsumptionNowFuelShown }}</b><small data-en="nowFuelUnit">{{ focusedConsumptionNowFuelUnit }}</small></div>
                 </div>
-                <div>
-                  <p class="hv-energy-zlabel">ELÉTRICO</p>
+                <div class="hv-energy-faixa-hero" title="Consumo elétrico">
+                  <svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v4M15 3v4M8 7h8v3.2A4 4 0 0 1 12 14.2 4 4 0 0 1 8 10.2V7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 14.2V21M10.2 17.2 12 15l1.8 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   <div class="hv-energy-big {{ focusedConsumptionNowEvState }}" data-en-cls="nowEvState" data-en-base="hv-energy-big"><b data-en="nowEvValue">{{ focusedConsumptionNowEvValue }}</b><small data-en="nowEvUnitShort">{{ focusedConsumptionNowEvUnitShort }}</small></div>
                 </div>
               </div>
@@ -2005,18 +2031,14 @@ window.HavalSplash = (function () {
               <div class="hv-energy-tenmin" aria-hidden="true"><svg viewBox="0 0 600 160" preserveAspectRatio="none"><path class="grid" d="M0 0"></path><path class="drive" d="M0 0"></path><path class="regen" d="M0 0"></path><path class="zero" d="M0 0"></path><path class="fuel" d="M0 0"></path><path class="avgdrive" d="M0 0"></path><path class="avgfuel" d="M0 0"></path></svg><span class="lpk"></span><span class="ltr"></span><span class="lfk"></span><span class="xl x0">−10 min</span><span class="xl x5">−5</span><span class="xl x10">agora</span></div>
               <small class="hv-energy-zsub" data-en="tenMinAvg">{{ focusedConsumptionTenMinAvg }}</small>
             </section>
-            <section class="hv-energy-zone">
-              <p class="hv-energy-zlabel"><span data-en="tripLabel">{{ focusedConsumptionTripLabel }}</span><em data-en="tripSince">{{ focusedConsumptionTripSince }}</em></p>
-              <ul class="hv-energy-tkv hv-energy-tkv-main">
-                <li><small>Distância</small><b><i data-en="tripKmValue">{{ focusedConsumptionTripKmValue }}</i><u>{{ focusedConsumptionTripKmUnit }}</u></b></li>
-                <li><small>Combustível</small><b><i data-en="tripFuelEco">{{ focusedConsumptionTripFuelEco }}</i><u data-en="tripFuelEcoUnit">{{ focusedConsumptionTripFuelEcoUnit }}</u></b></li>
-                <li><small>Elétrico</small><b><i data-en="tripEvEco">{{ focusedConsumptionTripEvEco }}</i><u data-en="tripEvEcoUnit">{{ focusedConsumptionTripEvEcoUnit }}</u></b></li>
-              </ul>
-              <ul class="hv-energy-tkv hv-energy-tkv-sub">
-                <li><small>Gasolina</small><b data-en="tripFuelL">{{ focusedConsumptionTripFuelL }}</b></li>
-                <li><small>Bateria</small><b data-en="tripKwh">{{ focusedConsumptionTripKwh }}</b></li>
-                <li><small>Recuperado</small><b data-en="tripKwhIn">{{ focusedConsumptionTripKwhIn }}</b></li>
-
+            <section class="hv-energy-zone hv-energy-faixa-tripzone">
+              <ul class="hv-energy-faixa-trip">
+                <li title="Distância da viagem"><svg class="hv-en-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 9.2 5h5.6L19 19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 8v2.2M12 13v2.2M12 17.2V19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b><i data-en="tripKmValue">{{ focusedConsumptionTripKmValue }}</i><u>{{ focusedConsumptionTripKmUnit }}</u></b></li>
+                <li title="Consumo de combustível da viagem"><svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V7a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v7h.8a1.4 1.4 0 0 1 1.4 1.4V18a1.2 1.2 0 1 0 2.4 0v-5.2L17 10.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b><i data-en="tripFuelEco">{{ focusedConsumptionTripFuelEco }}</i><u data-en="tripFuelEcoUnit">{{ focusedConsumptionTripFuelEcoUnit }}</u></b></li>
+                <li title="Consumo elétrico da viagem"><svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 6 13h5l-1 9 8-12h-5l0-8z" fill="currentColor"/></svg><b><i data-en="tripEvEco">{{ focusedConsumptionTripEvEco }}</i><u data-en="tripEvEcoUnit">{{ focusedConsumptionTripEvEcoUnit }}</u></b></li>
+                <li title="Combustível usado"><svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s5.5 6.2 5.5 10.2a5.5 5.5 0 0 1-11 0C6.5 9.2 12 3 12 3z" fill="currentColor"/></svg><b data-en="tripFuelL">{{ focusedConsumptionTripFuelL }}</b></li>
+                <li title="Energia da bateria"><svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="16" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="19.5" y="10" width="2" height="4" rx="0.6" fill="currentColor"/><rect x="5" y="9" width="8" height="6" rx="1" fill="currentColor"/></svg><b data-en="tripKwh">{{ focusedConsumptionTripKwh }}</b></li>
+                <li title="Energia recuperada"><svg class="hv-en-ico regen" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a7 7 0 1 0 1.2 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="8" y="10" width="7" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><b data-en="tripKwhIn">{{ focusedConsumptionTripKwhIn }}</b></li>
               </ul>
             </section>
             <section class="hv-energy-zone hv-energy-z-levels">
@@ -2110,195 +2132,159 @@ window.HavalSplash = (function () {
       </div>
     </sc-if>
     <sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}">
+      <sc-if value="{{ focusedRangeSettingsOpen }}" hint-placeholder-val="{{ false }}">
+        <div class="hv-energy-settings hv-range-settings slim-scrollbar" role="dialog" aria-label="Configurações de autonomia">
+          <section>
+            <p class="hv-energy-zlabel">ESTIMATIVA DE AUTONOMIA</p>
+            <button type="button" class="hv-range-toggle-group hv-range-toggle-inline {{ focusedRangeSourceModeClass }}" onClick="{{ focusedRangeToggleSourceMode }}" role="switch" aria-checked="{{ focusedRangeSourceIsOn }}" title="Alternar estimativa por histórico"><span class="hv-range-toggle-label">Estimativa por histórico</span><span class="hv-range-toggle-control"><span class="hv-range-toggle-track"><span class="hv-range-toggle-thumb"></span></span><span class="hv-range-toggle-state">{{ focusedRangeSourceStateText }}</span></span></button>
+            <small class="hv-energy-setnote">Quando ligada, a autonomia total usa a sua média real de consumo em vez da estimativa do veículo.</small>
+          </section>
+          <section>
+            <p class="hv-energy-zlabel">COMPACTO E WIDGET</p>
+            <div class="hv-energy-seg hv-energy-setfull" role="group" aria-label="O que o compacto e o widget mostram">
+              <button type="button" class="{{ focusedRangeFaceInfoClass }}" onClick="{{ focusedRangeSetFaceInfo }}">CONSUMO</button>
+              <button type="button" class="{{ focusedRangeFaceChartClass }}" onClick="{{ focusedRangeSetFaceChart }}">GRÁFICO</button>
+            </div>
+            <small class="hv-energy-setnote">O popup abre sempre estendido. Esta escolha vale para o modo compacto e para o widget.</small>
+          </section>
+        </div>
+      </sc-if>
       <div class="hv-range-focus {{ focusedRangeWideClass }}">
+        <sc-if value="{{ focusedRangeCompactChart }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-range-burn hv-range-mini">
+            <div class="hv-range-burn-chart">
+              <div class="hv-range-burn-y"><span>{{ focusedRangeBurnYMax }}</span><span>{{ focusedRangeBurnYMid }}</span><span>0%</span></div>
+              <svg viewBox="0 0 600 240" preserveAspectRatio="none" role="img" aria-label="Gráfico do ciclo elétrico"><path class="hv-rb-grid" d="M 0 120 H 600 M 0 239.5 H 600"></path><sc-for list="{{ focusedRangeBurnHybBands }}" as="hb" hint-placeholder-count="0"><rect class="hv-rb-hyb" x="{{ hb.x }}" y="0" width="{{ hb.w }}" height="240"></rect></sc-for><path class="hv-rb-area" d="{{ focusedRangeBurnSocArea }}"></path><path class="hv-rb-f0 ref" d="{{ focusedRangeBurnRef0Path }}"></path><path class="hv-rb-soc" d="{{ focusedRangeBurnSocPath }}"></path><path class="hv-rb-extrap" d="{{ focusedRangeBurnExtrapPath }}"></path><circle class="hv-rb-estimate" cx="598" cy="238" r="4"></circle></svg>
+              <div class="hv-range-burn-x"><span>0</span><span>{{ focusedRangeBurnDriven }} {{ focusedRangeBurnUnitLo }}</span><span>{{ focusedRangeBurnFull100 }} {{ focusedRangeBurnUnitLo }} estimados</span></div>
+            </div>
+            <div class="hv-range-burn-legend"><span class="soc"><i></i>Bateria real</span><span class="hist"><i></i>Sua média</span><sc-if value="{{ focusedRangeBurnHasMix }}" hint-placeholder-val="{{ false }}"><span class="motor"><i></i>Trecho híbrido</span></sc-if></div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ focusedRangeShowGauges }}" hint-placeholder-val="{{ true }}">
         <div class="hv-range-2x2-body">
           <div class="hv-range-2x2-top">
             <div class="hv-range-total">
               <span class="hv-range-total-lbl">{{ focusedRangeTotalLabel }}</span>
               <div class="hv-range-num-wrap"><strong>{{ focusedRangeTotal }}</strong><small>{{ focusedRangeUnit }}</small></div>
             </div>
-            <div class="hv-range-top-right">
-              <div class="hv-range-12v-pill {{ focusedRange12vClass }}">
-                <svg viewBox="0 0 22 13" class="hv-12v-icon" aria-hidden="true">
-                  <rect x="1" y="2" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"></rect>
-                  <rect x="3.5" y="0.5" width="3.5" height="1.5" rx="0.5" fill="currentColor"></rect>
-                  <rect x="13" y="0.5" width="3.5" height="1.5" rx="0.5" fill="currentColor"></rect>
-                  <rect x="3" y="4" width="{{ focusedRange12vFillW }}" height="6" rx="1" fill="currentColor" opacity="0.8"></rect>
-                </svg>
-                <span class="hv-12v-lbl">12V</span>
-                <strong class="hv-12v-val">{{ focusedRange12vPct }}%</strong>
-                <span class="hv-12v-sep">·</span>
-                <span class="hv-12v-volt">{{ focusedRange12vVoltage }}</span>
+            <sc-if value="{{ focusedRange12vAlert }}" hint-placeholder-val="{{ false }}">
+              <div class="hv-range-top-right">
+                <div class="hv-range-12v-pill is-compact alert" title="Bateria 12V {{ focusedRange12vPct }}%">
+                  <span class="hv-12v-glyph">
+                    <svg viewBox="0 0 40 26" class="hv-12v-icon" aria-hidden="true">
+                      <rect x="1" y="8" width="38" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
+                      <rect x="6" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                      <rect x="28" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                      <rect class="hv-12v-fill" x="3" y="10" width="{{ focusedRange12vFillW }}" height="13" rx="1.6" fill="currentColor"></rect>
+                    </svg>
+                    <span class="hv-12v-lbl-in {{ focusedRange12vInClass }}">12V</span>
+                  </span>
+                  <strong class="hv-12v-pct-side">{{ focusedRange12vPct }}%</strong>
+                </div>
               </div>
-            </div>
+            </sc-if>
           </div>
-          <div class="hv-range-2x2-trackers">
-            <div class="hv-range-tracker ev">
-              <div class="hv-range-gauge-bg" style="width:{{ focusedRangeSocVal }}%;"></div>
-              <div class="gauge-layer-base">
-                <div class="hv-range-gauge-grid">
-                  <div class="gauge-col col-left">
-                    <span class="gauge-name">BATERIA</span>
-                    <span class="gauge-sub">MÉDIA: <strong>{{ focusedRangeEvConsume }}</strong></span>
-                  </div>
-                  <div class="gauge-col col-center">
-                    <strong class="gauge-pct">{{ focusedRangeSoc }}</strong>
-                    <span class="gauge-sub">{{ focusedRangeEvEnergy }}</span>
-                  </div>
-                  <div class="gauge-col col-right">
-                    <div class="val-grp"><strong class="gauge-val">{{ focusedRangeEv }}</strong><small class="gauge-unit">{{ focusedRangeUnit }}</small></div>
-                  </div>
-                </div>
-              </div>
-              <div class="gauge-layer-fill" style="clip-path:inset(0 {{ focusedRangeSocClipRight }} 0 0);-webkit-clip-path:inset(0 {{ focusedRangeSocClipRight }} 0 0);">
-                <div class="hv-range-gauge-grid">
-                  <div class="gauge-col col-left">
-                    <span class="gauge-name">BATERIA</span>
-                    <span class="gauge-sub">MÉDIA: <strong>{{ focusedRangeEvConsume }}</strong></span>
-                  </div>
-                  <div class="gauge-col col-center">
-                    <strong class="gauge-pct">{{ focusedRangeSoc }}</strong>
-                    <span class="gauge-sub">{{ focusedRangeEvEnergy }}</span>
-                  </div>
-                  <div class="gauge-col col-right">
-                    <div class="val-grp"><strong class="gauge-val">{{ focusedRangeEv }}</strong><small class="gauge-unit">{{ focusedRangeUnit }}</small></div>
-                  </div>
-                </div>
+          <div class="hv-range-split hv-range-split-focus" aria-hidden="true"><i class="ev" style="width:{{ focusedRangeEvPct }}%;"></i><i class="fuel" style="width:{{ focusedRangeFuelPct }}%;"></i></div>
+          <div class="hv-range-legend is-visual is-bigger hv-range-legend-focus">
+            <div class="ev">
+              <div class="leg-body">
+                <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-14h-7l0-6z"></path></svg><span>ELÉTRICO</span></div>
+                <strong>{{ focusedRangeEv }}<small>{{ focusedRangeUnit }}</small></strong>
+                <span class="leg-sub">{{ focusedRangeEvSub }}</span>
+                <span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ focusedRangeSocVal }}%;"></i></span><span class="leg-pct">{{ focusedRangeSoc }}</span></span>
               </div>
             </div>
-            <div class="hv-range-tracker fuel">
-              <div class="hv-range-gauge-bg" style="width:{{ focusedRangeFuelLvlVal }}%;"></div>
-              <div class="gauge-layer-base">
-                <div class="hv-range-gauge-grid">
-                  <div class="gauge-col col-left">
-                    <span class="gauge-name">COMBUSTÍVEL</span>
-                    <span class="gauge-sub">MÉDIA: <strong>{{ focusedRangeFuelAvg }}</strong></span>
-                  </div>
-                  <div class="gauge-col col-center">
-                    <strong class="gauge-pct">{{ focusedRangeFuelLvl }}</strong>
-                    <span class="gauge-sub">{{ focusedRangeFuelVolume }}</span>
-                  </div>
-                  <div class="gauge-col col-right">
-                    <div class="val-grp"><strong class="gauge-val">{{ focusedRangeFuel }}</strong><small class="gauge-unit">{{ focusedRangeUnit }}</small></div>
-                  </div>
-                </div>
-              </div>
-              <div class="gauge-layer-fill" style="clip-path:inset(0 {{ focusedRangeFuelClipRight }} 0 0);-webkit-clip-path:inset(0 {{ focusedRangeFuelClipRight }} 0 0);">
-                <div class="hv-range-gauge-grid">
-                  <div class="gauge-col col-left">
-                    <span class="gauge-name">COMBUSTÍVEL</span>
-                    <span class="gauge-sub">MÉDIA: <strong>{{ focusedRangeFuelAvg }}</strong></span>
-                  </div>
-                  <div class="gauge-col col-center">
-                    <strong class="gauge-pct">{{ focusedRangeFuelLvl }}</strong>
-                    <span class="gauge-sub">{{ focusedRangeFuelVolume }}</span>
-                  </div>
-                  <div class="gauge-col col-right">
-                    <div class="val-grp"><strong class="gauge-val">{{ focusedRangeFuel }}</strong><small class="gauge-unit">{{ focusedRangeUnit }}</small></div>
-                  </div>
-                </div>
+            <div class="fuel">
+              <div class="leg-body">
+                <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h8a2 2 0 0 1 2 2v14H4V3zm10 4h1.5A2.5 2.5 0 0 1 18 9.5V14a2 2 0 1 0 4 0V8.8l-2.4-2.4.9-.9L23 8.1V14a4 4 0 0 1-8 0V7H14v12H2V3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2z"></path></svg><span>COMBUSTÍVEL</span></div>
+                <strong>{{ focusedRangeFuel }}<small>{{ focusedRangeUnit }}</small></strong>
+                <span class="leg-sub">{{ focusedRangeFuelSub }}</span>
+                <span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ focusedRangeFuelLvlVal }}%;"></i></span><span class="leg-pct">{{ focusedRangeFuelLvl }}</span></span>
               </div>
             </div>
-          </div>
-          <div class="hv-range-2x2-foot">
-            <span>DISTRIBUIÇÃO: <b class="ev">{{ focusedRangeEvPct }}%</b> BATERIA · <b class="fuel">{{ focusedRangeFuelPct }}%</b> COMBUSTÍVEL</span>
-            <button type="button" class="hv-range-toggle-group hv-range-toggle-inline {{ focusedRangeSourceModeClass }}" onClick="{{ focusedRangeToggleSourceMode }}" role="switch" aria-checked="{{ focusedRangeSourceIsOn }}" title="Alternar estimativas por histórico"><span class="hv-range-toggle-label">Usar estimativa média por histórico</span><span class="hv-range-toggle-control"><span class="hv-range-toggle-track"><span class="hv-range-toggle-thumb"></span></span><span class="hv-range-toggle-state">{{ focusedRangeSourceStateText }}</span></span></button>
           </div>
         </div>
+        </sc-if>
         <sc-if value="{{ focusedRangeWide }}" hint-placeholder-val="{{ false }}">
           <div class="hv-range-burn">
             <div class="hv-range-burn-head">
-              <span class="hv-range-burn-title">PREVISÃO × REAL · BATERIA</span>
-              <span class="hv-range-burn-sum">{{ focusedRangeBurnSummary }}</span>
-              <sc-if value="{{ focusedRangeBurnDemo }}" hint-placeholder-val="{{ false }}"><span class="hv-range-burn-demo">DEMO</span></sc-if>
-            </div>
-            <div class="hv-range-burn-stats">
-              <div class="hv-range-burn-stat real">
-                <div class="stat-hdr"><span>CONSUMO REAL</span><span class="stat-range">{{ focusedRangeBurnSocRange }}</span></div>
-                <div class="stat-row">
-                  <div class="stat-main"><strong>{{ focusedRangeBurnDriven }}</strong><small>{{ focusedRangeBurnUnit }} EV</small></div>
-                  <div class="stat-side"><span>{{ focusedRangeBurnSocUsed }}</span><span class="rate">{{ focusedRangeBurnRate }}</span></div>
-                </div>
-              </div>
-              <div class="hv-range-burn-stat proj">
-                <div class="stat-hdr"><span>PROJEÇÃO 100%</span><b class="diff-badge {{ focusedRangeBurnDiff170Class }}">{{ focusedRangeBurnDiff170 }}</b></div>
-                <div class="stat-row">
-                  <div class="stat-main"><strong class="proj-val">{{ focusedRangeBurnFull100 }}</strong><small>{{ focusedRangeBurnUnit }}</small></div>
-                  <div class="stat-side"><span>vs {{ focusedRangeBurnSpecKm }} padrão</span><span>ciclo: {{ focusedRangeBurnCycleProj }}</span></div>
-                </div>
-              </div>
-              <div class="hv-range-burn-stat bench">
-                <div class="stat-hdr"><span>MÉDIA / RECARGA</span><span class="stat-range">{{ focusedRangeBurnHistSocRange }}</span></div>
-                <div class="stat-row">
-                  <div class="stat-main"><strong>{{ focusedRangeBurnHistRealKm }}</strong><small>{{ focusedRangeBurnUnit }} REAL</small></div>
-                  <div class="stat-side"><span>Δ {{ focusedRangeBurnHistSocUsed }} uso</span><span>100% eq: {{ focusedRangeBurnHistAvg }} {{ focusedRangeBurnUnit }}</span></div>
-                </div>
-              </div>
+              <span class="hv-range-burn-title"><svg class="hv-range-burn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-14h-7l0-6z"></path></svg>Ciclo elétrico</span>
             </div>
             <sc-if value="{{ focusedRangeBurnHasChart }}" hint-placeholder-val="{{ false }}">
-              <div class="hv-range-burn-chart">
-                <div class="hv-range-burn-y"><span>{{ focusedRangeBurnYMax }}</span><span>{{ focusedRangeBurnYMid }}</span><span>0%</span></div>
-                <svg viewBox="0 0 600 240" preserveAspectRatio="none" role="img" aria-label="Bateria real versus previsões, em km elétricos">
-                  <path class="hv-rb-grid" d="M 0 120 H 600 M 0 239.5 H 600"></path>
-                  <path class="hv-rb-area" d="{{ focusedRangeBurnSocArea }}"></path>
-                  <path class="hv-rb-f0 oem" d="{{ focusedRangeBurnOem0Path }}"></path>
-                  <path class="hv-rb-f0 hist" d="{{ focusedRangeBurnHist0Path }}"></path>
-                  <path class="hv-rb-f0 adjust" d="{{ focusedRangeBurnAdjustPath }}"></path>
-                  <path class="hv-rb-extrap" d="{{ focusedRangeBurnExtrapPath }}"></path>
-                  <path class="hv-rb-soc" d="{{ focusedRangeBurnSocPath }}"></path>
-                  <path class="hv-rb-rise" d="{{ focusedRangeBurnRisePath }}"></path>
-                  <path class="hv-rb-vline oem" d="{{ focusedRangeBurnVLineOemPath }}"></path>
-                  <path class="hv-rb-vline hist" d="{{ focusedRangeBurnVLineHistPath }}"></path>
-                  <path class="hv-rb-vline proj" d="{{ focusedRangeBurnVLineProjPath }}"></path>
-                  <path class="hv-rb-vline charge" d="{{ focusedRangeBurnVLineChargePath }}"></path>
-                </svg>
-                <div class="hv-range-burn-tags">
-                  <sc-for list="{{ focusedRangeBurnMarkers }}" as="mk" hint-placeholder-count="0">
-                    <div class="hv-range-burn-tag {{ mk.cls }}" style="left:{{ mk.leftPct }}%; top:{{ mk.topPx }}px;">
-                      <span class="tag-title">{{ mk.label }}</span>
-                      <strong class="tag-val">{{ mk.val }}</strong>
-                    </div>
-                  </sc-for>
-                  <sc-for list="{{ focusedRangeBurnRises }}" as="rv" hint-placeholder-count="0">
-                    <div class="hv-range-burn-rise" style="left:{{ rv.leftPct }}%; top:{{ rv.topPct }}%;">{{ rv.label }}</div>
-                  </sc-for>
+              <div class="hv-range-burn-hero">
+                <div class="hero-main">
+                  <strong>{{ focusedRangeBurnFull100 }}</strong>
+                  <span class="hero-unit">{{ focusedRangeBurnUnitLo }} EV / carga</span>
+                  <sc-if value="{{ focusedRangeBurnHasDiffBadge }}" hint-placeholder-val="{{ false }}"><b class="diff-badge {{ focusedRangeBurnDiffAvgClass }}">{{ focusedRangeBurnDiffAvg }}</b></sc-if>
                 </div>
-                <div class="hv-range-burn-x"><span>0</span><span>{{ focusedRangeBurnXLabel }}</span><span>{{ focusedRangeBurnXMax }}</span></div>
                 <sc-if value="{{ focusedRangeBurnHasMix }}" hint-placeholder-val="{{ false }}">
-                  <div class="hv-range-burn-mix" role="img" aria-label="{{ focusedRangeBurnMixLabel }}">
+                  <div class="hero-mix" role="img" aria-label="{{ focusedRangeBurnMixLabel }}">
                     <div class="hv-range-burn-mix-bar">
                       <sc-for list="{{ focusedRangeBurnMix }}" as="seg" hint-placeholder-count="0">
                         <span class="{{ seg.kind }}" style="flex-grow:{{ seg.flex }}"></span>
                       </sc-for>
                     </div>
-                    <div class="hv-range-burn-mix-lbl">
-                      <sc-for list="{{ focusedRangeBurnMix }}" as="seg" hint-placeholder-count="0">
-                        <span class="{{ seg.kind }}" style="flex-grow:{{ seg.flex }}">{{ seg.label }}</span>
-                      </sc-for>
+                    <div class="hv-range-burn-mix-lbl hero-mix-sum">
+                      <span class="ev">{{ focusedRangeBurnMixEvLabel }}</span>
+                      <span class="hyb">{{ focusedRangeBurnMixHybLabel }}</span>
                     </div>
                   </div>
                 </sc-if>
+                <div class="hero-meta">
+                  <span class="hero-bat" title="{{ focusedRangeBurnSocRange }}">
+                    <svg class="bat-ico" viewBox="0 0 28 14" aria-hidden="true"><rect x="1" y="2" width="24" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="25.5" y="5" width="2" height="4" rx="0.6" fill="currentColor"/><rect class="bat-fill" x="3" y="4" width="{{ focusedRangeBurnSoc0Fill }}" height="6" rx="1" fill="currentColor"/></svg>
+                    <b>{{ focusedRangeBurnSoc0 }}</b>
+                    <span class="bat-arrow">→</span>
+                    <svg class="bat-ico soft" viewBox="0 0 28 14" aria-hidden="true"><rect x="1" y="2" width="24" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="25.5" y="5" width="2" height="4" rx="0.6" fill="currentColor"/><rect class="bat-fill" x="3" y="4" width="{{ focusedRangeBurnSocNowFill }}" height="6" rx="1" fill="currentColor"/></svg>
+                    <b>{{ focusedRangeBurnSocNow }}</b>
+                  </span>
+                  <span class="hero-rate"><b>{{ focusedRangeBurnKwh100 }}</b> {{ focusedRangeBurnKwhUnit }}</span>
+                  <span class="hero-remaining">ainda ~{{ focusedRangeBurnRemaining }} {{ focusedRangeBurnUnitLo }} EV</span>
+                </div>
+                <div class="hero-comps">
+                  <div class="comp">
+                    <small>esta carga @100%</small>
+                    <strong>{{ focusedRangeBurnFull100 }} <span>{{ focusedRangeBurnUnitLo }}</span></strong>
+                  </div>
+                  <div class="comp">
+                    <small>suas cargas</small>
+                    <strong>~{{ focusedRangeBurnHistFull100 }} <span>{{ focusedRangeBurnUnitLo }}</span></strong>
+                  </div>
+                </div>
+              </div>
+              <div class="hv-range-burn-chart">
+                <div class="hv-range-burn-y"><span>{{ focusedRangeBurnYMax }}</span><span>{{ focusedRangeBurnYMid }}</span><span>0%</span></div>
+                <svg viewBox="0 0 600 240" preserveAspectRatio="none" role="img" aria-label="Bateria real comparada à sua média, por quilômetros elétricos">
+                  <path class="hv-rb-grid" d="M 0 120 H 600 M 0 239.5 H 600"></path>
+                  <sc-for list="{{ focusedRangeBurnHybBands }}" as="hb" hint-placeholder-count="0">
+                    <rect class="hv-rb-hyb" x="{{ hb.x }}" y="0" width="{{ hb.w }}" height="240"></rect>
+                  </sc-for>
+                  <path class="hv-rb-area" d="{{ focusedRangeBurnSocArea }}"></path>
+                  <path class="hv-rb-f0 ref" d="{{ focusedRangeBurnRef0Path }}"></path>
+                  <path class="hv-rb-soc" d="{{ focusedRangeBurnSocPath }}"></path>
+                  <path class="hv-rb-extrap" d="{{ focusedRangeBurnExtrapPath }}"></path>
+                  <circle class="hv-rb-estimate" cx="598" cy="238" r="4"></circle>
+                </svg>
+                <div class="hv-range-burn-x"><span>0</span><span>{{ focusedRangeBurnDriven }} {{ focusedRangeBurnUnitLo }}</span><span>{{ focusedRangeBurnFull100 }} {{ focusedRangeBurnUnitLo }} estimados</span></div>
               </div>
               <div class="hv-range-burn-legend">
-                <span class="soc"><i></i>bateria real</span>
-                <span class="extrap"><i></i>tendência</span>
-                <span class="hist"><i></i>previsão · histórico</span>
-                <span class="oem"><i></i>previsão · veículo</span>
+                <span class="soc"><i></i>Bateria real</span>
+                <span class="hist"><i></i>Sua média</span>
                 <sc-if value="{{ focusedRangeBurnHasMix }}" hint-placeholder-val="{{ false }}">
-                  <span class="motor"><i></i>motor · híbrido</span>
-                </sc-if>
-                <sc-if value="{{ focusedRangeBurnHasAdjust }}" hint-placeholder-val="{{ false }}">
-                  <span class="adjust"><i></i>reajuste · motor</span>
-                </sc-if>
-                <sc-if value="{{ focusedRangeBurnIsCharging }}" hint-placeholder-val="{{ false }}">
-                  <span class="charge"><i></i>recarga</span>
+                  <span class="motor"><i></i>Trecho híbrido</span>
                 </sc-if>
               </div>
             </sc-if>
-            <sc-if value="{{ focusedRangeBurnEmpty }}" hint-placeholder-val="{{ true }}"><div class="hv-range-burn-empty">{{ focusedRangeBurnEmptyText }}</div></sc-if>
+            <sc-if value="{{ focusedRangeBurnEmpty }}" hint-placeholder-val="{{ true }}">
+              <div class="hv-range-burn-empty">
+                <svg class="hv-range-burn-empty-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm9 4h1.2A1.8 1.8 0 0 1 19 9.8V14a1.5 1.5 0 0 0 3 0V9.2L20.2 7.4l.9-.9L23 8.5V14a3.5 3.5 0 0 1-7 0V8zM9 9h4v2H9V9zm0 4h4v2H9v-2z"></path></svg>
+                <strong>Sem ciclo ainda</strong>
+                <p>{{ focusedRangeBurnEmptyText }}</p>
+              </div>
+            </sc-if>
             <sc-if value="{{ focusedRangeBurnHasPast }}" hint-placeholder-val="{{ false }}">
               <div class="hv-range-burn-past">
-                <div class="hv-range-burn-row head"><span>INÍCIO</span><span>SOC</span><span>FIM</span><span>RODADO</span><span>HIST.</span><span>VEÍC.</span></div>
+                <div class="hv-range-burn-row head"><span>INÍCIO</span><span>BATERIA</span><span>FIM</span><span>RODADO</span><span>HIST.</span><span>VEÍC.</span></div>
                 <sc-for list="{{ focusedRangeBurnPast }}" as="rc" hint-placeholder-count="0">
                   <div class="hv-range-burn-row"><span>{{ rc.when }}</span><span>{{ rc.socs }}</span><span>{{ rc.end }}</span><span>{{ rc.driven }}</span><b class="{{ rc.histErrClass }}">{{ rc.approx }}{{ rc.histErr }}</b><b class="{{ rc.oemErrClass }}">{{ rc.approx }}{{ rc.oemErr }}</b></div>
                 </sc-for>
@@ -2372,7 +2358,7 @@ window.HavalSplash = (function () {
 .bg-grain::after { content:''; position:fixed; inset:-50%; width:200%; height:200%; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E"); opacity:0.028; animation:grain 0.5s steps(1) infinite; pointer-events:none; z-index:1; }
 </style>
   <style>
-    /* Self-hosted UI font: DM Sans (400/600). latin-ext gated by unicode-range;
+    /* Self-hosted UI font: DM Sans (400/600/700). latin-ext gated by unicode-range;
        latin already covers Portuguese accents. */
     @font-face {
       font-family: 'DM Sans'; font-style: normal; font-weight: 400; font-display: swap;
@@ -2382,6 +2368,11 @@ window.HavalSplash = (function () {
     @font-face {
       font-family: 'DM Sans'; font-style: normal; font-weight: 600; font-display: swap;
       src: url('vendor/fonts/dm-sans-latin-600.woff2') format('woff2');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: 'DM Sans'; font-style: normal; font-weight: 700; font-display: swap;
+      src: url('vendor/fonts/dm-sans-latin-700.woff2') format('woff2');
       unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
     }
     @font-face {
@@ -2402,6 +2393,11 @@ window.HavalSplash = (function () {
       src: url('vendor/fonts/dm-sans-latin-ext-600.woff2') format('woff2');
       unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
     }
+    @font-face {
+      font-family: 'DM Sans'; font-style: normal; font-weight: 700; font-display: swap;
+      src: url('vendor/fonts/dm-sans-latin-ext-700.woff2') format('woff2');
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
   </style>
   <style>
     :root {
@@ -2415,8 +2411,8 @@ window.HavalSplash = (function () {
       --hv-text-tertiary: #AAB7C4;
       --hv-text-danger: #FF6B76;
       --hv-readable-panel: rgba(16, 21, 28, .96);
-      /* Type scale (px). Footprint sizes override these per widget. DM Sans ships 400/600 only,
-         so functional text is 600 (700 renders as the same face; no in-between weights). */
+      /* Type scale (px). Footprint sizes override these per widget. DM Sans ships 400/600/700;
+         body UI stays at 600; hero numerals may use 700. */
       --hv-font-micro: 18px;
       --hv-font-label: 20px;
       --hv-font-body: 22px;
@@ -4544,7 +4540,8 @@ window.HavalSplash = (function () {
       padding: 6px 8px 5px;
       gap: 4px;
     }
-    .hv-graphs-1x1 .hv-graphs-value { font-size: var(--hv-fp-value); }
+    .hv-graphs-1x1 .hv-graphs-value { font-size: 26px; }
+    .hv-graphs-1x1 .hv-graphs-unit { font-size: 14px; }
     .hv-graphs-1x1 .hv-graphs-kicker { font-size: var(--hv-fp-label); }
     .hv-graphs-2x1 .hv-graphs-value,
     .hv-graphs-3x1 .hv-graphs-value { font-size: var(--hv-fp-value); }
@@ -4576,26 +4573,172 @@ window.HavalSplash = (function () {
       top: 0; right: 0; bottom: 0; left: 0;
       z-index: 6;
       display: flex;
-      align-items: center;
+      flex-direction: column;
+      align-items: stretch;
       justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      padding: 36px 10px 10px;
+      gap: 8px;
+      box-sizing: border-box;
+      padding: 56px 12px 12px;
+      overflow: hidden;
       background: var(--hv-widget-menu-bg);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
     }
-    .hv-widget-card-menu > button:not(.hv-widget-exit):not(.hv-widget-remove) {
-      min-width: 72px;
-      padding: 10px 14px;
+    .hv-widget-menu-act {
+      box-sizing: border-box;
+      min-height: 44px;
+      min-width: 0;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 14px;
       border-radius: 10px;
       border: 1px solid rgba(255,255,255,.22);
       background: rgba(16,21,28,.72);
       color: #eaf2f8;
       font-family: var(--hv-font);
       font-size: var(--hv-fp-label);
-      letter-spacing: .02em;
+      font-weight: 600;
+      letter-spacing: 0;
+      line-height: 1.1;
+      text-align: left;
       cursor: pointer;
+    }
+    .hv-widget-menu-act svg {
+      width: 22px;
+      height: 22px;
+      flex: 0 0 22px;
+    }
+    .hv-widget-menu-act .ico-open,
+    .hv-widget-menu-act .ico-config { display: none; }
+    .hv-widget-menu-act.is-open .ico-open,
+    .hv-widget-menu-act.is-config .ico-config { display: block; }
+    .hv-widget-menu-short { display: none; }
+    .hv-widget-menu-full {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    /* One row of height (~194px) cannot stack the full words. Icon bar,
+       short caption. A 1x1 is too narrow for five captions in one row, so
+       it wraps to three columns and keeps the 18px word. */
+    .hv-fp-short .hv-widget-card-menu {
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 52px 8px 8px;
+    }
+    .hv-fp-short .hv-widget-menu-act {
+      flex: 1 1 0;
+      max-width: 148px;
+      min-width: 44px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      padding: 8px 4px;
+      text-align: center;
+    }
+    .hv-fp-short .hv-widget-menu-full { display: none; }
+    .hv-fp-short .hv-widget-menu-short {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .hv-fp-1x1 .hv-widget-card-menu {
+      flex-wrap: wrap;
+      align-content: center;
+    }
+    .hv-fp-1x1 .hv-widget-menu-act {
+      flex: 1 1 30%;
+      max-width: 32%;
+      padding: 6px 4px;
+    }
+    /* Hold opens a sheet on the left two columns. The widget slides beside it. */
+    #hv-root.hv-widget-staging .hv-widget-card:not(.hv-stage-on) {
+      filter: brightness(.55);
+      opacity: .42;
+      pointer-events: none;
+      transition: opacity .18s ease, filter .18s ease;
+    }
+    .hv-widget-card.hv-stage-on {
+      z-index: 30;
+      pointer-events: none;
+      transition: transform .18s cubic-bezier(.2,.75,.2,1);
+    }
+    .hv-widget-card.hv-stage-from { transition: none; }
+    .hv-widget-stage-sheet {
+      position: absolute;
+      z-index: 31;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      box-sizing: border-box;
+      width: calc((100% - 40px) / 6 * 2 + 8px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 56px 12px 12px;
+      pointer-events: auto;
+      overflow: hidden;
+      border-radius: 12px;
+      background: var(--hv-widget-menu-bg);
+      border: 1px solid var(--hv-widget-border);
+      animation: hv-stage-in .18s ease;
+    }
+    .hv-stage-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+    .hv-stage-actions .hv-widget-menu-act { width: 100%; }
+    .hv-stage-options {
+      min-height: 0;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hv-stage-kicker {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin: 8px 0 0;
+      font-family: var(--hv-font);
+      font-size: var(--hv-fp-label);
+      color: var(--hv-text-secondary, #c5d0dc);
+    }
+    .hv-stage-kicker small {
+      font-size: var(--hv-fp-aux, 18px);
+      color: var(--hv-text-tertiary, #9aabba);
+    }
+    .hv-stage-row { display: flex; gap: 8px; }
+    .hv-stage-row button {
+      flex: 1 1 0;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.22);
+      background: rgba(16,21,28,.72);
+      color: #eaf2f8;
+      font-family: var(--hv-font);
+      font-size: var(--hv-fp-label);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .hv-stage-row button.on {
+      border-color: #fff;
+      background: #f2f5f8;
+      color: #0b1016;
+    }
+    @keyframes hv-stage-in {
+      from { opacity: 0; transform: translateX(-16px); }
+      to { opacity: 1; transform: none; }
     }
     .hv-graph-editor {
       position: absolute;
@@ -7163,6 +7306,7 @@ window.HavalSplash = (function () {
     #hv-root .hv-card-focus.fit.on { transform: translate(0,0) scale(1); }
     /* ENERGIA maximised (expand control beside the popup): full board width. */
     #hv-root .hv-card-focus.wide { width: var(--hv-pop-wide-width, calc(100vw - 52px)); }
+    /* Autonomia wide keeps the compact gauges and opens Ciclo to the right. */
     #hv-root .hv-desktop-studio .hv-clock-config-gallery { grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); }
     .hv-studio-title { font-size: var(--hv-fp-body); font-weight: 700; white-space: nowrap; }
     .hv-studio-explain { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); font-size: var(--hv-fp-body); line-height: 1.45; }
@@ -7575,6 +7719,10 @@ window.HavalSplash = (function () {
     .hv-energy-1x2 .hv-energy-g-chart { grid-row:4; }
     .hv-energy-1x2 .hv-energy-g-chart > .hv-energy-zlabel { display:none; }
     .hv-energy-1x2 .hv-energy-tkv-sub { display:none; }
+    .hv-energy-1x1 .hv-energy-zlabel,
+    .hv-energy-1x2 .hv-energy-zlabel { font-size:13px; letter-spacing:0; }
+    .hv-energy-1x2 .hv-energy-tkv li > b > u,
+    .hv-energy-2x2 .hv-energy-tkv li > b > u { display:block; margin-left:0; font-size:12px; }
     /* 2x2 / 3x2 (owner, 2026-09-21): instant with the levels under it on the left,
        VIAGEM ATUAL on the right, the 10-minute chart across the bottom. */
     .hv-energy-2x2 .hv-energy-grid,.hv-energy-3x2 .hv-energy-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); grid-auto-rows:auto; }
@@ -7766,7 +7914,7 @@ window.HavalSplash = (function () {
     .hv-energy-instant { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
     .hv-energy-instant > div { min-width:0; display:flex; flex-direction:column; gap:4px; }
     .hv-energy-big { display:flex; align-items:baseline; gap:6px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-    .hv-energy-big > b { font-size:34px; line-height:1; font-weight:600; }
+    .hv-energy-big > b { font-size:34px; line-height:1.15; font-weight:600; }
     .hv-energy-big > small { font-size:var(--hv-fp-body); color: var(--hv-text-secondary); }
     .hv-energy-wide .hv-energy-zone { gap:8px; padding:12px 14px; }
     .hv-energy-wide .hv-energy-instant { grid-template-columns:1fr; }
@@ -7932,8 +8080,21 @@ window.HavalSplash = (function () {
     .hv-perm-offer-box > button:active { filter:brightness(1.12); }
     .hv-perm-offer-box > button.hv-perm-offer-close { position:absolute; top:10px; right:10px; width:36px; height:36px; min-height:36px; padding:0; border-radius:10px; background:rgba(255,255,255,.08); color:inherit; font-size:20px; line-height:1; }
     .hv-energy-chartctl { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 10px; }
-    .hv-energy-chartctl .hv-energy-seg button { min-height:38px; padding:0 12px; font-size:var(--hv-fp-body); }
-    .hv-card-focus-head .hv-energy-headtabs button { width:auto; height:auto; margin-left:0; min-height:36px; padding:0 12px; font:600 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
+    .hv-energy-chartctl .hv-energy-seg button { min-height:30px; min-width:0; padding:0 8px; font-size:13px; }
+    .hv-energy-faixa { display:flex; align-items:center; justify-content:space-around; gap:18px; min-width:0; }
+    .hv-energy-faixa-hero { display:flex; align-items:center; gap:10px; min-width:0; }
+    .hv-energy-faixa-hero .hv-energy-big { flex-direction:column; align-items:flex-start; gap:0; }
+    .hv-en-ico { width:28px; height:28px; flex:0 0 auto; }
+    .hv-en-ico.fuel { color:#f2994a; }
+    .hv-en-ico.ev { color:var(--hv-readable-accent,#63d9e7); }
+    .hv-en-ico.regen { color:#3ee08a; }
+    .hv-energy-faixa-trip { list-style:none; display:flex; flex-wrap:wrap; gap:8px 14px; margin:0; padding:0; }
+    .hv-energy-faixa-trip li { display:flex; align-items:center; gap:6px; min-width:0; }
+    .hv-energy-faixa-trip .hv-en-ico { width:20px; height:20px; }
+    .hv-energy-faixa-trip b { display:flex; align-items:baseline; gap:3px; font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .hv-energy-faixa-trip b > i { font-style:normal; }
+    .hv-energy-faixa-trip b > u { text-decoration:none; font-size:12px; font-weight:600; color:var(--hv-text-secondary); }
+    .hv-card-focus-head .hv-energy-headtabs button { width:auto; height:auto; margin-left:0; min-height:32px; padding:0 10px; font:600 14px/1 var(--hv-font); letter-spacing:.02em; }
     /* AGORA (owner, 2026-09-20): instant and a tall VIAGEM ATUAL on the left, the
        chart on the right with the two level bars under it. */
     .hv-card-focus .hv-energy-focus .hv-energy-now2 { grid-template-columns:minmax(0,360px) minmax(0,1fr); grid-template-rows:minmax(0,0.85fr) minmax(0,1fr) auto; }
@@ -7945,15 +8106,16 @@ window.HavalSplash = (function () {
        each one, and even columns (owner, 2026-09-20). */
     .hv-card-focus .hv-energy-focus .hv-energy-tkv-main,
     .hv-card-focus .hv-energy-focus .hv-energy-tkv-sub { grid-template-columns:repeat(3,minmax(0,1fr)); justify-content:stretch; gap:6px 12px; text-align:center; }
-    .hv-card-focus .hv-energy-focus .hv-energy-tkv-main li > b { display:flex; flex-direction:column; align-items:center; font-size:32px; line-height:1.1; }
-    .hv-card-focus .hv-energy-focus .hv-energy-tkv-main li > b > u { margin:0; font-size:var(--hv-fp-label); }
+    .hv-card-focus .hv-energy-focus .hv-energy-tkv-main li > b { display:flex; flex-direction:column; align-items:center; font-size:22px; line-height:1.2; overflow:visible; }
+    .hv-card-focus .hv-energy-focus .hv-energy-tkv-main li > b > u { margin:0; font-size:14px; }
     .hv-card-focus .hv-energy-focus .hv-energy-tkv-sub { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .hv-card-focus .hv-energy-focus .hv-energy-tkv-sub li > b { font-size:22px; }
     .hv-card-focus .hv-energy-focus .hv-energy-tkv li > small { font-size:var(--hv-fp-label); }
-    .hv-card-focus .hv-energy-focus .hv-energy-zone > .hv-energy-zlabel { font-size:var(--hv-fp-body); }
+    .hv-card-focus .hv-energy-focus .hv-energy-zone > .hv-energy-zlabel { font-size:16px; }
     .hv-card-focus .hv-energy-focus .hv-energy-z-instant { padding-top:16px; padding-bottom:16px; justify-content:center; }
-    .hv-card-focus .hv-energy-focus .hv-energy-instant .hv-energy-big > b { font-size:42px; }
-    .hv-card-focus .hv-energy-focus .hv-energy-instant .hv-energy-big > small { font-size:var(--hv-fp-body); }
+    .hv-card-focus .hv-energy-focus .hv-energy-instant .hv-energy-big > b,
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa-hero .hv-energy-big > b { font-size:40px; line-height:1.05; }
+    .hv-card-focus .hv-energy-focus .hv-energy-instant .hv-energy-big > small { font-size:16px; }
     .hv-card-focus .hv-energy-focus .hv-energy-instant .hv-energy-big.off > b { font-size:18px; min-height:64px; }
     .hv-card-focus .hv-energy-focus .hv-energy-instant .hv-energy-zlabel { font-size:var(--hv-fp-label); }
     /* Expanded: the levels float over the chart's bottom-left corner. */
@@ -8330,6 +8492,40 @@ window.HavalSplash = (function () {
     .hv-status-subtitle { font:600 var(--hv-fp-label)/1.25 var(--hv-font); letter-spacing:.02em; color: var(--hv-text-secondary); }
 
     .hv-range-card { width:100%; height:100%; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; font:inherit; box-sizing:border-box; font-family:var(--hv-font); }
+    .hv-range-card.face-chart { display:flex; flex-direction:column; overflow:hidden; padding:8px 10px 6px; --rb-hist:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); --rb-oem:var(--hv-widget-fg,#edf5fa); --rb-rule:var(--hv-widget-border); }
+    .hv-range-card.face-chart .hv-glance-head { display:none; }
+    .hv-range-widget-ciclo { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:2px; overflow:hidden; }
+    .hv-range-card.face-chart .hv-range-burn-hero { gap:2px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-main { padding:0 2px; gap:6px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-main > strong { font-size:34px; font-weight:400; line-height:1.05; }
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-unit { font-size:14px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .diff-badge { padding:4px 8px; font-size:12px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-mix,
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-meta,
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-comps { margin:0; padding:2px 2px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-mix-sum { font-size:12px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-meta { font-size:12px; gap:6px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .hero-rate b { font-size:13px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .comp { padding:0 8px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .comp small { font-size:11px; }
+    .hv-range-card.face-chart .hv-range-burn-hero .comp strong { font-size:16px; }
+    .hv-range-card.face-chart .hv-range-burn-chart { flex:1 1 auto; min-height:48px; margin:0; }
+    .hv-range-card.face-chart .hv-range-burn-chart > svg { overflow:hidden; }
+    .hv-range-card.face-chart .hv-range-burn-legend { font-size:12px; gap:4px 14px; padding-top:2px; }
+    .hv-range-card-1x1.face-chart { display:flex; flex-direction:column; padding:6px; }
+    .hv-range-card-1x1.face-chart .hv-range-burn-hero .hero-main > strong { font-size:24px; }
+    .hv-range-card-1x1.face-chart .hv-range-burn-hero .hero-unit { font-size:12px; }
+    .hv-range-card-1x1.face-chart .hv-range-burn-hero .hero-comps { display:none; }
+    .hv-range-card-1x1.face-chart .hv-range-burn-y,
+    .hv-range-card-1x1.face-chart .hv-range-burn-x,
+    .hv-range-card-2x1.face-chart .hv-range-burn-y,
+    .hv-range-card-2x1.face-chart .hv-range-burn-x,
+    .hv-range-card-3x1.face-chart .hv-range-burn-y,
+    .hv-range-card-3x1.face-chart .hv-range-burn-x { font-size:11px; }
+    .hv-range-card-1x1.face-chart .hv-range-burn-legend,
+    .hv-range-card-2x1.face-chart .hv-range-burn-legend,
+    .hv-range-card-3x1.face-chart .hv-range-burn-legend { font-size:11px; gap:2px 8px; }
+    .hv-range-focus .hv-range-mini { height:100%; box-sizing:border-box; padding:8px 4px 10px; }
     .hv-range-body { height:calc(100% - 22px); display:flex; flex-direction:column; justify-content:space-between; }
     .hv-range-total { min-width:0; }
     .hv-range-total > span:first-child, .hv-range-total-lbl { display:block; font:600 var(--hv-fp-label)/1.2 var(--hv-font); letter-spacing:.02em; color: var(--hv-text-secondary); }
@@ -8344,21 +8540,45 @@ window.HavalSplash = (function () {
     .hv-range-split .fuel { background:#f2994a; box-shadow:0 0 10px rgba(242,153,74,.38); }
     .hv-range-legend { display:grid; grid-template-columns:1fr 1fr; gap:8px; min-width:0; }
     .hv-range-legend > div { min-width:0; overflow:hidden; padding:7px 9px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid var(--hv-widget-border); display:flex; flex-direction:column; gap:3px; }
-    .hv-range-legend .leg-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
-    .hv-range-legend .leg-head > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .hv-range-legend .leg-head > span:last-child { flex-shrink:0; }
-    .hv-range-legend .ev .leg-head { color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); }
-    .hv-range-legend .fuel .leg-head { color:#f2994a; }
+    .hv-range-legend .leg-head { display:flex; align-items:center; gap:6px; min-width:0; font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
+    .hv-range-legend .leg-head > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hv-range-legend .leg-ico { width:14px; height:14px; flex:0 0 auto; fill:currentColor; opacity:.95; }
+    .hv-range-legend .leg-level-row { display:flex; align-items:center; gap:8px; margin-top:4px; min-width:0; }
+    .hv-range-legend .leg-level-row .leg-level { flex:1 1 auto; min-width:0; margin-top:0; }
+    .hv-range-legend .leg-pct { flex:0 0 auto; font:700 var(--hv-fp-label)/1 var(--hv-font); font-variant-numeric:tabular-nums; letter-spacing:.01em; }
+    .hv-range-legend .ev .leg-head,
+    .hv-range-legend .ev .leg-pct { color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); }
+    .hv-range-legend .fuel .leg-head,
+    .hv-range-legend .fuel .leg-pct { color:#f2994a; }
     .hv-range-legend strong { font-size:var(--hv-fp-body); line-height:1.1; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; display:flex; align-items:baseline; gap:2px; }
     .hv-range-legend strong small { font:600 var(--hv-fp-label)/1 var(--hv-font); font-weight:700; color: var(--hv-text-secondary); }
     .hv-range-legend .leg-sub { font:600 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; color: var(--hv-text-secondary); }
+    /* Temporary owner mocks (2026-11-14): bigger km / 12V / visual level track. */
+    .hv-range-legend.is-bigger strong { font-size:calc(var(--hv-fp-body) * 1.35); }
+    .hv-range-legend.is-visual > div { min-height:0; }
+    .hv-range-legend.is-visual .leg-body { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .hv-range-legend.is-visual .leg-sub { color:var(--hv-text-secondary); font:600 11px/1.1 var(--hv-font); letter-spacing:.01em; font-weight:600; }
+    .hv-range-legend.is-visual .leg-level { display:block; margin-top:4px; height:7px; border-radius:999px; background:rgba(255,255,255,.1); border:1px solid var(--hv-widget-border); overflow:hidden; }
+    .hv-range-legend.is-visual .leg-fill { display:block; height:100%; border-radius:inherit; }
+    .hv-range-legend.is-visual .ev .leg-fill { background:linear-gradient(90deg, rgba(1,107,119,.85) 0%, rgba(0,180,216,1) 100%); }
+    .hv-range-legend.is-visual .fuel .leg-fill { background:linear-gradient(90deg, rgba(166,90,30,.85) 0%, rgba(242,153,74,1) 100%); }
+    #hv-root.hv-widgets-light .hv-range-legend.is-visual .leg-level { background:rgba(15,23,32,.08); border-color:rgba(15,23,32,.14); }
+    .hv-range-legend-12v { margin-top:6px; display:inline-flex; align-items:center; gap:6px; align-self:flex-start; padding:4px 10px; border-radius:999px; border:1px solid var(--hv-widget-border); background:rgba(255,255,255,.06); font:700 var(--hv-fp-label)/1 var(--hv-font); color:var(--hv-text-primary); letter-spacing:.02em; }
+    .hv-range-legend-12v.charging { color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); border-color:rgba(0,180,216,.45); background:rgba(0,180,216,.1); }
+    .hv-range-legend-12v.is-meter { width:100%; align-self:stretch; justify-content:flex-start; border-radius:10px; padding:6px 10px; gap:8px; }
+    .hv-12v-meter { flex:1; min-width:48px; height:8px; border-radius:999px; background:rgba(255,255,255,.1); border:1px solid var(--hv-widget-border); overflow:hidden; }
+    .hv-12v-meter > i { display:block; height:100%; background:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); box-shadow:0 0 8px rgba(0,180,216,.35); }
+    .hv-range-detail { min-width:0; }
+    .hv-range-card-2x1 .hv-range-detail { gap:6px; }
 
     .hv-range-card-1x1 { padding:10px; }
-    .hv-range-card-2x1 { padding:14px; }
-    .hv-range-card-2x1 .hv-range-body { display:grid; grid-template-columns:120px 1fr; align-items:center; gap:14px; min-width:0; }
-    .hv-range-card-2x1 .hv-range-total { border-right:1px solid var(--hv-widget-border); padding-right:12px; min-width:0; }
-    .hv-range-card-2x1 .hv-range-total strong { font-size:44px; letter-spacing:-.05em; }
-    .hv-range-card-2x1 .hv-range-detail { display:flex; flex-direction:column; gap:8px; min-width:0; }
+    .hv-range-card-2x1 { padding:12px 14px; }
+    .hv-range-card-2x1 > .hv-glance-head { min-height:0; margin:0 0 4px; }
+    .hv-range-card-2x1 > .hv-glance-head > span:first-child:empty { display:none; }
+    .hv-range-card-2x1 .hv-range-body { display:grid; grid-template-columns:132px 1fr; align-items:stretch; gap:12px; min-width:0; height:calc(100% - 18px); }
+    .hv-range-card-2x1 .hv-range-total { border-right:1px solid var(--hv-widget-border); padding-right:12px; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:4px; }
+    .hv-range-card-2x1 .hv-range-total strong { font-size:44px; letter-spacing:-.05em; margin:0; }
+    .hv-range-card-2x1 .hv-range-detail { display:flex; flex-direction:column; justify-content:center; gap:6px; min-width:0; }
 
     /* 2x2 Max Widget: Full-card gauge backgrounds */
     .hv-range-card-2x2 { padding:18px; }
@@ -8370,51 +8590,57 @@ window.HavalSplash = (function () {
     .hv-range-2x2-top .hv-range-total small { font-size:18px; font-weight:700; color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); margin-left:5px; }
     .hv-range-2x2-top .hv-range-total small * { font-size:inherit !important; line-height:inherit !important; font-weight:inherit !important; color:inherit !important; }
     .hv-range-top-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
-    .hv-range-12v-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; border:1px solid var(--hv-widget-border, rgba(255,255,255,.16)); background:rgba(255,255,255,.06); font:700 var(--hv-fp-label)/1 var(--hv-font); color:var(--hv-widget-fg,#edf5fa); letter-spacing:.02em; }
-    .hv-range-12v-pill.charging { color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); border-color:rgba(0,180,216,.45); background:rgba(0,180,216,.1); }
-    .hv-range-12v-pill.low { color:#f2994a; border-color:rgba(242,153,74,.45); }
-    .hv-range-12v-pill.critical { color:#eb5757; border-color:rgba(235,87,87,.45); }
-    .hv-12v-icon { width:20px; height:12px; display:block; flex-shrink:0; }
-    .hv-12v-lbl { font-size:var(--hv-fp-label); color: var(--hv-text-secondary); }
-    .hv-12v-val { font-size:var(--hv-fp-label); font-weight:700; font-variant-numeric:tabular-nums; }
-    .hv-12v-sep { font-size:var(--hv-fp-label); margin:0 -1px; color: var(--hv-text-tertiary); }
-    .hv-12v-volt { font-size:var(--hv-fp-label); font-weight:700; font-variant-numeric:tabular-nums; }
+    /* 12V matches the rail card: compact glyph + % beside; only green or red. */
+    .hv-range-12v-pill { display:inline-flex; flex-direction:row; align-items:center; gap:8px; padding:0; border:0; background:transparent; font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
+    .hv-range-12v-pill.ok { color:#178a3d; }
+    .hv-range-12v-pill.alert { color:#d92d20; }
+    .hv-12v-glyph { position:relative; display:block; width:54px; height:30px; flex:0 0 auto; }
+    .hv-12v-icon { width:100%; height:100%; display:block; overflow:visible; }
+    .hv-12v-lbl-in { position:absolute; left:4px; right:6px; top:12px; bottom:2px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; line-height:1; letter-spacing:.04em; pointer-events:none; }
+    .hv-12v-lbl-in.on-fill { color:#fff; }
+    .hv-12v-lbl-in.on-empty { color:currentColor; }
+    .hv-12v-pct-side { font-size:22px; font-weight:700; line-height:1; letter-spacing:-.02em; color:currentColor; font-variant-numeric:tabular-nums; }
+    #hv-root:not(.hv-widgets-light) .hv-range-12v-pill.ok { color:#3dbe6a; }
+    #hv-root:not(.hv-widgets-light) .hv-range-12v-pill.alert { color:#ff6b6b; }
     .hv-range-2x2-trackers { display:flex; flex-direction:column; gap:12px; margin:12px 0; }
 
-    .hv-range-tracker { position:relative; overflow:hidden; border-radius:15px; border:1px solid var(--hv-widget-border); background:rgba(255,255,255,.035); }
-    .hv-range-gauge-bg { position:absolute; left:0; top:0; bottom:0; z-index:1; transition:width .35s cubic-bezier(.4,0,.2,1); border-right:3px solid rgba(255,255,255,.9); box-shadow:4px 0 18px rgba(0,0,0,.4); pointer-events:none; }
+    .hv-range-tracker { display:flex; align-items:stretch; overflow:hidden; border-radius:15px; border:1px solid var(--hv-widget-border); background:rgba(255,255,255,.035); min-height:92px; }
+    .hv-range-tracker-meter { position:relative; flex:1 1 auto; min-width:0; overflow:hidden; align-self:stretch; }
+    .hv-range-tracker-stats { flex:0 0 auto; min-width:148px; display:flex; flex-direction:column; align-items:flex-end; justify-content:center; gap:4px; padding:10px 16px 10px 12px; z-index:2; }
+    .hv-range-tracker-stats .val-grp { display:flex; align-items:baseline; gap:3px; font-variant-numeric:tabular-nums; }
+    .hv-range-tracker-stats .gauge-val { font-size:34px; font-weight:700; line-height:1; letter-spacing:-.04em; color:var(--hv-text-primary); }
+    .hv-range-tracker-stats .gauge-unit { font:700 var(--hv-fp-body)/1 var(--hv-font); color:var(--hv-text-secondary); }
+    .hv-range-tracker-stats .gauge-pct { font-size:28px; font-weight:700; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:var(--hv-text-primary); }
+    .hv-range-gauge-bg { position:absolute; left:0; top:0; bottom:0; z-index:1; transition:width .35s cubic-bezier(.4,0,.2,1); border-right:2px solid rgba(255,255,255,.72); box-shadow:3px 0 12px rgba(0,0,0,.28); pointer-events:none; }
     .hv-range-tracker.ev .hv-range-gauge-bg { background:linear-gradient(90deg, #016b77 0%, #00b4d8 100%); }
     .hv-range-tracker.fuel .hv-range-gauge-bg { background:linear-gradient(90deg, #b85210 0%, #f2994a 100%); }
+    #hv-root.hv-widgets-light .hv-range-gauge-bg,
+    #hv-root.light .hv-range-gauge-bg { border-right-color:rgba(255,255,255,.55); box-shadow:2px 0 8px rgba(0,0,0,.16); }
 
-    .gauge-layer-base { position:relative; z-index:2; padding:13px 18px; display:flex; flex-direction:column; gap:8px; color:var(--hv-widget-fg,#edf5fa); }
+    .gauge-layer-base,
+    .gauge-layer-fill { position:absolute; inset:0; padding:14px 16px; display:flex; flex-direction:column; justify-content:center; box-sizing:border-box; }
+    .gauge-layer-base { z-index:2; color:var(--hv-widget-fg,#edf5fa); }
     #hv-root.hv-widgets-light .gauge-layer-base,
     #hv-root.light .gauge-layer-base { color:#111820; }
     #hv-root.hv-widgets-light .gauge-layer-base strong,
     #hv-root.light .gauge-layer-base strong { color:#000000; }
 
-    .gauge-layer-fill { position:absolute; inset:0; z-index:3; padding:13px 18px; display:flex; flex-direction:column; gap:8px; color:#ffffff !important; pointer-events:none; text-shadow:0 1px 4px rgba(0,0,0,.45); }
-    .gauge-layer-fill span, .gauge-layer-fill strong, .gauge-layer-fill small { color:#ffffff !important; text-shadow:0 1px 4px rgba(0,0,0,.5); }
+    .gauge-layer-fill { z-index:3; color:#ffffff !important; pointer-events:none; text-shadow:0 1px 3px rgba(0,0,0,.35); }
+    .gauge-layer-fill span, .gauge-layer-fill strong, .gauge-layer-fill small { color:#ffffff !important; text-shadow:0 1px 3px rgba(0,0,0,.4); }
 
-    .hv-range-gauge-grid { display:grid; grid-template-columns:minmax(140px, 1.25fr) minmax(150px, 1.35fr) minmax(90px, 1fr); align-items:center; width:100%; box-sizing:border-box; }
     .gauge-col { display:flex; flex-direction:column; min-width:0; }
-    .gauge-col.col-left { align-items:flex-start; gap:4px; }
-    .gauge-col.col-center { align-items:center; text-align:center; gap:2px; }
-    .gauge-col.col-right { align-items:flex-end; text-align:right; }
+    .gauge-col.col-left { align-items:flex-start; gap:3px; }
 
     .gauge-name { font:700 var(--hv-fp-body)/1.1 var(--hv-font); letter-spacing:.02em; }
     .hv-range-tracker.ev .gauge-name { color:var(--hv-text-primary); }
     .hv-range-tracker.fuel .gauge-name { color:var(--hv-text-primary); }
 
-    .gauge-pct { font-size:32px; font-weight:700; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+    .gauge-pct { font-size:28px; font-weight:700; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
     .hv-range-tracker.ev .gauge-pct { color:var(--hv-text-primary); }
     .hv-range-tracker.fuel .gauge-pct { color:var(--hv-text-primary); }
 
-    .gauge-sub { font:700 var(--hv-fp-body)/1.2 var(--hv-font); letter-spacing:.02em; white-space:nowrap; color: var(--hv-text-secondary); }
+    .gauge-sub { font:700 var(--hv-fp-body)/1.2 var(--hv-font); letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; color: var(--hv-text-secondary); }
     .gauge-sub strong { opacity:1; font-weight:700; color:inherit; }
-
-    .gauge-col.col-right .val-grp { display:flex; align-items:baseline; gap:3px; font-variant-numeric:tabular-nums; }
-    .gauge-col.col-right .gauge-val { font-size:36px; font-weight:700; line-height:1; letter-spacing:-.04em; }
-    .gauge-col.col-right .gauge-unit { font:700 var(--hv-fp-body)/1 var(--hv-font); color: var(--hv-text-secondary); }
 
     #hv-root.hv-widgets-light .hv-range-card .hv-range-2x2-top .hv-range-total strong { color:var(--hv-widget-fg); text-shadow:none; }
     #hv-root.hv-widgets-light .hv-range-focus .hv-range-2x2-top .hv-range-total strong,
@@ -8436,59 +8662,107 @@ window.HavalSplash = (function () {
     .hv-card-focus.range-popup { width:min(640px,calc(100vw - 48px)); }
     .hv-range-focus { padding:0; border-radius:18px; font-family:var(--hv-font); height:calc(100% - 48px); min-height:0; }
     .hv-range-focus .hv-range-2x2-body { height:100%; box-sizing:border-box; }
-    .hv-range-focus .hv-range-2x2-trackers { flex:1; min-height:0; margin:0; justify-content:space-evenly; }
-    .hv-range-focus .hv-range-2x2-body { border-radius:18px; background:linear-gradient(140deg,rgba(255,255,255,.065),rgba(255,255,255,.018)); padding:18px; }
-    /* Maximised: today's gauges keep the 3x2 width on the left, the forecast check fills the rest. */
-    .hv-range-focus.wide { display:flex; gap:16px; }
-    .hv-range-focus.wide > .hv-range-2x2-body { flex:0 0 calc(var(--hv-pop-width, 900px) - 32px); }
-    .hv-range-burn { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:10px; padding:14px 16px; border-radius:18px; background:linear-gradient(140deg,rgba(255,255,255,.065),rgba(255,255,255,.018)); box-sizing:border-box; --rb-hist:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); --rb-oem:var(--hv-widget-fg,#edf5fa); }
-    .hv-range-burn-head { display:flex; align-items:baseline; gap:12px; font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
-    .hv-range-burn-title { color:var(--rb-hist); }
-    .hv-range-burn-sum { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color: var(--hv-text-secondary); }
+    .hv-range-focus .hv-range-2x2-body { border-radius:18px; background:linear-gradient(140deg,rgba(255,255,255,.065),rgba(255,255,255,.018)); padding:18px; display:flex; flex-direction:column; gap:14px; }
+    .hv-range-split-focus { height:10px; border-radius:999px; overflow:hidden; display:flex; background:rgba(255,255,255,.08); border:1px solid var(--hv-widget-border); }
+    .hv-range-split-focus > i { display:block; height:100%; }
+    .hv-range-split-focus > i.ev { background:linear-gradient(90deg,#016b77,#00b4d8); }
+    .hv-range-split-focus > i.fuel { background:linear-gradient(90deg,#b85210,#f2994a); }
+    .hv-range-legend-focus { flex:1; min-height:0; align-content:center; gap:12px; }
+    .hv-range-legend-focus > div { padding:14px 16px; border-radius:14px; }
+    .hv-range-legend-focus strong { font-size:34px; }
+    .hv-range-legend-focus .leg-sub { font-size:13px; }
+    .hv-range-legend-focus .leg-level-row { margin-top:8px; gap:10px; }
+    .hv-range-legend-focus .leg-level { height:9px; }
+    .hv-range-legend-focus .leg-pct { font-size:15px; }
+    .hv-range-legend-focus .leg-ico { width:16px; height:16px; }
+    .hv-range-2x2-simple { display:flex; flex-direction:column; gap:12px; height:100%; box-sizing:border-box; }
+    .hv-range-2x2-simple .hv-range-legend { flex:1; min-height:0; align-content:center; }
+    .hv-range-2x2-simple .hv-range-legend > div { padding:12px 14px; }
+    .hv-range-2x2-simple .hv-range-legend strong { font-size:30px; }
+    .hv-range-2x2-foot-simple { justify-content:flex-end; border-top:0; padding-top:4px; }
+    /*
+     * Wide Autonomia: original gauges stay on the left (compact frame width);
+     * Ciclo elétrico opens to the right across the rest of the board.
+     */
+    .hv-range-focus.wide { display:flex; flex-direction:row; gap:16px; min-height:0; }
+    .hv-range-focus.wide > .hv-range-2x2-body {
+      flex:0 0 calc(var(--hv-pop-width, 900px) - 32px);
+      width:calc(var(--hv-pop-width, 900px) - 32px);
+      max-width:calc(var(--hv-pop-width, 900px) - 32px);
+      display:flex;
+    }
+    .hv-range-focus.wide > .hv-range-burn {
+      flex:1 1 auto; min-width:0; min-height:0; width:auto; max-width:none; align-self:stretch;
+    }
+    /* Ciclo elétrico — mockup C3d type inside the dedicated wide card. */
+    .hv-range-burn { flex:1 1 auto; min-width:0; min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:2px; padding:4px 14px 16px; border-radius:18px; background:linear-gradient(140deg,rgba(255,255,255,.065),rgba(255,255,255,.018)); box-sizing:border-box; --rb-hist:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); --rb-oem:var(--hv-widget-fg,#edf5fa); --rb-rule:var(--hv-widget-border); }
+    .hv-range-burn-head { display:flex; align-items:center; gap:8px; flex:0 0 auto; height:22px; font:600 16px/1.1 var(--hv-font); letter-spacing:0; }
+    /* Same full-popup overlay as Consumo (.hv-energy-settings); one column for the few range knobs. */
+    .hv-card-focus > .hv-range-settings { grid-template-columns:minmax(0,1fr); max-width:none; }
+    .hv-range-settings > section { gap:12px; }
+    .hv-range-settings .hv-range-toggle-inline { margin-left:0; align-self:flex-start; }
+    /* SoftComponents cannot nest another sc-if around the body; hide it while settings is mounted. */
+    .hv-range-settings ~ .hv-range-focus { display:none; }
+    .hv-range-burn-title { display:inline-flex; align-items:center; gap:10px; flex:0 0 auto; color:var(--hv-text-primary); font-weight:600; }
+    .hv-range-burn-ico { width:18px; height:18px; fill:var(--rb-hist); color:var(--rb-hist); flex:0 0 auto; }
+    .hv-range-burn-sum { min-width:0; margin-left:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--hv-text-secondary); font:600 14px/1.2 var(--hv-font); }
+    .hv-range-burn-close,.hv-range-burn-settings { width:28px; height:28px; display:grid; place-items:center; flex:0 0 auto; padding:0; border:0; border-radius:9px; background:transparent; color:var(--hv-text-secondary); cursor:pointer; }
+    .hv-range-burn-close { margin-left:-24px; font:500 20px/1 var(--hv-font); }
+    .hv-range-burn-settings { margin-left:2px; margin-right:-24px; }
+    .hv-range-burn-settings svg { width:17px; height:17px; fill:currentColor; }
     .hv-range-burn-demo { margin-left:auto; padding:3px 7px; border-radius:6px; background:rgba(242,153,74,.18); color:#f2994a; }
-    .hv-range-burn-stats { display:flex; gap:10px; }
-    .hv-range-burn-stat { flex:1 1 0; min-width:0; display:flex; flex-direction:column; justify-content:space-between; gap:4px; padding:10px 12px; border:1px solid var(--hv-widget-border); border-radius:14px; background:rgba(255,255,255,.03); font:700 var(--hv-fp-label)/1.1 var(--hv-font); letter-spacing:.02em; }
-    .hv-range-burn-stat.driven { flex:0 0 auto; }
-    .hv-range-burn-stat.proj { border-color:rgba(45,212,191,.35); background:rgba(45,212,191,.04); }
-    .hv-range-burn-stat.proj .proj-val { color:#2dd4bf; }
-    .hv-range-burn-stat .stat-hdr { display:flex; justify-content:space-between; align-items:center; font-size:var(--hv-fp-label); color: var(--hv-text-secondary); }
-    .hv-range-burn-stat .stat-range { font-size:var(--hv-fp-label); color: var(--hv-text-secondary); }
-    .hv-range-burn-stat .stat-row { display:flex; justify-content:space-between; align-items:flex-end; gap:6px; margin-top:2px; }
-    .hv-range-burn-stat .stat-main { display:flex; align-items:baseline; gap:4px; white-space:nowrap; }
-    .hv-range-burn-stat .stat-main strong { font-size:25px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; line-height:1; }
-    .hv-range-burn-stat .stat-main small { font-size:var(--hv-fp-label); color: var(--hv-text-secondary); }
-    .hv-range-burn-stat .stat-side { display:flex; flex-direction:column; align-items:flex-end; gap:2px; font-size:var(--hv-fp-label); white-space:nowrap; color: var(--hv-text-secondary); }
-    .hv-range-burn-stat .stat-side .rate { font-variant-numeric:tabular-nums; color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); font-weight:700; }
-    .hv-range-burn-stat .diff-badge { padding:2.5px 7px; border-radius:6px; font-size:var(--hv-fp-label); font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:0; }
-    .hv-range-burn-stat .diff-badge.better { background:rgba(34,197,94,.22); color:#4ade80; border:1px solid rgba(74,222,128,.35); }
-    .hv-range-burn-stat .diff-badge.under { background:rgba(245,158,11,.22); color:#fde047; border:1px solid rgba(253,224,71,.35); }
-    .hv-range-burn-stat .diff-badge.alert { background:rgba(239,68,68,.24); color:#ffa3a3; border:1px solid rgba(255,140,140,.45); }
-    .hv-range-burn-stat .diff-badge.neutral { background:rgba(255,255,255,.08); color:var(--hv-text-primary); border:1px solid rgba(255,255,255,.15); }
-    .hv-range-burn-stat > span { color: var(--hv-text-secondary); }
-    .hv-range-burn-stat.hist > span { color:var(--rb-hist); opacity:1; }
-    .hv-range-burn-stat > div { display:flex; align-items:baseline; gap:5px; white-space:nowrap; }
-    .hv-range-burn-stat strong { font-size:25px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; line-height:1; }
-    .hv-range-burn-stat small { font-size:var(--hv-fp-label); color: var(--hv-text-secondary); }
-    .hv-range-burn-stat > b, .hv-range-burn-row > b { font-size:var(--hv-fp-body); font-variant-numeric:tabular-nums; }
+    .hv-range-burn-hero { flex:0 0 auto; display:flex; flex-direction:column; gap:0; min-width:0; }
+    .hv-range-burn-hero .hero-main { display:flex; align-items:baseline; flex-wrap:nowrap; gap:2px 12px; min-width:0; padding:0 16px 2px; }
+    .hv-range-burn-hero .hero-main > strong { font-size:52px; font-weight:400; letter-spacing:-.03em; font-variant-numeric:tabular-nums; line-height:.78; color:var(--rb-hist); flex:0 0 auto; }
+    .hv-range-burn-hero .hero-unit { font:600 18px/1 var(--hv-font); color:var(--hv-text-primary); letter-spacing:-.02em; flex:0 0 auto; }
+    .hv-range-burn-hero .diff-badge { flex:0 0 auto; margin-left:auto; align-self:center; padding:6px 12px; border-radius:8px; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:0; border:0; }
+    .hv-range-burn-hero .diff-badge.better { background:#22c55e; color:#fff; }
+    .hv-range-burn-hero .diff-badge.under { background:#f59e0b; color:#1a1200; }
+    .hv-range-burn-hero .diff-badge.alert { background:#ef4444; color:#fff; }
+    .hv-range-burn-hero .diff-badge.neutral { background:rgba(255,255,255,.1); color:var(--hv-text-primary); border:1px solid rgba(255,255,255,.16); }
+    .hv-range-burn-hero .hero-mix { display:flex; flex-direction:column; gap:2px; min-width:0; padding:0 16px 4px; overflow:visible; }
+    .hv-range-burn-hero .hero-mix .hv-range-burn-mix-bar { height:5px; flex:0 0 auto; }
+    .hv-range-burn-hero .hero-mix-sum { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font:600 14px/1.35 var(--hv-font); overflow:visible; }
+    .hv-range-burn-hero .hero-mix-sum .ev { color:var(--rb-hist); flex:0 1 auto; white-space:nowrap; }
+    .hv-range-burn-hero .hero-mix-sum .hyb { color:#f2994a; flex:0 1 auto; text-align:right; white-space:nowrap; }
+    .hv-range-burn-hero .hero-meta { display:grid; grid-template-columns:1.2fr 1fr 1.2fr; align-items:center; gap:10px; margin:0 16px; padding:3px 0; border-top:1px solid var(--rb-rule); border-bottom:1px solid var(--rb-rule); font:600 13px/1.15 var(--hv-font); color:var(--hv-text-secondary); min-width:0; }
+    .hv-range-burn-hero .hero-bat { display:inline-flex; align-items:center; gap:6px; color:var(--rb-hist); flex:0 0 auto; }
+    .hv-range-burn-hero .hero-rate { justify-self:center; }
+    .hv-range-burn-hero .hero-remaining { justify-self:end; }
+    .hv-range-burn-hero .hero-bat .bat-ico { width:28px; height:14px; flex:0 0 auto; color:var(--rb-hist); }
+    .hv-range-burn-hero .hero-bat .bat-ico.soft { color:var(--hv-text-secondary); opacity:.85; }
+    .hv-range-burn-hero .hero-bat b { font-variant-numeric:tabular-nums; color:var(--hv-text-primary); font-size:14px; font-weight:700; }
+    .hv-range-burn-hero .hero-bat .bat-arrow { color:var(--hv-text-secondary); font-weight:600; }
+    .hv-range-burn-hero .hero-rate { color:var(--rb-hist); font-weight:700; flex:0 0 auto; }
+    .hv-range-burn-hero .hero-rate b { font-variant-numeric:tabular-nums; font-size:15px; }
+    .hv-range-burn-hero .hero-remaining { color:var(--hv-text-primary); font-weight:500; white-space:nowrap; }
+    /* Mockup C3d: two columns with a hairline, not boxed cards. */
+    .hv-range-burn-hero .hero-comps { display:grid; grid-template-columns:1fr 1fr; gap:0; min-width:0; margin:0 16px; padding:2px 0 1px; }
+    .hv-range-burn-hero .comp { min-width:0; display:flex; flex-direction:column; align-items:center; gap:0; padding:0 14px; border:0; border-radius:0; background:transparent; }
+    .hv-range-burn-hero .comp + .comp { padding:0 14px; border-left:1px solid var(--rb-rule); }
+    .hv-range-burn-hero .comp small { font:600 13px/1.1 var(--hv-font); color:var(--hv-text-primary); letter-spacing:0; }
+    .hv-range-burn-hero .comp strong { font:700 20px/1.05 var(--hv-font); font-variant-numeric:tabular-nums; letter-spacing:-.02em; color:var(--hv-text-primary); }
+    .hv-range-burn-hero .comp strong > span { font-size:13px; font-weight:500; letter-spacing:0; color:var(--hv-text-primary); margin-left:2px; }
+    .hv-range-burn-hero .comp em { font:500 12px/1.2 var(--hv-font); font-style:normal; color:var(--hv-text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .hv-range-burn-chart { min-height:0; }
+    .hv-rb-extrap { stroke:var(--rb-hist); stroke-width:2.4; stroke-dasharray:5 5; opacity:.55; }
+    .hv-range-burn-row > b { font-size:var(--hv-fp-body); font-variant-numeric:tabular-nums; }
     .hv-range-burn b.ok { color:#3ec77a; } .hv-range-burn b.under { color:#f2994a; } .hv-range-burn b.over { color:var(--rb-hist); }
-    .hv-range-burn-chart { position:relative; flex:1 1 auto; min-height:140px; display:grid; grid-template-columns:40px minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto auto; column-gap:6px; }
+    .hv-rb-hyb { fill:rgba(242,153,74,.28); stroke:none; }
+    .hv-rb-hyb-x { fill:#f2994a; opacity:.72; rx:3px; }
+    .hv-rb-estimate { fill:var(--rb-hist); stroke:var(--hv-widget-bg,#fff); stroke-width:2; vector-effect:non-scaling-stroke; }
+    .hv-range-burn-chart { position:relative; flex:1 1 auto; min-height:72px; margin:0 20px; display:grid; grid-template-columns:34px minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; column-gap:6px; }
     .hv-range-burn-chart > svg { grid-column:2; grid-row:1; width:100%; height:100%; overflow:visible; }
     .hv-range-burn-tags { grid-column:2; grid-row:1; position:relative; pointer-events:none; }
-    .hv-range-burn-tag { position:absolute; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; padding:4px 9px; border-radius:7px; border:1px solid; white-space:nowrap; backdrop-filter:blur(6px); z-index:2; }
-    .hv-range-burn-tag .tag-title { font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; margin-bottom:3px; color: var(--hv-text-secondary); }
-    .hv-range-burn-tag .tag-val { font:700 var(--hv-fp-body)/1 var(--hv-font); font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
-    .hv-range-burn-tag.proj { background:#082f2c; border-color:#2dd4bf; color:#2dd4bf; }
-    .hv-range-burn-tag.hist { background:#082538; border-color:var(--rb-hist); color:var(--rb-hist); }
-    .hv-range-burn-tag.oem { background:#162230; border-color:rgba(255,255,255,.35); color:#edf5fa; }
-    .hv-range-burn-tag.charge { background:#052914; border-color:#22c55e; color:#4ade80; }
-    .hv-range-burn-rise { position:absolute; transform:translate(-50%, -140%); padding:2px 6px; border-radius:6px; border:1px solid #22c55e; background:#052914; color:#4ade80; font:800 10px/1 var(--hv-font); font-variant-numeric:tabular-nums; white-space:nowrap; }
-    .hv-range-burn-y { grid-column:1; grid-row:1; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-end; font:700 var(--hv-fp-label)/1 var(--hv-font); font-variant-numeric:tabular-nums; color: var(--hv-text-secondary); }
-    .hv-range-burn-x { grid-column:2; grid-row:2; display:flex; justify-content:space-between; padding-top:4px; font:700 var(--hv-fp-label)/1 var(--hv-font); color: var(--hv-text-secondary); }
+    .hv-range-burn-rise { position:absolute; transform:translate(-50%, -140%); padding:2px 6px; border-radius:6px; border:1px solid #22c55e; background:#052914; color:#4ade80; font:800 12px/1 var(--hv-font); font-variant-numeric:tabular-nums; white-space:nowrap; }
+    /* Axis ticks stay secondary — must not out-shout the stats. */
+    .hv-range-burn-y { grid-column:1; grid-row:1; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-end; padding:2px 0; font:600 12px/1 var(--hv-font); font-variant-numeric:tabular-nums; letter-spacing:0; color: var(--hv-text-secondary); opacity:.85; }
+    .hv-range-burn-x { grid-column:2; grid-row:2; display:flex; justify-content:space-between; padding-top:2px; font:600 12px/1 var(--hv-font); letter-spacing:0; color: var(--hv-text-secondary); opacity:.85; }
     .hv-range-burn-mix { grid-column:2; grid-row:3; display:flex; flex-direction:column; gap:3px; padding-top:6px; }
     .hv-range-burn-mix-bar { display:flex; height:7px; border-radius:99px; overflow:hidden; background:rgba(255,255,255,.06); }
     .hv-range-burn-mix-bar .ev { background:var(--rb-hist); }
     .hv-range-burn-mix-bar .hyb { background:#f2994a; }
-    .hv-range-burn-mix-lbl { display:flex; font:700 10px/1.2 var(--hv-font); opacity:.75; }
+    .hv-range-burn-mix-lbl { display:flex; font:700 12px/1.2 var(--hv-font); opacity:.85; }
     .hv-range-burn-mix-lbl span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .hv-range-burn-mix-lbl .hyb { color:#f2994a; opacity:1; }
     .hv-range-burn-chart path { fill:none; vector-effect:non-scaling-stroke; stroke-linecap:round; stroke-linejoin:round; }
@@ -8496,26 +8770,29 @@ window.HavalSplash = (function () {
     .hv-rb-area { fill:var(--rb-hist) !important; opacity:.12; stroke:none; }
     .hv-rb-soc { stroke:var(--rb-hist); stroke-width:2.8; }
     .hv-rb-rise { stroke:#22c55e; stroke-width:3.2; }
-    .hv-rb-extrap { stroke:#2dd4bf; stroke-width:2.2; stroke-dasharray:6 5; opacity:.9; }
+    .hv-rb-extrap { stroke:var(--rb-hist); stroke-width:2.8; stroke-dasharray:none; opacity:1; }
     .hv-rb-f0 { stroke-width:1.5; stroke-dasharray:6 5; opacity:.85; }
-    .hv-rb-f0.hist { stroke:var(--rb-hist); }
+    .hv-rb-f0.ref, .hv-rb-f0.hist { stroke:var(--rb-hist); }
     .hv-rb-f0.oem { stroke:var(--rb-oem); opacity:.5; }
     .hv-rb-f0.adjust { stroke:#22c55e; opacity:.7; stroke-dasharray:2 4; }
     .hv-rb-vline { stroke-width:1.5; stroke-dasharray:4 3; opacity:.75; }
+    .hv-rb-vline.ref, .hv-rb-vline.hist { stroke:var(--rb-hist); }
     .hv-rb-vline.proj { stroke:#2dd4bf; }
-    .hv-rb-vline.hist { stroke:var(--rb-hist); }
     .hv-rb-vline.oem { stroke:var(--rb-oem); opacity:.4; }
     .hv-rb-vline.charge { stroke:#22c55e; stroke-width:2; stroke-dasharray:3 3; opacity:.95; }
-    .hv-range-burn-legend { display:flex; flex-wrap:wrap; gap:4px 14px; font:700 var(--hv-fp-label)/1.2 var(--hv-font); color: var(--hv-text-secondary); }
+    .hv-range-burn-legend { display:flex; flex-wrap:nowrap; gap:6px 20px; flex:0 0 auto; font:600 13px/1.35 var(--hv-font); color:var(--hv-text-primary); justify-content:center; align-items:center; padding:8px 8px 0; min-height:24px; box-sizing:border-box; }
     .hv-range-burn-legend i { display:inline-block; width:16px; vertical-align:middle; margin-right:5px; border-top:2.5px solid var(--rb-hist); }
     .hv-range-burn-legend .oem i { border-top:1.5px dashed var(--rb-oem); opacity:.6; }
     .hv-range-burn-legend .hist i { border-top:1.5px dashed var(--rb-hist); }
     .hv-range-burn-legend .soc i { border-top:2.5px solid var(--rb-hist); }
     .hv-range-burn-legend .extrap i { border-top:2px dashed #2dd4bf; }
-    .hv-range-burn-legend .motor i { border-top:2.5px solid #22c55e; }
+    .hv-range-burn-legend .motor i { width:28px; height:10px; border:1px solid rgba(242,153,74,.6); background:rgba(242,153,74,.35); }
     .hv-range-burn-legend .adjust i { border-top:1.5px dashed #22c55e; }
     .hv-range-burn-legend .charge i { border-top:1.5px dashed #22c55e; }
-    .hv-range-burn-empty { flex:1 1 auto; display:flex; align-items:center; justify-content:center; text-align:center; padding:0 24px; font:700 var(--hv-fp-label)/1.5 var(--hv-font); border:1px dashed var(--hv-widget-border); border-radius:12px; color: var(--hv-text-secondary); }
+    .hv-range-burn-empty { flex:1 1 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; padding:28px 28px; font:700 var(--hv-fp-label)/1.45 var(--hv-font); border:1px dashed var(--hv-widget-border); border-radius:14px; color: var(--hv-text-secondary); }
+    .hv-range-burn-empty-ico { width:36px; height:36px; fill:currentColor; opacity:.55; }
+    .hv-range-burn-empty strong { font-size:16px; color:var(--hv-text-primary); letter-spacing:.01em; }
+    .hv-range-burn-empty p { margin:0; max-width:28em; }
     .hv-range-burn-past { display:flex; flex-direction:column; gap:3px; font:700 var(--hv-fp-label)/1.3 var(--hv-font); }
     .hv-range-burn-row { display:grid; grid-template-columns:52px 76px minmax(0,1fr) 58px 58px 58px; gap:6px; align-items:baseline; font-variant-numeric:tabular-nums; }
     .hv-range-burn-row.head { font-size:var(--hv-fp-label); letter-spacing:.02em; color: var(--hv-text-secondary); }
@@ -8526,72 +8803,73 @@ window.HavalSplash = (function () {
     /* Autonomia / Range Burn - Light theme readability overrides */
     #hv-root.hv-widgets-light .hv-range-burn,
     #hv-root.light .hv-range-burn {
-      background: rgba(255, 255, 255, 0.52);
-      border: 1px solid var(--hv-widget-border);
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(20, 28, 40, 0.08);
+      box-shadow: 0 1px 0 rgba(255,255,255,.65) inset;
+      --rb-rule: rgba(20, 28, 40, 0.10);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-stat,
-    #hv-root.light .hv-range-burn-stat {
-      background: rgba(255, 255, 255, 0.78);
-      box-shadow: 0 1px 3px rgba(20, 28, 40, 0.04);
+    #hv-root.hv-widgets-light .hv-range-burn-hero .comp + .comp,
+    #hv-root.light .hv-range-burn-hero .comp + .comp {
+      border-left-color: var(--rb-rule);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-stat.proj,
-    #hv-root.light .hv-range-burn-stat.proj {
-      border-color: rgba(13, 148, 136, 0.35);
-      background: rgba(13, 148, 136, 0.06);
+    #hv-root.hv-widgets-light .hv-range-burn-hero .hero-main > strong,
+    #hv-root.light .hv-range-burn-hero .hero-main > strong,
+    #hv-root.hv-widgets-light .hv-range-burn-hero .hero-bat,
+    #hv-root.light .hv-range-burn-hero .hero-bat,
+    #hv-root.hv-widgets-light .hv-range-burn-hero .hero-rate,
+    #hv-root.light .hv-range-burn-hero .hero-rate,
+    #hv-root.hv-widgets-light .hv-range-burn-hero .hero-mix-sum .ev,
+    #hv-root.light .hv-range-burn-hero .hero-mix-sum .ev {
+      color: var(--hv-readable-accent, #0e7490);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-stat.proj .proj-val,
-    #hv-root.light .hv-range-burn-stat.proj .proj-val {
-      color: #0f766e;
+    #hv-root.hv-widgets-light .hv-range-burn-hero .diff-badge.better,
+    #hv-root.light .hv-range-burn-hero .diff-badge.better {
+      background: #16a34a;
+      color: #fff;
+      border: 0;
     }
-    #hv-root.hv-widgets-light .hv-range-burn-stat .diff-badge.better,
-    #hv-root.light .hv-range-burn-stat .diff-badge.better {
-      background: rgba(34, 197, 94, 0.16);
-      color: #15803d;
-      border-color: rgba(34, 197, 94, 0.35);
-    }
-    #hv-root.hv-widgets-light .hv-range-burn-stat .diff-badge.under,
-    #hv-root.light .hv-range-burn-stat .diff-badge.under {
+    #hv-root.hv-widgets-light .hv-range-burn-hero .diff-badge.under,
+    #hv-root.light .hv-range-burn-hero .diff-badge.under {
       background: rgba(245, 158, 11, 0.16);
       color: #b45309;
       border-color: rgba(245, 158, 11, 0.35);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-stat .diff-badge.alert,
-    #hv-root.light .hv-range-burn-stat .diff-badge.alert {
+    #hv-root.hv-widgets-light .hv-range-burn-hero .diff-badge.alert,
+    #hv-root.light .hv-range-burn-hero .diff-badge.alert {
       background: rgba(239, 68, 68, 0.14);
       color: #b91c1c;
       border-color: rgba(239, 68, 68, 0.32);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-stat .diff-badge.neutral,
-    #hv-root.light .hv-range-burn-stat .diff-badge.neutral {
+    #hv-root.hv-widgets-light .hv-range-burn-hero .diff-badge.neutral,
+    #hv-root.light .hv-range-burn-hero .diff-badge.neutral {
       background: rgba(20, 28, 40, 0.06);
       color: var(--hv-text-primary);
       border-color: rgba(20, 28, 40, 0.15);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-tag,
-    #hv-root.light .hv-range-burn-tag {
-      background: rgba(255, 255, 255, 0.94);
-      box-shadow: 0 2px 8px rgba(20, 28, 40, 0.12);
+    #hv-root.hv-widgets-light .hv-rb-hyb,
+    #hv-root.light .hv-rb-hyb {
+      fill: rgba(242, 153, 74, 0.22);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-tag.proj,
-    #hv-root.light .hv-range-burn-tag.proj {
+    #hv-root.hv-widgets-light .hv-range-burn-mark.proj,
+    #hv-root.light .hv-range-burn-mark.proj {
       background: #f0fdfa;
       border-color: #0d9488;
       color: #0f766e;
     }
-    #hv-root.hv-widgets-light .hv-range-burn-tag.hist,
-    #hv-root.light .hv-range-burn-tag.hist {
+    #hv-root.hv-widgets-light .hv-range-burn-mark.hist,
+    #hv-root.light .hv-range-burn-mark.hist {
       background: #f0f9ff;
       border-color: var(--rb-hist);
       color: var(--rb-hist);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-tag.oem,
-    #hv-root.light .hv-range-burn-tag.oem {
+    #hv-root.hv-widgets-light .hv-range-burn-mark.oem,
+    #hv-root.light .hv-range-burn-mark.oem {
       background: #f8fafc;
-      border-color: rgba(20, 28, 40, 0.35);
+      border-color: rgba(20, 28, 40, 0.28);
       color: #1e293b;
     }
-    #hv-root.hv-widgets-light .hv-range-burn-tag.charge,
-    #hv-root.light .hv-range-burn-tag.charge {
+    #hv-root.hv-widgets-light .hv-range-burn-mark.charge,
+    #hv-root.light .hv-range-burn-mark.charge {
       background: #f0fdf4;
       border-color: #16a34a;
       color: #15803d;
@@ -8919,6 +9197,10 @@ window.HavalSplash = (function () {
     .hv-status-corners.hv-status-1x1 .hv-status-card-tire > span { flex-direction:column; align-items:inherit; gap:1px; }
     .hv-status-corners.hv-status-1x1 .hv-status-card-tire.front-left > span,.hv-status-corners.hv-status-1x1 .hv-status-card-tire.rear-left > span { align-items:flex-start; }
     .hv-status-corners.hv-status-1x1 .hv-status-card-tire.front-right > span,.hv-status-corners.hv-status-1x1 .hv-status-card-tire.rear-right > span { align-items:flex-end; }
+    .hv-status-corners.hv-status-1x1 .hv-status-card-tire.front-left,
+    .hv-status-corners.hv-status-1x1 .hv-status-card-tire.rear-left { left:8px; }
+    .hv-status-corners.hv-status-1x1 .hv-status-card-tire.front-right,
+    .hv-status-corners.hv-status-1x1 .hv-status-card-tire.rear-right { right:8px; }
     .hv-status-corners.hv-status-1x1 .hv-status-card-tire strong { font-size:20px; }
     .hv-status-corners.hv-status-1x1 .hv-status-card-tire em { font-size:var(--hv-fp-label); }
     .hv-status-corners.hv-status-1x1 .hv-status-card-tire small { font-size:var(--hv-fp-label); }
@@ -9162,8 +9444,17 @@ window.HavalSplash = (function () {
     .hv-graph-editor .hv-layout-glyph,.hv-graph-editor button.on .hv-layout-glyph { --on:currentColor; }
     .hv-navigation-metric.is-eta,.hv-driving-chip.on,.hv-wallpaper-pop-done,.hv-energy-big.regen,
     .hv-range-legend .fuel .leg-head,.hv-range-tracker .gauge-name,.hv-range-tracker .gauge-pct { color:var(--hv-text-primary); }
-    .gauge-layer-fill { display:none; }
-    .gauge-layer-base { color:var(--hv-text-primary); background:var(--hv-readable-panel-solid); margin:6px; border-radius:10px; }
+    .hv-range-tracker .gauge-layer-fill { display:flex; }
+    .hv-range-tracker .gauge-layer-base { color:var(--hv-text-primary); background:transparent; margin:0; border-radius:0; }
+    .hv-range-tracker .gauge-layer-fill .gauge-name,
+    .hv-range-tracker .gauge-layer-fill .gauge-pct,
+    .hv-range-tracker .gauge-layer-fill .gauge-sub,
+    .hv-range-tracker .gauge-layer-fill .gauge-sub strong { color:#fff !important; }
+    .hv-range-tracker-meter > .hv-range-gauge-bg { top:0; bottom:0; }
+    #hv-root.hv-widgets-light .hv-range-tracker-stats .gauge-val,
+    #hv-root.light .hv-range-tracker-stats .gauge-val,
+    #hv-root.hv-widgets-light .hv-range-tracker-stats .gauge-pct,
+    #hv-root.light .hv-range-tracker-stats .gauge-pct { color:#111820; }
     .hv-range-2x2-top .hv-range-total strong { color:var(--hv-text-primary); text-shadow:none; }
     #hv-root.hv-widgets-light .hv-status-summary.attention,
     #hv-root.hv-widgets-light .hv-hs-vehicle-summary.attention,
@@ -9227,6 +9518,15 @@ window.HavalSplash = (function () {
     .hv-status-full-stage .hv-hs-vehicle-tire.fr,.hv-status-full-stage .hv-hs-vehicle-tire.rr { right:0; }
     .hv-status-full-footer { grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; }
     .hv-status-full-footer button { min-height:44px; }
+    /* The popup type scale is 22/24px. Status actions were inheriting that and
+       reading as headlines. Keep them with the section labels. */
+    .hv-card-focus .hv-status-focus-canonical .hv-vehicle-window-head strong,
+    .hv-card-focus .hv-status-focus-canonical .hv-hs-roof-slide-name { font-size:15px; font-weight:600; }
+    .hv-card-focus .hv-status-focus-canonical .hv-hs-roof-slide-pct { font-size:18px; font-weight:600; }
+    .hv-card-focus .hv-status-focus-canonical .hv-vehicle-window-button span { font-size:16px; font-weight:600; }
+    .hv-card-focus .hv-status-focus-canonical .hv-vehicle-window-all button,
+    .hv-card-focus .hv-status-focus-canonical .hv-status-full-presets button,
+    .hv-card-focus .hv-status-focus-canonical .hv-status-full-footer button { font-size:15px; font-weight:600; line-height:1.15; white-space:normal; }
     .hv-energy-tkv li > small { white-space:normal; overflow-wrap:normal; line-height:1.2; }
     .hv-card-focus .hv-energy-focus .hv-energy-now2 { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; }
     .hv-card-focus .hv-energy-focus .hv-energy-tkv-main,
@@ -9244,8 +9544,9 @@ window.HavalSplash = (function () {
     .hv-energy-tenmin > .lpk,.hv-energy-tenmin > .ltr,.hv-energy-tenmin > .lfk { color:var(--hv-text-primary); background:var(--hv-readable-panel-solid); text-shadow:none; padding:2px; border-radius:3px; }
     .hv-status-summary.attention,.hv-hs-vehicle-summary.attention,.hv-hs-vehicle-stats span.attention,.hv-hs-vehicle-stats span.attention strong,
     .hv-status-card-tire.warning,.hv-status-card-tire.pressure-warning,.hv-status-card-tire.warning em,.hv-status-card-tire.pressure-warning em,.hv-status-card-tire.temp-warning small { color:var(--hv-alert-text); }
-    #hv-root.hv-widgets-light .hv-range-12v-pill.low,#hv-root.hv-widgets-light .hv-hs-vehicle-source.demo,#hv-root.hv-widgets-light .hv-status-full-mode { color:#80500c; }
-    #hv-root.hv-widgets-light .hv-range-12v-pill.critical { color:var(--hv-alert-text); }
+    #hv-root.hv-widgets-light .hv-hs-vehicle-source.demo,#hv-root.hv-widgets-light .hv-status-full-mode { color:#80500c; }
+    #hv-root.hv-widgets-light .hv-range-12v-pill.ok { color:#178a3d; }
+    #hv-root.hv-widgets-light .hv-range-12v-pill.alert { color:#d92d20; }
     #hv-root.hv-widgets-light .hv-card-focus-badge.demo,#hv-root.hv-widgets-light .hv-card-focus-badge.pending { color:#80500c; }
 
     .hv-card-focus .hv-energy-focus .hv-energy-z-instant { padding:8px; }
@@ -11176,6 +11477,10 @@ class Component extends DCLogic {
     widgetPlaceAnchorY: null,
     widgetMenuId: null,
     widgetMenuSide: null,
+    widgetStageArmed: false,
+    widgetStageX: 0,
+    widgetStageY: 0,
+    widgetStageScale: 1,
     graphEditId: null,
     graphEditSide: null,
     carDriveMode: '',
@@ -11215,10 +11520,16 @@ class Component extends DCLogic {
     try { this._rangeUnit = localStorage.getItem('h6_range_unit') === 'mi' ? 'mi' : 'km'; } catch (e) { this._rangeUnit = 'km'; }
     this._defaultApps = this._loadDefaultApps();
     try { this._rangeCardStyle = localStorage.getItem('h6_range_card_style') === 'gauge' ? 'gauge' : 'linear'; } catch (e) { this._rangeCardStyle = 'linear'; }
+    try { this._rangeFace = localStorage.getItem('h6_range_compact_face') === 'chart' ? 'chart' : 'info'; } catch (e) { this._rangeFace = 'info'; }
     try {
       const savedRangeMode = localStorage.getItem('h6_range_source_mode');
       this._rangeSourceMode = (savedRangeMode === 'hist' || savedRangeMode === 'alt') ? savedRangeMode : 'oem';
     } catch (e) { this._rangeSourceMode = 'oem'; }
+    // Temporary owner mocks for the Autonomia glance legend (1–6). Cleared after review.
+    try {
+      const savedLegendMock = Number(localStorage.getItem('h6_range_legend_mock'));
+      this._rangeLegendMock = (savedLegendMock >= 1 && savedLegendMock <= 6) ? savedLegendMock : 5;
+    } catch (e) { this._rangeLegendMock = 5; }
     // for every surface, so the rail, widget and popup never quote different units.
     try { this._energyFuelUnit = localStorage.getItem('h6_energy_fuel_unit') === 'l100' ? 'l100' : 'kml'; } catch (e) { this._energyFuelUnit = 'kml'; }
     try { this._energyEvUnit = localStorage.getItem('h6_energy_ev_unit') === 'kmkwh' ? 'kmkwh' : 'kwh100'; } catch (e) { this._energyEvUnit = 'kwh100'; }
@@ -13836,7 +14147,7 @@ class Component extends DCLogic {
       // slide is genuinely in flight.
       const sliding = !!(this._deskSlide && (this._deskSlide.busy || this._deskSlide.dx))
         || (this._desktopGesture && this._desktopGesture.moved);
-      if (!sliding && t && t.closest && t.closest('.hv-widget-remove, .hv-widget-exit, .hv-widget-card-menu button')) {
+      if (!sliding && t && t.closest && t.closest('.hv-widget-remove, .hv-widget-exit, .hv-widget-card-menu button, .hv-widget-stage-sheet button')) {
         this._widgetSuppressClick = false;
         return;
       }
@@ -13850,6 +14161,7 @@ class Component extends DCLogic {
     if (t && t.closest && (
       t.closest('.hv-widget-card.editing')
       || t.closest('.hv-widget-card-menu')
+      || t.closest('.hv-widget-stage-sheet')
       || t.closest('.hv-widget-cell')
       || t.closest('.hv-widget-picker')
       || t.closest('.hv-widget-picker-backdrop')
@@ -13920,9 +14232,15 @@ class Component extends DCLogic {
   }
 
   _openWidgetMenu(side, item) {
+    clearTimeout(this._widgetStageTimer);
+    this._widgetStageClosing = false;
     this.setState({
       widgetMenuId: item.id,
       widgetMenuSide: side,
+      widgetStageArmed: false,
+      widgetStageX: 0,
+      widgetStageY: 0,
+      widgetStageScale: 1,
       widgetPickerStep: null,
       widgetPlaceSide: null,
       widgetPlaceType: null,
@@ -13932,11 +14250,195 @@ class Component extends DCLogic {
       widgetPlaceId: null,
       widgetPlaceFromSide: null,
     });
+    requestAnimationFrame(() => this._armWidgetStage(item.id, 0));
   }
 
-  _dismissWidgetMenu() {
+  /**
+   * Where the held widget sits beside the sheet. The sheet takes two of the
+   * six columns. The widget keeps its footprint and only scales down when
+   * that slot is smaller than the card. One shot, not a per-frame loop.
+   */
+  _widgetStageShift(boardW, boardH, cardW, cardH, cardLeft, cardTop, boardLeft, boardTop) {
+    const gap = 8;
+    const cols = 6;
+    const col = (boardW - gap * (cols - 1)) / cols;
+    const sheetW = col * 2 + gap;
+    const slotL = boardLeft + sheetW + gap;
+    const slotW = Math.max(0, boardLeft + boardW - slotL);
+    const scale = cardW > 0 && cardH > 0 ? Math.min(1, slotW / cardW, boardH / cardH) : 1;
+    const top = boardTop + Math.max(0, (boardH - cardH * scale) / 2);
+    return { x: slotL - cardLeft, y: top - cardTop, scale: scale };
+  }
+
+  _measureWidgetStage() {
+    const card = this._widgetNodes('.hv-widget-card.hv-stage-on')[0];
+    const board = card && card.closest('.hv-widget-board');
+    if (!card || !board) return null;
+    const br = board.getBoundingClientRect();
+    const cr = card.getBoundingClientRect();
+    return this._widgetStageShift(br.width, br.height, cr.width, cr.height, cr.left, cr.top, br.left, br.top);
+  }
+
+  _armWidgetStage(id, attempt) {
+    if (this.state.widgetMenuId !== id || this._widgetStageClosing) return;
+    const geom = this._measureWidgetStage();
+    if (!geom) {
+      if ((attempt || 0) < 4) requestAnimationFrame(() => this._armWidgetStage(id, (attempt || 0) + 1));
+      return;
+    }
+    this.setState({
+      widgetStageArmed: true,
+      widgetStageX: Math.round(geom.x),
+      widgetStageY: Math.round(geom.y),
+      widgetStageScale: Math.round(geom.scale * 1000) / 1000,
+    });
+  }
+
+  _dismissWidgetMenu(immediate) {
+    if (this._widgetStageClosing) return;
     if (!this.state.widgetMenuId) return;
-    this.setState({ widgetMenuId: null, widgetMenuSide: null });
+    clearTimeout(this._widgetStageTimer);
+    const clear = {
+      widgetMenuId: null,
+      widgetMenuSide: null,
+      widgetStageArmed: false,
+      widgetStageX: 0,
+      widgetStageY: 0,
+      widgetStageScale: 1,
+    };
+    if (immediate || !this.state.widgetStageArmed) {
+      this.setState(clear);
+      return;
+    }
+    this._widgetStageClosing = true;
+    this.setState({ widgetStageX: 0, widgetStageY: 0, widgetStageScale: 1 });
+    this._widgetStageTimer = setTimeout(() => {
+      this._widgetStageClosing = false;
+      this.setState(clear);
+    }, 190);
+  }
+
+  _stageEdit(side, item) {
+    clearTimeout(this._widgetStageTimer);
+    this._widgetStageClosing = false;
+    const clear = {
+      widgetMenuId: null,
+      widgetMenuSide: null,
+      widgetStageArmed: false,
+      widgetStageX: 0,
+      widgetStageY: 0,
+      widgetStageScale: 1,
+    };
+    if (item.type === 'graphs') {
+      this._openGraphEditor(side, item.id);
+      return;
+    }
+    if (item.type === 'profile') {
+      this.setState(clear);
+      this._openDesktopStudio('appearance');
+      return;
+    }
+    if (item.type === 'clock') {
+      this.setState(clear);
+      this._openClockSettings('widget');
+      return;
+    }
+    if (item.type === 'driving' || item.type === 'climate' || item.type === 'consumption'
+      || item.type === 'status' || item.type === 'power' || item.type === 'range') {
+      this._focusedCardEntry(item.type);
+      this.setState(Object.assign({ focusedCardType: item.type }, clear));
+    }
+  }
+
+  _widgetStageFields(items) {
+    const id = this.state.widgetMenuId;
+    const item = id ? (items || []).find((it) => it.id === id) : null;
+    const noop = () => {};
+    const blank = {
+      widgetStageOpen: false,
+      stageRangeOpen: false,
+      stageStatusOpen: false,
+      stageShowEdit: false,
+      stageShowResize: false,
+      stageShowMove: false,
+      stageThemeLabel: '',
+      stageEditLabel: '',
+      stageEditClass: '',
+      stageFaceInfoClass: '',
+      stageFaceChartClass: '',
+      stageUnitKmClass: '',
+      stageUnitMiClass: '',
+      stageDismiss: noop,
+      stageRemove: noop,
+      stageTheme: noop,
+      stageEdit: noop,
+      stageResize: noop,
+      stageMove: noop,
+      stageFaceInfo: noop,
+      stageFaceChart: noop,
+      stageUnitKm: noop,
+      stageUnitMi: noop,
+      stagePressBarClass: '',
+      stagePressKpaClass: '',
+      stagePressPsiClass: '',
+      stageTempCClass: '',
+      stageTempFClass: '',
+      stagePressBar: noop,
+      stagePressKpa: noop,
+      stagePressPsi: noop,
+      stageTempC: noop,
+      stageTempF: noop,
+    };
+    if (!item) return blank;
+    const side = this.state.widgetMenuSide || 'left';
+    const opens = item.type === 'climate' || item.type === 'consumption' || item.type === 'status'
+      || item.type === 'driving' || item.type === 'power' || item.type === 'range';
+    const personal = item.type === 'profile' || item.type === 'clock';
+    const themeMode = this.state.widgetThemeMode || 'dark';
+    const eff = this._effectiveWidgetTheme(this.state);
+    const face = this._rangeCompactFace();
+    const unit = this._rangeDistanceUnit();
+    const pressure = ['bar', 'kpa', 'psi'].includes(this.state.tirePressureUnit) ? this.state.tirePressureUnit : 'bar';
+    const temp = this.state.tireTemperatureUnit === 'f' ? 'f' : 'c';
+    const stop = (fn) => (ev) => {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      fn(ev);
+    };
+    return {
+      widgetStageOpen: true,
+      stageRangeOpen: item.type === 'range',
+      stageStatusOpen: item.type === 'status',
+      stageShowEdit: personal || item.type === 'graphs' || opens,
+      stageShowResize: this._widgetResizeSizes(item).length > 0,
+      stageShowMove: this._widgetCanMove(item, side),
+      stageThemeLabel: themeMode === 'auto' ? 'Auto' : (eff === 'light' ? 'Claro' : 'Escuro'),
+      stageEditLabel: personal ? 'Personalizar' : (opens ? 'Abrir' : 'Config'),
+      stageEditClass: opens ? 'is-open' : 'is-config',
+      stageFaceInfoClass: face === 'info' ? 'on' : '',
+      stageFaceChartClass: face === 'chart' ? 'on' : '',
+      stageUnitKmClass: unit === 'km' ? 'on' : '',
+      stageUnitMiClass: unit === 'mi' ? 'on' : '',
+      stageDismiss: stop(() => this._dismissWidgetMenu()),
+      stageRemove: stop(() => this._removeWidget(side, item.id)),
+      stageTheme: stop(() => this.toggleWidgetTheme()),
+      stageEdit: stop(() => this._stageEdit(side, item)),
+      stageResize: stop(() => this._startWidgetResize(side, item)),
+      stageMove: stop(() => this._beginWidgetMove(side, item)),
+      stageFaceInfo: stop(() => this._setRangeCompactFace('info')),
+      stageFaceChart: stop(() => this._setRangeCompactFace('chart')),
+      stageUnitKm: stop(() => this._setRangeDistanceUnit('km')),
+      stageUnitMi: stop(() => this._setRangeDistanceUnit('mi')),
+      stagePressBarClass: pressure === 'bar' ? 'on' : '',
+      stagePressKpaClass: pressure === 'kpa' ? 'on' : '',
+      stagePressPsiClass: pressure === 'psi' ? 'on' : '',
+      stageTempCClass: temp === 'c' ? 'on' : '',
+      stageTempFClass: temp === 'f' ? 'on' : '',
+      stagePressBar: stop(() => this._setTireDisplayUnits('bar', null)),
+      stagePressKpa: stop(() => this._setTireDisplayUnits('kpa', null)),
+      stagePressPsi: stop(() => this._setTireDisplayUnits('psi', null)),
+      stageTempC: stop(() => this._setTireDisplayUnits(null, 'c')),
+      stageTempF: stop(() => this._setTireDisplayUnits(null, 'f')),
+    };
   }
 
   _widgetResizeSizes(item, mode) {
@@ -16809,10 +17311,11 @@ class Component extends DCLogic {
       hintColor: s.nightMode ? 'rgba(180,210,235,0.55)' : '#6a7077',
       rootClass: (effTheme === 'light' ? 'hv-widgets-light' : '')
         + (s.centerFill === 'mixed' ? ' hv-fill-mixed' : '')
-        + (s.focusedCardType ? ' hv-card-pop-open' : ''),
+        + (s.focusedCardType ? ' hv-card-pop-open' : '')
+        + (s.widgetMenuId ? ' hv-widget-staging' : ''),
       widgetThemeLabel: themeMode === 'auto'
-        ? 'AUTO'
-        : (effTheme === 'light' ? 'ESCURO' : 'CLARO'),
+        ? 'Auto'
+        : (effTheme === 'light' ? 'Claro' : 'Escuro'),
       widgetThemeModeLabel: themeMode === 'auto'
         ? ('UI · AUTO (' + (effTheme === 'light' ? 'CLARO' : 'ESCURO') + ')')
         : (themeMode === 'light' ? 'UI · CLARA' : 'UI · ESCURA'),
@@ -16841,6 +17344,7 @@ class Component extends DCLogic {
       // Boot centres its ring with flex; a swap badge is absolutely placed
       // inside this layer by _positionSwapBadge, so the layer is a plain block.
       bootCenterDisplay: (s.loading || !!this._carSwapLabel) && !s.error
+        && this._shouldShowCar()
         && (this._viewerReady ? true : (!s.splashActive && !this._androidApp))
         ? (this._carSwapLabel ? 'block' : 'flex') : 'none',
       bootCenterLabel: this._carSwapLabel === 'wheel' ? 'CARREGANDO RODA'
@@ -40957,7 +41461,9 @@ class Component extends DCLogic {
     this._focusedCardEntry(type);
     // One card popup at a time: the roof popup (Status card) is not React state.
     if (this._hsRoofPopOpen) this._setRoofLevelPopup(false);
-    this.setState({ focusedCardType: type, desktopStudioOpen: false, panelOpen: false });
+    // Popups that have a compact layout always open on the extended one.
+    if (type === 'range' || type === 'consumption' || type === 'climate') this._forcePopupWide(type);
+    this.setState({ focusedCardType: type, desktopStudioOpen: false, panelOpen: false, energySettingsOpen: false, rangeSettingsOpen: false });
   }
 
   /**
@@ -41137,7 +41643,12 @@ class Component extends DCLogic {
 
   _closeFocusedCard() {
     if (this.state.focusedCardType === 'climate') this._clearClimatePanelHold();
-    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null });
+    if (this.state.focusedCardType) this.setState({ focusedCardType: null, energyFinishConfirm: false, energyMapMax: false, energyTripPick: null, energyExportDialog: false, energyExportQr: null, energySettingsOpen: false, rangeSettingsOpen: false });
+  }
+
+  _setRangeSettingsOpen(open, ev) {
+    this._cardControlEvent(ev);
+    this._uiOnlySetState({ rangeSettingsOpen: !!open });
   }
 
   _createFocusedCardDesktop(type) {
@@ -41800,6 +42311,9 @@ class Component extends DCLogic {
       focusedConsumptionMapMaxOpen: false,
       focusedConsumptionSettingsOpen: false,
       focusedConsumptionHeadDetail: false,
+      focusedRangeSettingsOpen: false,
+      focusedSettingsBackOpen: false,
+      focusedSettingsBackClosed: true,
     };
     if (!type) return base;
     const entry = this._focusedCardEntry(type);
@@ -41837,13 +42351,23 @@ class Component extends DCLogic {
     }
     if (type === 'range') {
       const isDemo = view.rangeSource && view.rangeSource.indexOf('DEMO') >= 0;
-      if (isDemo && !this._androidApp) {
+      const burnDemo = !!view.rangeBurnDemo;
+      if ((isDemo || burnDemo) && !this._androidApp) {
+        base.focusedCardBadge = 'DEMO';
+        base.focusedCardBadgeClass = 'on demo';
+      } else if (burnDemo) {
         base.focusedCardBadge = 'DEMO';
         base.focusedCardBadgeClass = 'on demo';
       } else {
         base.focusedCardBadge = '';
         base.focusedCardBadgeClass = '';
       }
+      const rangeSettingsOpen = !!s.rangeSettingsOpen;
+      base.focusedRangeSettingsOpen = rangeSettingsOpen;
+      base.focusedRangeSettingsClass = rangeSettingsOpen ? 'on' : '';
+      base.focusedRangeSettingsToggle = (ev) => this._setRangeSettingsOpen(!this.state.rangeSettingsOpen, ev);
+      base.focusedSettingsBackOpen = rangeSettingsOpen;
+      base.focusedSettingsBackClosed = !rangeSettingsOpen;
       const range = this._rangeTelemetry(Date.now());
       const currentSource = this._rangeSourceMode || 'oem';
       const isHist = currentSource === 'hist';
@@ -41856,7 +42380,6 @@ class Component extends DCLogic {
         const next = (this._rangeSourceMode || 'oem') === 'oem' ? 'hist' : 'oem';
         this._setRangeSourceMode(next, ev);
       };
-
       base.focusedRangeStyleGaugeClass = range.cardStyle === 'gauge' ? 'selected' : '';
       base.focusedRangeStyleLinearClass = range.cardStyle === 'linear' ? 'selected' : '';
       base.focusedRangeSetStyleGauge = (ev) => this._setRangeCardStyle('gauge', ev);
@@ -41884,6 +42407,13 @@ class Component extends DCLogic {
       base.focusedRangeIsAlt = range.isAlt;
       base.focusedRangeActiveMode = range.activeMode.toUpperCase();
     }
+    const settingsOpen = !!(base.focusedConsumptionSettingsOpen || base.focusedRangeSettingsOpen);
+    base.focusedSettingsBackOpen = settingsOpen;
+    base.focusedSettingsBackClosed = !settingsOpen;
+    base.focusedSettingsBack = (ev) => {
+      if (this.state.rangeSettingsOpen) this._setRangeSettingsOpen(false, ev);
+      else this._setEnergySettingsOpen(false, ev);
+    };
     return base;
   }
 
@@ -47798,19 +48328,57 @@ class Component extends DCLogic {
     const wide = is2x2 && (item.w || 1) >= 3;
     // The popup's maximised view carries the forecast check (_rangeBurnView).
     const popWide = !!item.popup && this._rangePopupWideOn();
+    const faceChart = this._rangeCompactFace() === 'chart';
+    const widgetChart = faceChart && !item.popup;
+    const compactChart = faceChart && !!item.popup && !popWide;
+    // Temporary owner mocks (2026-11-14):
+    // 1=energy/volume 2=12V pill 3=avg 4=bigger km
+    // 5=visual fill + energy/volume  6=visual fill + energy/volume + 12V meter
+    const legendMock = Math.max(1, Math.min(6, Number(this._rangeLegendMock) || 4));
+    const energyShort = String(range.evEnergy || '').split('/')[0].trim() || '—';
+    const fuelShort = String(range.fuelVolume || '').split('/')[0].trim() || '—';
+    const showEnergy = legendMock === 1 || legendMock === 5 || legendMock === 6;
+    const showAvg = legendMock === 3;
+    const show12v = legendMock === 2 || legendMock === 6;
+    const showFill = legendMock === 5 || legendMock === 6;
+    // Visual mocks: prefix as remaining so the level bar is not read as "consumed".
+    const energySub = showFill ? ('resta ' + energyShort) : energyShort;
+    const fuelSub = showFill ? ('resta ' + fuelShort) : fuelShort;
     return {
-      ...(popWide ? this._rangeBurnView(Date.now()) : {}),
+      ...((popWide || faceChart) ? this._rangeBurnView(Date.now()) : {}),
       rangeWide: popWide,
+      rangeShowGauges: !compactChart,
+      rangeCompactChart: compactChart,
+      rangeFaceChart: widgetChart,
+      rangeFaceClass: widgetChart ? 'face-chart' : '',
+      rangeFaceInfoClass: faceChart ? '' : 'on',
+      rangeFaceChartClass: faceChart ? 'on' : '',
+      rangeSetFaceInfo: (ev) => this._setRangeCompactFace('info', ev),
+      rangeSetFaceChart: (ev) => this._setRangeCompactFace('chart', ev),
       rangeWideClass: popWide ? 'wide' : '',
       rangeGrowClass: item.popup && !popWide ? 'on' : '',
       rangeShrinkClass: popWide ? 'on' : '',
       rangeWideToggle: (ev) => this._toggleRangePopupWide(ev),
+      onRangeKey: (ev) => {
+        if (!ev || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+        if (ev.preventDefault) ev.preventDefault();
+        this._openRangeCard(ev);
+      },
       rangeSizeClass: 'hv-range-card-' + (item.w || 1) + 'x' + (item.h || 1),
-      rangeIs2x2: is2x2,
-      rangeIsNot2x2: !is2x2,
+      rangeIs2x2: is2x2 && !widgetChart,
+      rangeIsNot2x2: !is2x2 && !widgetChart,
       rangeHeaderTitle: '',
-      rangeShowAvg: range.activeMode === 'hist' && wide,
-      rangeShowSize: wide,
+      rangeLegShowSub: showEnergy || showAvg,
+      rangeLegShow12v: !is2x2 && !item.popup && show12v,
+      rangeLegShow12vMeter: !is2x2 && !item.popup && legendMock === 6,
+      rangeLegShowFill: showFill,
+      rangeLegBiggerClass: legendMock === 4 || is2x2 ? 'is-bigger' : '',
+      rangeLegVisualClass: showFill || is2x2 || item.popup ? 'is-visual' : '',
+      rangeLeg12vMeterClass: !is2x2 && !item.popup && legendMock === 6 ? 'is-meter' : '',
+      rangeEvSub: energySub,
+      rangeFuelSub: fuelSub,
+      rangeShowAvg: false,
+      rangeShowSize: false,
       rangeToggleShow: this._rangeToggleUntil > Date.now(),
       rangeToggleIsOn: range.sourceMode === 'hist',
       rangeToggleClass: range.sourceMode === 'hist' ? 'on' : '',
@@ -47821,7 +48389,10 @@ class Component extends DCLogic {
         this._showRangeToggle();
       },
       rangeSource: this._widgetSourceLabel(range.source),
-      rangeTotalLabel: range.totalLabel,
+      // Popup title is already AUTONOMIA — avoid "AUTONOMIA TOTAL" echo.
+      rangeTotalLabel: item.popup
+        ? (String(range.totalLabel || '').indexOf('PARCIAL') >= 0 ? 'TOTAL · PARCIAL' : 'TOTAL')
+        : range.totalLabel,
       rangeTotal: range.total,
       rangeUnit: range.unit,
       rangeSoc: range.soc,
@@ -47846,7 +48417,9 @@ class Component extends DCLogic {
       range12vState: range.v12State,
       range12vPct: range.v12Pct,
       range12vFillW: range.v12FillW,
-      range12vClass: range.v12State + (range.v12Charging ? ' charging' : ''),
+      range12vClass: String(range.v12Tone || 'ok') + (range.v12Charging ? ' charging' : ''),
+      range12vAlert: Number(range.v12Pct) >= 0 && Number(range.v12Pct) < 90,
+      range12vInClass: range.v12Pct >= 50 ? 'on-fill' : 'on-empty',
       rangeUnitKmClass: range.unit === 'KM' ? 'on' : '',
       rangeUnitMiClass: range.unit === 'MI' ? 'on' : '',
       rangeUnitKmPressed: range.unit === 'KM',
@@ -47862,6 +48435,13 @@ class Component extends DCLogic {
   _setRangeDistanceUnit(unit, ev) { this._cardControlEvent(ev); if (unit !== 'km' && unit !== 'mi') return; this._rangeUnit = unit; try { localStorage.setItem('h6_range_unit', unit); } catch (e) {} this.setState((s) => ({ widgetRev: (s.widgetRev || 0) + 1 })); }
   _setRangeCardStyle(style, ev) { this._cardControlEvent(ev); if (style !== 'gauge' && style !== 'linear') return; this._rangeCardStyle = style; try { localStorage.setItem('h6_range_card_style', style); } catch (e) {} this._syncDockIndicators(); this.setState((s) => ({ widgetRev: (s.widgetRev || 0) + 1 })); }
   _setRangeSourceMode(mode, ev) { this._cardControlEvent(ev); if (mode !== 'oem' && mode !== 'hist' && mode !== 'alt') return; this._rangeSourceMode = mode; try { localStorage.setItem('h6_range_source_mode', mode); } catch (e) {} this._syncDockIndicators(); this.setState((s) => ({ widgetRev: (s.widgetRev || 0) + 1 })); }
+  _setRangeLegendMock(mode) {
+    const n = Math.max(1, Math.min(6, Number(mode) || 4));
+    this._rangeLegendMock = n;
+    try { localStorage.setItem('h6_range_legend_mock', String(n)); } catch (e) {}
+    this.setState((s) => ({ widgetRev: (s.widgetRev || 0) + 1 }));
+    return n;
+  }
   _rangeTelemetry(now) {
     const at = this._carSignalAt || {}, live = this._powerLive || {}, keys = [CAR_SIGNALS.batterySoc, CAR_SIGNALS.evRange, CAR_SIGNALS.fuelRange], stamp = (key) => Number(at[key]) || 0, known = keys.filter((key) => stamp(key)), demo = !!this._demoPreview && !known.length, busLive = typeof this._carBusLive === 'function' && this._carBusLive(), fresh = (key) => stamp(key) && (busLive || now - stamp(key) <= 120000), number = (key, raw) => (demo || stamp(key)) ? this._carNumber(raw) : NaN;
     const socValue = demo ? 64 : number(CAR_SIGNALS.batterySoc, live.soc), evValue = demo ? 42 : number(CAR_SIGNALS.evRange, live.evRange), fuelValue = demo ? 510 : number(CAR_SIGNALS.fuelRange, live.fuelRange), valid = [{ key: CAR_SIGNALS.batterySoc, value: socValue }, { key: CAR_SIGNALS.evRange, value: evValue }, { key: CAR_SIGNALS.fuelRange, value: fuelValue }], available = valid.filter((entry) => isFinite(entry.value)), freshAvailable = available.filter((entry) => fresh(entry.key)), evKnown = isFinite(evValue), fuelKnown = isFinite(fuelValue), totalValue = (evKnown ? Math.max(0, evValue) : 0) + (fuelKnown ? Math.max(0, fuelValue) : 0), hasKnownRange = evKnown || fuelKnown, completeRange = evKnown && fuelKnown, unitKey = this._rangeDistanceUnit(), unit = unitKey.toUpperCase(), formatDistance = (km) => isFinite(km) ? String(Math.round(Math.max(0, km) * (unitKey === 'mi' ? .621371 : 1))) : '—';
@@ -47970,7 +48550,8 @@ class Component extends DCLogic {
     const v12Pct = v12SocKnown
       ? this._car12vSoc
       : Math.round(Math.max(0, Math.min(100, (v12Val - 11.5) / (12.8 - 11.5) * 100)));
-    const v12FillW = Math.max(2, Math.min(13, Math.round(13 * (v12Charging ? 1 : Math.max(0.2, v12Pct / 100)))));
+    const v12FillW = Math.max(2, Math.min(34, Math.round(340 * Math.max(0.08, Math.min(1, v12Pct / 100))) / 10));
+    const v12Tone = v12Pct >= 90 ? 'ok' : 'alert';
     let source = 'INDISPONÍVEL · SEM SINAL DE AUTONOMIA'; if (demo) source = 'DEMO · SIMULADO · NÃO É DO VEÍCULO'; else if (!available.length && known.length) source = 'INDISPONÍVEL · DADOS DE AUTONOMIA INVÁLIDOS'; else if (available.length < valid.length) source = freshAvailable.length ? 'PARCIAL · AUTONOMIA DO VEÍCULO' : 'PARCIAL · AUTONOMIA DESATUALIZADA'; else if (freshAvailable.length === available.length) source = 'VEÍCULO · AUTONOMIA AO VIVO'; else if (!freshAvailable.length) source = 'DESATUALIZADO · AUTONOMIA DO VEÍCULO'; else source = 'PARCIAL · AUTONOMIA DO VEÍCULO';
     const cardStyle = this._rangeCardStyle || 'linear';
     return {
@@ -47981,7 +48562,7 @@ class Component extends DCLogic {
       evDelta, fuelDelta, totalDelta, evDeltaClass, fuelDeltaClass, totalDeltaClass,
       cardStyle, sourceMode, activeMode, isAlt: sourceMode === 'alt',
       batteryPack, fuelTank, evEnergy, fuelVolume, evConsume, fuelAvg, travelTime, powertrainMode,
-      v12Str, v12Val, v12Charging, v12State, v12Pct, v12FillW,
+      v12Str, v12Val, v12Charging, v12State, v12Pct, v12FillW, v12Tone,
       // Raw, for the native range-forecast check (_startRangeForecastReporter):
       // only a real history estimate for a real SOC, never the OEM fallback.
       histEvKmNum: !demo && hasHistEv && isFinite(socValue) ? histEvKm : NaN,
@@ -47989,6 +48570,22 @@ class Component extends DCLogic {
     };
   }
   _openRangeCard(ev, toggleOnly) { this._cardControlEvent(ev); if (this._widgetSuppressClick || this.state.widgetMenuId || this.state.widgetPlaceType || this.state.widgetPlaceMode || this.state.widgetPickerStep || this.state.desktopStudioOpen) return; if (toggleOnly) this._showRangeToggle(); else this._openFocusedCard('range'); }
+
+  /** Long-press menu: the Autonomia settings, not only the extended popup. */
+  _openRangeSettings(ev) {
+    this._cardControlEvent(ev);
+    this._focusedCardEntry('range');
+    this._forcePopupWide('range');
+    this.setState({
+      focusedCardType: 'range',
+      rangeSettingsOpen: true,
+      widgetMenuId: null,
+      widgetMenuSide: null,
+      desktopStudioOpen: false,
+      panelOpen: false,
+      energySettingsOpen: false,
+    });
+  }
   /**
    * Native RangeLedger checks the battery range forecast against what is then
    * driven. The car's own EV range it reads off the bus; the history estimate
@@ -48021,6 +48618,27 @@ class Component extends DCLogic {
     setTimeout(report, 3000);
   }
 
+  _rangeCompactFace() {
+    if (this._rangeFace !== 'info' && this._rangeFace !== 'chart') this._rangeFace = 'info';
+    return this._rangeFace;
+  }
+
+  _setRangeCompactFace(face, ev) {
+    this._cardControlEvent(ev);
+    if (face !== 'info' && face !== 'chart') return;
+    this._rangeFace = face;
+    try { localStorage.setItem('h6_range_compact_face', face); } catch (e) {}
+    this._uiOnlySetState((s) => ({ widgetRev: (s.widgetRev || 0) + 1 }));
+  }
+
+  /** Range, Consumo and Clima open on the extended layout every time. */
+  _forcePopupWide(type) {
+    const set = (key) => { try { localStorage.setItem(key, '1'); } catch (e) {} };
+    if (type === 'range') { this._rangeWide = true; set('h6_range_popup_wide'); }
+    else if (type === 'consumption') { this._energyPopupWide = true; set('h6_energy_popup_wide'); }
+    else if (type === 'climate') { this._climWide = true; set('h6_climate_popup_wide'); }
+  }
+
   _rangePopupWideOn() {
     if (this._rangeWide == null) {
       try { this._rangeWide = localStorage.getItem('h6_range_popup_wide') === '1'; } catch (e) { this._rangeWide = false; }
@@ -48037,6 +48655,11 @@ class Component extends DCLogic {
     this._uiOnlySetState((s) => ({ widgetRev: (s.widgetRev || 0) + 1 }));
   }
 
+  /** Demo curve only when Autonomia is already in automatic demo/preview — no manual toggle. */
+  _rangeDemoBurnOn() {
+    return !!(this._demoPreview || this._energyDemoOn());
+  }
+
   /**
    * Cycles from native RangeLedger, newest first; the newest carries its
    * samples [t, soc, evKm, km, oem, hist]. Read on a 20 s cache: it only grows
@@ -48051,10 +48674,15 @@ class Component extends DCLogic {
     if (b && typeof b.getRangeCycles === 'function') {
       try { list = JSON.parse(b.getRangeCycles(8)); } catch (e) { list = null; }
       if (!Array.isArray(list)) list = [];
-    } else if (this._demoPreview || this._energyDemoOn()) {
+    } else {
+      list = [];
+    }
+    // Bridge exists on the car even before the first charge cycle — without this
+    // fallback the wide popup stays empty forever in demo/preview builds.
+    if ((!list || !list.length) && this._rangeDemoBurnOn()) {
       list = this._rangeDemoCycles(now);
       demo = true;
-    } else {
+    } else if (!list) {
       list = [];
     }
     this._rangeCyclesCache = { at: now, list, demo };
@@ -48109,8 +48737,8 @@ class Component extends DCLogic {
   /**
    * One cycle's samples ([t, soc, evKm, km, oem, hist]) split into the burn
    * and the hybrid stretches. X for the chart is EV km, which is what the
-   * forecasts are measured in. Petrol kilometres (total growing ahead of EV)
-   * do not move that axis. A SOC rise on a petrol-dominated gap is one
+   * forecasts are measured in. A hybrid stretch is a column between the
+   * chart's horizontal lines, at the EV km where the engine ran. A SOC rise on a petrol-dominated gap is one
    * recharge step; SOC spent on those gaps is not EV consumption.
    * Pure: no `this`, so the node suite can run it on fixtures.
    */
@@ -48127,6 +48755,10 @@ class Component extends DCLogic {
     let hybridKm = 0;
     const rises = [];
     const pieces = [];
+    // Display line removes engine-charge jumps. The real SOC remains in `pts`
+    // for all calculations; `plotPts` is only a clean depletion trajectory.
+    const plotPts = pts.length ? [{ ...pts[0] }] : [];
+    let rechargeOffset = 0;
     let open = null;
     const closeRise = () => {
       if (!open) return;
@@ -48141,12 +48773,14 @@ class Component extends DCLogic {
       const hyb = Math.max(0, dKm - dEv);
       const dSoc = b.soc - a.soc;
       if (dSoc < 0 && !(hyb >= 0.5 && hyb >= dEv)) socDropped += -dSoc;
-      if (dEv >= 0.05) pieces.push({ kind: 'ev', km: dEv });
+      if (dEv >= 0.05) pieces.push({ kind: 'ev', km: dEv, atEv: a.ev });
       if (hyb >= 0.5) {
         hybridKm += hyb;
-        pieces.push({ kind: 'hyb', km: hyb });
+        pieces.push({ kind: 'hyb', km: hyb, atEv: a.ev });
       }
       const charging = hyb >= 0.5 && dSoc > 0.2;
+      if (charging) rechargeOffset += dSoc;
+      plotPts.push({ ...b, soc: b.soc - rechargeOffset });
       if (charging) {
         if (!open) open = { ev0: a.ev, soc0: a.soc, ev1: b.ev, soc1: b.soc, oem: b.oem };
         else { open.ev1 = b.ev; open.soc1 = b.soc; open.oem = b.oem; }
@@ -48158,17 +48792,20 @@ class Component extends DCLogic {
     const bands = [];
     pieces.forEach((s) => {
       const last = bands[bands.length - 1];
-      if (last && last.kind === s.kind) last.km += s.km;
-      else bands.push({ kind: s.kind, km: s.km });
+      if (last && last.kind === s.kind) {
+        last.km += s.km;
+      } else {
+        bands.push({ kind: s.kind, km: s.km, atEv: s.atEv });
+      }
     });
-    return { pts, socDropped, hybridKm, rises, bands, adjust: rises.length ? rises[rises.length - 1] : null };
+    return { pts, plotPts, socDropped, hybridKm, rises, bands, adjust: rises.length ? rises[rises.length - 1] : null };
   }
 
   /**
    * The expanded range popup's forecast check. Y is battery %. X is EV km
    * since the cycle began — the same unit as the two diagonals, which run
    * from (0, soc0) to each starting forecast's empty point. Hybrid kilometres
-   * are a strip under the axis. A recharge while the engine is on is a step
+   * are a column between the 100% and 0% lines. A recharge while the engine is on is a step
    * at the current EV km, and a lighter diagonal from there uses the car's
    * range at that moment. The rate and the tendência count SOC that was
    * spent, so a recharge does not shrink the denominator. Above a diagonal
@@ -48191,7 +48828,8 @@ class Component extends DCLogic {
     const tip = series.pts.length ? series.pts[series.pts.length - 1] : null;
     const xNow = tip ? tip.ev : evKm;
     const yNow = tip ? tip.soc : lastSoc;
-    const hasSoc = series.pts.length >= 2;
+    const hasSoc = series.plotPts.length >= 2;
+    const plotTip = series.plotPts.length ? series.plotPts[series.plotPts.length - 1] : null;
     const hasDiag = fin(soc0) && ((cur && fin(cur.oem0) && cur.oem0 > 0) || (cur && fin(cur.hist0) && cur.hist0 > 0));
     const has = hasSoc || hasDiag;
 
@@ -48210,18 +48848,15 @@ class Component extends DCLogic {
     const socRange = (fin(soc0) ? Math.round(soc0) : '—') + '% → ' + (fin(lastSoc) ? Math.round(lastSoc) : '—') + '%';
     const socUsedText = Math.round(socUsed > 0 ? socUsed : 0) + '% usado';
     const burnRate = socUsed > 0 && evKm > 0 ? (evKm / socUsed) : NaN;
-    const rateText = isFinite(burnRate) ? (burnRate.toFixed(2) + ' ' + unitKey + '/%') : '—';
     const cycleProjKm = isFinite(burnRate) && fin(yNow) ? xNow + Math.max(0, yNow) * burnRate : NaN;
     const full100EqKm = isFinite(burnRate) ? Math.round(100 * burnRate) : NaN;
 
-    // Spec default (170 km default for Haval H6 PHEV)
-    const spec = (typeof this._energySpec === 'function' ? this._energySpec() : null) || { evRangeKm: 170 };
-    const specEvKm = (spec && spec.evRangeKm) ? spec.evRangeKm : 170;
-    const diff170 = isFinite(full100EqKm) && specEvKm > 0 ? (full100EqKm / specEvKm - 1) : NaN;
-    const diff170Text = isFinite(diff170) ? pct(diff170) : '—';
-    const diff170Class = !isFinite(diff170) ? 'neutral' : (diff170 >= 0 ? 'better' : (diff170 >= -0.1 ? 'under' : 'alert'));
+    const spec = (typeof this._energySpec === 'function' ? this._energySpec() : null) || { evRangeKm: 170, batteryKwh: 34 };
+    const packKwh = (spec && spec.batteryKwh > 0) ? spec.batteryKwh : 34;
+    const units = (typeof this._energyUnits === 'function' ? this._energyUnits() : { ev: 'kwh100' });
+    const kwh100 = (socUsed > 0 && evKm > 0.5) ? (packKwh * socUsed / evKm) : NaN;
 
-    // Historical statistics: real habit per charge and 100% normalized equivalent
+    // Historical: real km per charge + average kWh/100 on those cycles.
     let totalHistEvKm = 0;
     let totalHistSocUsed = 0;
     let histValidCycles = 0;
@@ -48240,96 +48875,71 @@ class Component extends DCLogic {
     const avgRealCycleKm = hasHistData ? Math.round(totalHistEvKm / histValidCycles) : NaN;
     const avgHistSoc0 = hasHistData ? Math.round(sumHistSoc0 / histValidCycles) : NaN;
     const avgHistLastSoc = hasHistData ? Math.round(sumHistLastSoc / histValidCycles) : NaN;
-    const avgHistSocUsed = hasHistData ? Math.round(totalHistSocUsed / histValidCycles) : NaN;
-    const avgRealRangeText = hasHistData ? (avgHistSoc0 + '% → ' + avgHistLastSoc + '%') : '—';
+    const avgRealRangeText = hasHistData
+      ? ('típica ' + avgHistSoc0 + '% → ' + avgHistLastSoc + '%')
+      : 'sem histórico ainda';
     const allTimeAvg100 = totalHistSocUsed > 0
       ? Math.round(totalHistEvKm / totalHistSocUsed * 100)
-      : (cur && fin(cur.hist0) && fin(soc0) && soc0 > 0 ? Math.round(cur.hist0 / (soc0 / 100)) : 148);
-    const diffAvg = isFinite(full100EqKm) && isFinite(allTimeAvg100) && allTimeAvg100 > 0 ? (full100EqKm / allTimeAvg100 - 1) : NaN;
-    const diffAvgText = isFinite(diffAvg) ? (pct(diffAvg) + ' vs média') : '—';
+      : (cur && fin(cur.hist0) && fin(soc0) && soc0 > 0 ? Math.round(cur.hist0 / (soc0 / 100)) : NaN);
+    const histKwh100 = totalHistEvKm > 0.5 && totalHistSocUsed > 0
+      ? (packKwh * totalHistSocUsed / totalHistEvKm)
+      : NaN;
+    // Badge: this charge's full-battery equivalent vs historical full-battery habit.
+    const diffAvg = isFinite(full100EqKm) && isFinite(allTimeAvg100) && allTimeAvg100 > 0
+      ? (full100EqKm / allTimeAvg100 - 1) : NaN;
+    const diffAvgText = isFinite(diffAvg) ? (pct(diffAvg) + ' vs suas cargas') : '';
     const diffAvgClass = !isFinite(diffAvg) ? 'neutral' : (diffAvg >= 0 ? 'better' : (diffAvg >= -0.1 ? 'under' : 'alert'));
 
-    const lastCycle = list[1];
-    const lastCycleKmText = lastCycle && fin(lastCycle.soc0) && fin(lastCycle.lastSoc) && (lastCycle.soc0 - lastCycle.lastSoc >= 5) && fin(lastCycle.evKm)
-      ? ('Última carga fez: ' + fmt(Math.round(lastCycle.evKm / (lastCycle.soc0 - lastCycle.lastSoc) * 100)) + ' ' + unit)
-      : 'Média de todos os ciclos';
+    // One reference line: historical when that toggle is on, else vehicle.
+    const sourceMode = this._rangeSourceMode || 'oem';
+    const useHistRef = sourceMode === 'hist' || sourceMode === 'alt';
+    const ref0 = cur ? (useHistRef
+      ? (fin(cur.hist0) && cur.hist0 > 0 ? cur.hist0 : (fin(allTimeAvg100) ? allTimeAvg100 * (fin(soc0) ? soc0 / 100 : 1) : NaN))
+      : (fin(cur.oem0) && cur.oem0 > 0 ? cur.oem0 : NaN)) : NaN;
+    const refLegend = useHistRef ? 'ref. histórico' : 'ref. veículo';
 
-    // 2. Chart geometry. X is EV km. Hybrid km is the strip, not this scale.
+    // Chart: X = EV km. Hybrid stretches are vertical bands at the EV km where they happened.
     const W = 600;
     const H = 240;
     const yMax = 100;
-    const adjust = series.adjust;
-    const adjustEnd = adjust && fin(adjust.oem) && adjust.oem > 1 ? adjust.ev1 + adjust.oem : NaN;
     let kmMax = Math.max(10, xNow);
     series.pts.forEach((p) => { kmMax = Math.max(kmMax, p.ev); });
-    if (cur) [cur.hist0, cur.oem0, cycleProjKm, adjustEnd].forEach((v) => { if (fin(v)) kmMax = Math.max(kmMax, v); });
-    kmMax = Math.max(10, Math.ceil(kmMax * 1.08 / 10) * 10);
+    [ref0, cycleProjKm, full100EqKm].forEach((v) => { if (fin(v)) kmMax = Math.max(kmMax, v); });
+    // The planned C3 chart ends at this charge's @100% equivalent.
+    if (fin(full100EqKm) && full100EqKm > xNow) kmMax = full100EqKm;
+    else kmMax = Math.max(10, Math.ceil(kmMax / 10) * 10);
     const X = (km) => (km / kmMax * W).toFixed(1);
     const Y = (v) => (H - Math.max(0, Math.min(yMax, v)) / yMax * H).toFixed(1);
 
     const socPath = (() => {
       let d = '';
       let pen = false;
-      series.pts.forEach((p) => {
+      series.plotPts.forEach((p) => {
         d += (pen ? ' L ' : ' M ') + X(p.ev) + ' ' + Y(p.soc);
         pen = true;
       });
       return d.trim();
     })();
     const socArea = hasSoc && socPath
-      ? socPath + ' L ' + X(series.pts[series.pts.length - 1].ev) + ' ' + H + ' L ' + X(series.pts[0].ev) + ' ' + H + ' Z'
+      ? socPath + ' L ' + X(series.plotPts[series.plotPts.length - 1].ev) + ' ' + H + ' L ' + X(series.plotPts[0].ev) + ' ' + H + ' Z'
       : '';
     const risePath = series.rises.map((r) => 'M ' + X(r.ev0) + ' ' + Y(r.soc0) + ' L ' + X(r.ev1) + ' ' + Y(r.soc1)).join(' ');
-    // Straight burn from the real starting SOC to empty at the forecast km.
     const diag = (f0) => (fin(soc0) && fin(f0) && f0 > 0
       ? 'M ' + X(0) + ' ' + Y(soc0) + ' L ' + X(f0) + ' ' + Y(0)
       : '');
-    const adjustPath = fin(adjustEnd)
-      ? 'M ' + X(adjust.ev1) + ' ' + Y(adjust.soc1) + ' L ' + X(adjustEnd) + ' ' + Y(0)
+    const extrapPath = hasSoc && fin(full100EqKm) && full100EqKm > xNow + 0.5 && plotTip && fin(plotTip.soc) && plotTip.soc > 1
+      ? 'M ' + X(xNow) + ' ' + Y(plotTip.soc) + ' L ' + X(full100EqKm) + ' ' + Y(0)
       : '';
+    const ref0Path = diag(ref0);
+    const vLine = (km) => (fin(km) && km > 0 ? ('M ' + X(km) + ' 0 V ' + H) : '');
 
-    // From the battery as it is now, at the EV rate, down to empty.
-    const extrapPath = hasSoc && fin(cycleProjKm) && cycleProjKm > xNow + 0.5 && fin(yNow) && yNow > 1
-      ? 'M ' + X(xNow) + ' ' + Y(yNow) + ' L ' + X(cycleProjKm) + ' ' + Y(0)
-      : '';
-
-    // Markers and vertical lines with collision-aware stagger
-    const markers = [];
-    if (fin(cycleProjKm) && cycleProjKm > 0) {
-      markers.push({ id: 'proj', km: cycleProjKm, label: 'TENDÊNCIA', val: fmt(cycleProjKm) + ' ' + unit, cls: 'proj' });
-    }
-    if (cur && fin(cur.hist0) && cur.hist0 > 0) {
-      markers.push({ id: 'hist', km: cur.hist0, label: 'HISTÓRICO', val: fmt(cur.hist0) + ' ' + unit, cls: 'hist' });
-    }
-    if (cur && fin(cur.oem0) && cur.oem0 > 0) {
-      markers.push({ id: 'oem', km: cur.oem0, label: 'VEÍCULO', val: fmt(cur.oem0) + ' ' + unit, cls: 'oem' });
-    }
-    if (isCharging && fin(xNow) && xNow > 0) {
-      markers.push({ id: 'charge', km: xNow, label: 'RECARGA', val: fmt(xNow) + ' ' + unit, cls: 'charge' });
-    }
-    markers.sort((a, b) => a.km - b.km);
-    const tagLevels = [];
-    markers.forEach((m, idx) => {
-      const left = (m.km / kmMax * 100);
-      let level = 0;
-      for (let p = 0; p < idx; p++) {
-        const pLeft = (markers[p].km / kmMax * 100);
-        if (Math.abs(left - pLeft) < 15 && tagLevels[p] === level) {
-          level = (level + 1) % 3;
-        }
-      }
-      tagLevels.push(level);
+    const hybBands = [];
+    series.bands.forEach((b) => {
+      if (b.kind !== 'hyb' || !(b.km >= 0.5) || !fin(b.atEv)) return;
+      const w = Math.max(10, Math.min(30, b.km / kmMax * W * 0.35));
+      const x = Math.max(0, Math.min(W - w, (b.atEv / kmMax) * W - w / 2));
+      hybBands.push({ x: x.toFixed(1), w: w.toFixed(1) });
     });
-    markers.forEach((m, idx) => {
-      m.leftPct = Math.max(6, Math.min(94, (m.km / kmMax * 100))).toFixed(1);
-      m.topPx = 3 + tagLevels[idx] * 28;
-    });
-
-    const vLine = (m) => m ? ('M ' + X(m.km) + ' ' + (m.topPx + 28) + ' V ' + H) : '';
-    const mProj = markers.find((m) => m.id === 'proj');
-    const mHist = markers.find((m) => m.id === 'hist');
-    const mOem = markers.find((m) => m.id === 'oem');
-    const mCharge = markers.find((m) => m.id === 'charge');
 
     const rises = series.rises.map((r) => {
       const left = (r.ev1 / kmMax) * 100;
@@ -48340,27 +48950,27 @@ class Component extends DCLogic {
         label: '+' + Math.round(r.soc1 - r.soc0) + '%',
       };
     });
-    const mixKm = series.bands.reduce((sum, b) => sum + b.km, 0);
-    const mix = series.hybridKm >= 1 ? series.bands.map((b) => {
-      const share = mixKm > 0 ? b.km / mixKm : 0;
-      return {
-        kind: b.kind,
-        flex: Math.max(b.km, 0.01).toFixed(2),
-        label: share >= 0.14 ? ((b.kind === 'hyb' ? 'híbrido ' : 'EV ') + fmt(b.km) + ' ' + unit) : '',
-      };
-    }) : [];
-    const evStrip = Math.max(0, mixKm - series.hybridKm);
+
+    // Mockup shows two totals (EV | híbrido), not every EV↔hybrid fragment.
+    const mix = series.hybridKm >= 1 ? [
+      { kind: 'ev', flex: Math.max(evKm, 0.01).toFixed(2) },
+      { kind: 'hyb', flex: Math.max(series.hybridKm, 0.01).toFixed(2) },
+    ] : [];
+    const mixEvLabel = mix.length ? (fmt(evKm) + ' ' + unitKey + ' EV') : '';
+    const mixHybLabel = mix.length ? (fmt(series.hybridKm) + ' ' + unitKey + ' híbr.') : '';
     const mixLabel = mix.length
-      ? (fmt(evStrip) + ' ' + unit + ' elétricos, ' + fmt(series.hybridKm) + ' ' + unit + ' híbrido')
+      ? (mixEvLabel + ', ' + mixHybLabel)
       : '';
 
-    // Actual vs forecast: what the cycle delivers (EV km driven, plus what is
-    // still quoted if it has not run empty) over what was forecast at its start.
+    const batFill = (soc) => {
+      if (!fin(soc)) return '0';
+      const inner = 20; // viewBox fill track width
+      return String(Math.max(1.2, Math.min(inner, (Math.max(0, Math.min(100, soc)) / 100) * inner)));
+    };
+
     const proj = (c, rem) => (fin(c.evKm) ? c.evKm + (c.end === 'depleted' ? 0 : (fin(rem) ? rem : NaN)) : NaN);
     const err = (c, f0, rem) => (fin(f0) && f0 > 1 ? proj(c, rem) / f0 - 1 : NaN);
     const errClass = (x) => (!isFinite(x) ? '' : (Math.abs(x) <= 0.05 ? 'ok' : (x < 0 ? 'under' : 'over')));
-    const curHistErr = cur ? err(cur, cur.hist0, cur.lastHist) : NaN;
-    const curOemErr = cur ? err(cur, cur.oem0, cur.lastOem) : NaN;
     const day = (ms) => {
       const d = new Date(ms);
       return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
@@ -48382,66 +48992,65 @@ class Component extends DCLogic {
         oemErrClass: errClass(oe),
       };
     });
-    // Summary line
-    const summary = !cur ? 'SEM CICLO AINDA · COMEÇA APÓS A PRÓXIMA RECARGA'
-      : (cur.end ? 'ÚLTIMO CICLO · ' + endText(cur) + ' · ' + day(cur.id) + ' · AGUARDANDO RECARGA'
-        : 'DESDE A CARGA DE ' + day(cur.id) + ' · ' + socRange + ' · ' + fmt(cur.km) + ' ' + unit + ' RODADOS');
+    const summary = !cur ? ''
+      : (cur.end ? endText(cur) + ' · ' + day(cur.id)
+        : day(cur.id) + ' · ' + fmt(cur.km) + ' ' + unit);
+
     return {
       rangeBurnDemo: demo,
       rangeBurnSummary: summary,
+      rangeBurnHasSummary: !!summary,
       rangeBurnHasChart: has,
       rangeBurnEmpty: !has,
-      rangeBurnEmptyText: cur ? 'Gravando · o gráfico aparece a partir do segundo ponto de SOC.'
-        : 'Nada gravado ainda. O primeiro ciclo começa na primeira condução após uma recarga.',
+      rangeBurnEmptyText: cur ? 'Gravando agora — o gráfico aparece a partir do segundo ponto.'
+        : 'Começa na primeira condução após uma recarga.',
       rangeBurnIsCharging: isCharging,
       rangeBurnSocRange: socRange,
-      rangeBurnSocUsed: socUsedText,
-      rangeBurnRate: rateText,
+      rangeBurnSoc0: fin(soc0) ? (Math.round(soc0) + '%') : '—',
+      rangeBurnSocNow: fin(lastSoc) ? (Math.round(lastSoc) + '%') : '—',
+      rangeBurnSoc0Fill: batFill(soc0),
+      rangeBurnSocNowFill: batFill(lastSoc),
+      rangeBurnDriven: cur ? fmt(cur.evKm) : '—',
       rangeBurnFull100: fmt(full100EqKm),
-      rangeBurnCycleProj: fmt(cycleProjKm) + ' ' + unit,
-      rangeBurnSpecKm: fmt(specEvKm) + ' ' + unit,
-      rangeBurnDiff170: diff170Text,
-      rangeBurnDiff170Class: diff170Class,
-      rangeBurnHistAvg: fmt(allTimeAvg100),
+      rangeBurnRemaining: fmt(fin(full100EqKm) ? Math.max(0, full100EqKm - evKm) : NaN),
+      rangeBurnHistFull100: fmt(allTimeAvg100),
       rangeBurnHistRealKm: isFinite(avgRealCycleKm) ? fmt(avgRealCycleKm) : '—',
       rangeBurnHistSocRange: avgRealRangeText,
-      rangeBurnHistSocUsed: isFinite(avgHistSocUsed) ? (avgHistSocUsed + '%') : '—',
       rangeBurnDiffAvg: diffAvgText,
       rangeBurnDiffAvgClass: diffAvgClass,
-      rangeBurnLastCycleText: lastCycleKmText,
-      rangeBurnHist0: cur ? fmt(cur.hist0) : '—',
-      rangeBurnOem0: cur ? fmt(cur.oem0) : '—',
-      rangeBurnDriven: cur ? fmt(cur.evKm) : '—',
-      rangeBurnHistNow: cur ? fmt(proj(cur, cur.lastHist)) : '—',
-      rangeBurnOemNow: cur ? fmt(proj(cur, cur.lastOem)) : '—',
-      rangeBurnHistErr: pct(curHistErr),
-      rangeBurnHistErrClass: errClass(curHistErr),
-      rangeBurnOemErr: pct(curOemErr),
-      rangeBurnOemErrClass: errClass(curOemErr),
+      rangeBurnHasDiffBadge: !!diffAvgText,
+      rangeBurnKwh100: (typeof this._energyEvText === 'function' ? this._energyEvText(kwh100, units) : (isFinite(kwh100) ? kwh100.toFixed(1) : '—')),
+      rangeBurnKwhAvg: (typeof this._energyEvText === 'function' ? this._energyEvText(histKwh100, units) : (isFinite(histKwh100) ? histKwh100.toFixed(1) : '—')),
+      rangeBurnHasKwhAvg: isFinite(histKwh100),
+      rangeBurnKwhUnit: (typeof this._energyEvUnitLabel === 'function' ? this._energyEvUnitLabel(units, true) : 'kWh/100'),
       rangeBurnUnit: unit,
+      rangeBurnUnitLo: unitKey,
       rangeBurnYMax: '100%',
       rangeBurnYMid: '50%',
       rangeBurnXMax: fmt(kmMax) + ' ' + unit,
       rangeBurnXLabel: unitKey === 'mi' ? 'mi elétricas' : 'km elétricos',
-      rangeBurnHist0Path: cur ? diag(cur.hist0) : '',
-      rangeBurnOem0Path: cur ? diag(cur.oem0) : '',
-      rangeBurnAdjustPath: adjustPath,
+      rangeBurnRef0Path: ref0Path,
+      rangeBurnRefLegend: refLegend,
       rangeBurnExtrapPath: extrapPath,
       rangeBurnSocPath: socPath,
       rangeBurnRisePath: risePath,
       rangeBurnSocArea: socArea,
-      rangeBurnVLineProjPath: vLine(mProj),
-      rangeBurnVLineHistPath: vLine(mHist),
-      rangeBurnVLineOemPath: vLine(mOem),
-      rangeBurnVLineChargePath: vLine(mCharge),
-      rangeBurnMarkers: markers,
+      rangeBurnVLineRefPath: vLine(ref0),
+      rangeBurnVLineChargePath: isCharging ? vLine(xNow) : '',
+      rangeBurnHybBands: hybBands,
       rangeBurnRises: rises,
       rangeBurnHasMix: mix.length > 0,
       rangeBurnMix: mix,
+      rangeBurnMixEvLabel: mixEvLabel,
+      rangeBurnMixHybLabel: mixHybLabel,
       rangeBurnMixLabel: mixLabel,
-      rangeBurnHasAdjust: !!adjustPath,
+      // Kept for older contract probes / empty-state table.
+      rangeBurnOem0Path: !useHistRef && cur ? diag(cur.oem0) : '',
+      rangeBurnHist0Path: useHistRef && cur ? diag(cur.hist0) : '',
+      rangeBurnAdjustPath: '',
+      rangeBurnHasAdjust: false,
       rangeBurnPast: past,
-      rangeBurnHasPast: past.length > 0,
+      rangeBurnHasPast: !has && past.length > 0,
     };
   }
 
@@ -49622,18 +50231,32 @@ class Component extends DCLogic {
       graphPanes: [],
       showRemove: menuOpen,
       menuOpen: menuOpen,
+      showRangeConfig: item.type === 'range',
+      onRangeConfig: (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        this._openRangeSettings(ev);
+      },
       showEdit: item.type === 'profile' || item.type === 'graphs' || item.type === 'climate'
         || item.type === 'consumption' || item.type === 'status'
         || item.type === 'driving' || item.type === 'power' || item.type === 'clock' || item.type === 'range',
-      editLabel: item.type === 'profile' ? 'PERSONALIZAR'
-        : (item.type === 'clock' ? 'PERSONALIZAR' : ((item.type === 'climate' || item.type === 'consumption'
+      editLabel: (item.type === 'profile' || item.type === 'clock') ? 'Personalizar'
+        : ((item.type === 'climate' || item.type === 'consumption'
           || item.type === 'status' || item.type === 'driving'
-          || item.type === 'power' || item.type === 'range') ? 'ABRIR' : 'CONFIGURAR')),
+          || item.type === 'power' || item.type === 'range') ? 'Abrir' : 'Config'),
+      editShort: (item.type === 'climate' || item.type === 'consumption'
+        || item.type === 'status' || item.type === 'driving'
+        || item.type === 'power' || item.type === 'range') ? 'Abrir' : 'Config',
+      editIconClass: (item.type === 'climate' || item.type === 'consumption'
+        || item.type === 'status' || item.type === 'driving'
+        || item.type === 'power' || item.type === 'range') ? 'is-open' : 'is-config',
       showResize: this._widgetResizeSizes(item).length > 0,
       showMove: this._widgetCanMove(item, side),
       cardClass: (moving ? 'moving' : (menuOpen ? 'editing' : ''))
         // Footprint, so one set of text sizes (--hv-fp-*) serves every widget type.
         + ' hv-fp-' + item.w + 'x' + item.h
+        + (item.h === 1 ? ' hv-fp-short' : '')
+        + (menuOpen ? ' hv-stage-on' : '')
+        + (menuOpen && !this.state.widgetStageArmed ? ' hv-stage-from' : '')
         + (item.type === 'climate' ? ' has-controls' : '')
         + (item.type === 'driving' ? ' has-controls' : '')
         // Media is the other card that is mostly buttons. Its own clause, so
@@ -49670,7 +50293,10 @@ class Component extends DCLogic {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         this.toggleWidgetTheme();
       },
-      gridStyle: 'grid-column:' + (item.x + 1) + ' / span ' + item.w + ';grid-row:' + (item.y + 1) + ' / span ' + item.h,
+      gridStyle: 'grid-column:' + (item.x + 1) + ' / span ' + item.w + ';grid-row:' + (item.y + 1) + ' / span ' + item.h
+        + (menuOpen && this.state.widgetStageArmed
+          ? (';transform:translate(' + (this.state.widgetStageX || 0) + 'px,' + (this.state.widgetStageY || 0) + 'px) scale(' + (this.state.widgetStageScale || 1) + ');transform-origin:top left')
+          : ''),
       onRemove: (ev) => {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         this._removeWidget(side, item.id);
@@ -50302,6 +50928,7 @@ class Component extends DCLogic {
       leftGridPickClass: pickClass,
       leftSlotCells: showLeft ? this._slotPickerCells('left') : [],
       leftWidgetItems: leftRawItems.map((it) => this._widgetItemView(it, 'left')),
+      ...this._widgetStageFields(leftRawItems),
       leftPlaceCells: showLeft ? this._placeCells('left') : [],
       widgetSlotBannerDisplay: slotPick ? 'flex' : 'none',
       widgetSlotBannerText: s.widgetPlaceType && this._widgetCatalog()[s.widgetPlaceType]
