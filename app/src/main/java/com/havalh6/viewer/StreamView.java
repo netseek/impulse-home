@@ -35,6 +35,8 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
     private boolean active = true;
     /** Something of the page is drawn over the card (a popup): hidden and detached meanwhile. */
     private boolean covered;
+    /** Frames Impulse has delivered into this view since it was created (diagnostics: __streamStats). */
+    volatile long frames;
     /** The card's own corner radius (page CSS px x WebView scale), so no card edge peeks out. */
     private float cornerRadius;
 
@@ -65,16 +67,28 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
         invalidateOutline();
     }
 
-    /** A new rate cap. The hub takes it only at attach, so an attached view re-attaches. */
+    /**
+     * A new rate cap. The hub takes it only at attach, so an attached view re-attaches - after
+     * REATTACH_GAP_MS. Impulse builds before the detach-ordering fix remove the old output on their
+     * main thread, after an immediate re-attach of the same Surface has already failed, which
+     * stopped the camera on 2 of 4 switches to 30 fps (measured on the car 2026-11-27).
+     */
     void setMaxFps(int fps) {
         if (fps <= 0 || fps == maxFps) return;
         maxFps = fps;
         if (handle > 0) {
             hub.detach(handle);
             handle = 0;
+            holdUntil = android.os.SystemClock.uptimeMillis() + REATTACH_GAP_MS;
+            postDelayed(this::sync, REATTACH_GAP_MS);
+            return;
         }
         sync();
     }
+
+    private static final long REATTACH_GAP_MS = 300;
+    /** No attach before this (uptime ms): see setMaxFps. */
+    private long holdUntil;
 
     void setVariant(String next) {
         if (next == null || next.equals(variant)) return;
@@ -111,7 +125,8 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
         // it - but drawn only once frames flow, so the card's own text ("Sem navegação ativa",
         // "Conectando…") shows through until then instead of a black box.
         setAlpha(state == StreamProtocol.STATE_LIVE ? 1f : 0f);
-        boolean want = active && !covered && surface != null && state != StreamProtocol.STATE_UNAVAILABLE;
+        boolean want = active && !covered && surface != null && state != StreamProtocol.STATE_UNAVAILABLE
+                && android.os.SystemClock.uptimeMillis() >= holdUntil;
         if (want && handle <= 0 && !attaching) {
             attaching = true;
             final Surface target = surface;
@@ -168,5 +183,15 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
     }
 
     @Override
-    public void onSurfaceTextureUpdated(SurfaceTexture st) {}
+    public void onSurfaceTextureUpdated(SurfaceTexture st) {
+        frames++;
+    }
+
+    int maxFps() {
+        return maxFps;
+    }
+
+    boolean attached() {
+        return handle > 0;
+    }
 }

@@ -797,6 +797,23 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> applyStreamViews(json));
         }
 
+        /**
+         * Diagnostics: per stream widget, the frames Impulse has delivered so far, its cap and
+         * whether it is attached. Read twice and divide by the gap to get the delivered rate.
+         */
+        @JavascriptInterface
+        public String getStreamStats() {
+            org.json.JSONArray out = new org.json.JSONArray();
+            for (StreamView v : new java.util.ArrayList<>(streamViews.values())) {
+                try {
+                    out.put(new org.json.JSONObject().put("id", v.id).put("stream", v.stream)
+                            .put("frames", v.frames).put("fps", v.maxFps()).put("attached", v.attached())
+                            .put("visible", v.getVisibility() == View.VISIBLE).put("t", android.os.SystemClock.uptimeMillis()));
+                } catch (org.json.JSONException ignored) {}
+            }
+            return out.toString();
+        }
+
         // ── Camera recording (CameraRecorder). Files stay on this car. ──
 
         /** Page timer: {"mode","state","error","since","segments","maxDays","maxMb"}. */
@@ -4563,7 +4580,8 @@ public final class MainActivity extends Activity {
     private boolean workspaceLayoutMode;
     /** Layout manager screen open on the page: "desktops", "layout", "appearance" or "". */
     private String studioScreen = "";
-    private static final int WORKSPACE_CARD_WIDTH_DP = 236;
+    /** Wide enough for three 18sp captions, including "CarPlay", without ellipsis. */
+    private static final int WORKSPACE_CARD_WIDTH_DP = 292;
     private static final int WORKSPACE_CARD_SIDE_GAP_DP = 14;
     private static final int WORKSPACE_CARD_INNER_GAP_DP = 8;
     private static final int WORKSPACE_CARD_EXPANDED_WIDTH_DP = 700;
@@ -9556,10 +9574,9 @@ public final class MainActivity extends Activity {
         ProjectionPresence.Kind kind = projectionPresence != null
                 ? projectionPresence.current() : ProjectionPresence.Kind.NONE;
         if (kind == ProjectionPresence.Kind.CARPLAY) {
-            try {
-                Drawable d = getDrawable(R.drawable.ic_carplay);
-                if (d != null) return d.mutate();
-            } catch (Throwable ignored) {}
+            // The bundled mark is a white bezel around a dark screen. On the
+            // light workspace card the bezel disappears and only a cropped
+            // sliver remains. Draw the display in the caption color instead.
             return dockGlyphCarPlay(sizePx, color);
         } else if (kind == ProjectionPresence.Kind.ANDROID_AUTO) {
             try {
@@ -9576,16 +9593,28 @@ public final class MainActivity extends Activity {
         Bitmap bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
         bmp.setDensity(getResources().getDisplayMetrics().densityDpi);
         android.graphics.Canvas c = new android.graphics.Canvas(bmp);
-        android.graphics.Paint p = dockGlyphStroke(color, sizePx, 1.7f / 24f);
+        android.graphics.Paint stroke = dockGlyphStroke(color, sizePx, 0.055f);
         float s = sizePx;
-        float u = s / 24f;
-        float rx = 2.4f * u;
-        c.drawRoundRect(3f * u, 5.5f * u, 21f * u, 18.5f * u, rx, rx, p);
-        float pillRx = 1.1f * u;
-        android.graphics.Paint pFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        pFill.setColor(color);
-        pFill.setStyle(android.graphics.Paint.Style.FILL);
-        c.drawRoundRect(4.8f * u, 9.5f * u, 6.6f * u, 14.5f * u, pillRx, pillRx, pFill);
+        float inset = stroke.getStrokeWidth() * 0.5f + 0.75f;
+        float rx = s * 0.16f;
+        // Landscape display, same outer weight as the Apps grid.
+        float top = inset + s * 0.07f;
+        float bot = s - inset - s * 0.07f;
+        c.drawRoundRect(inset, top, s - inset, bot, rx, rx, stroke);
+
+        android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        fill.setStyle(android.graphics.Paint.Style.FILL);
+        fill.setColor(color);
+        float cx = s * 0.52f;
+        float cy = (top + bot) * 0.5f;
+        float tw = s * 0.11f;
+        float th = s * 0.16f;
+        android.graphics.Path play = new android.graphics.Path();
+        play.moveTo(cx - tw, cy - th);
+        play.lineTo(cx - tw, cy + th);
+        play.lineTo(cx + tw * 1.35f, cy);
+        play.close();
+        c.drawPath(play, fill);
         return new BitmapDrawable(getResources(), bmp);
     }
 
@@ -10522,7 +10551,7 @@ public final class MainActivity extends Activity {
     private String getProjectionLabel() {
         if (projectionPresence != null) {
             ProjectionPresence.Kind kind = projectionPresence.current();
-            if (kind == ProjectionPresence.Kind.CARPLAY) return "CARPLAY";
+            if (kind == ProjectionPresence.Kind.CARPLAY) return "CarPlay";
             if (kind == ProjectionPresence.Kind.ANDROID_AUTO) return "A.AUTO";
         }
         return "PHONE";
@@ -10871,9 +10900,10 @@ public final class MainActivity extends Activity {
         caption.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         caption.setLetterSpacing(0.02f);
+        caption.setPadding(Math.round(2 * density), 0, Math.round(2 * density), 0);
         android.widget.LinearLayout.LayoutParams captionLp =
                 new android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
         if (isCards) caption.setIncludeFontPadding(false);
         captionLp.topMargin = Math.round((isCards ? 3 : 6) * density);
