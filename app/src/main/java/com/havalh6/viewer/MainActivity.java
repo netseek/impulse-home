@@ -14719,7 +14719,7 @@ public final class MainActivity extends Activity {
             lengths[i] = Math.max(1, c.end - c.start);
         }
         recordingPlayer = new RecordingPlayer(this, files, starts, lengths,
-                Math.max(0, compensatedBottomMarginPx(dockReservePx())), () -> {
+                pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), () -> {
             RecordingPlayer p = recordingPlayer;
             recordingPlayer = null;
             if (p != null) rootLayout.removeView(p);

@@ -56,7 +56,8 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
     private int speedIdx;
     private boolean closed;
 
-    RecordingPlayer(Context c, List<File> files, long[] starts, long[] lengths, int bottomInset, Runnable onClose) {
+    RecordingPlayer(Context c, List<File> files, long[] starts, long[] lengths,
+                    int topInset, int bottomInset, Runnable onClose) {
         super(c);
         this.files = files;
         this.starts = starts;
@@ -78,6 +79,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         video.setOnClickListener(v -> toggle());
         FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        vp.topMargin = topInset;
         vp.bottomMargin = dp(84) + bottomInset;
         addView(video, vp);
 
@@ -103,6 +105,7 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         clock.setGravity(Gravity.CENTER);
         bar = new SeekBar(c);
         bar.setMax(10_000);
+        bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF8A949E));
         bar.setContentDescription("Posição na gravação");
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar b, int p, boolean user) {
@@ -118,13 +121,14 @@ final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTe
         });
         TextView close = button("Fechar", "Fechar a gravação");
         close.setOnClickListener(v -> close());
+        // Every button on the left, within the driver's reach; the timeline takes the rest.
+        row.addView(close, cell(dp(110)));
         row.addView(play, cell(dp(72)));
         row.addView(back, cell(dp(92)));
         row.addView(fwd, cell(dp(92)));
+        row.addView(speed, cell(dp(72)));
         row.addView(bar, new LinearLayout.LayoutParams(0, dp(60), 1f));
         row.addView(clock, cell(dp(290)));
-        row.addView(speed, cell(dp(72)));
-        row.addView(close, cell(dp(110)));
         FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(84));
         rp.gravity = Gravity.BOTTOM;
