@@ -3559,14 +3559,11 @@ window.HavalSplash = (function () {
     /* Child selector on purpose: maplibre-gl.css loads later and sets .maplibregl-map
        { position: relative } on this same element, which collapsed it to 0 px tall. */
     .hv-widget-card > .hv-map3d { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; z-index: 0;
-      visibility: hidden; pointer-events: none; background: #1b222b; }
+      visibility: hidden; pointer-events: none; background: #131c28; }
     .hv-widget-card.hv-map-3d .hv-map3d { visibility: visible; }
     .hv-map3d .maplibregl-canvas { outline: none; }
-    .hv-map3d-dot { width: 30px; height: 30px; position: relative; }
-    .hv-map3d-dot::before { content: ''; position: absolute; inset: 7px; border-radius: 50%;
-      background: var(--hv-accent, #2aa7b7); border: 3px solid #fff; box-shadow: 0 0 0 7px rgba(42,167,183,.28); }
-    .hv-map3d-dot::after { content: ''; position: absolute; left: 50%; top: -9px; margin-left: -6px;
-      border: 6px solid transparent; border-bottom: 10px solid #fff; }
+    .hv-map3d-dot { width: 54px; height: 54px; }
+    .hv-map3d-dot svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 4px rgba(0,0,0,.55)); }
     .hv-map3d-attr { display: none; }
     .hv-widget-card.hv-map-3d .hv-map3d-attr { display: block; position: absolute; top: 6px; right: 9px; z-index: 2;
       font: 600 11px/1 var(--hv-font); color: rgba(255,255,255,.8); text-shadow: 0 1px 2px rgba(0,0,0,.7); pointer-events: none; }
@@ -43274,8 +43271,8 @@ class Component extends DCLogic {
         container: m.box,
         style: m.style,
         center: [fix.lon, fix.lat],
-        zoom: 16.3,
-        pitch: 58,
+        zoom: 16.8,
+        pitch: 60,
         bearing: 0,
         interactive: false,
         attributionControl: false, // the card carries its own "© OpenStreetMap"
@@ -43290,11 +43287,15 @@ class Component extends DCLogic {
       return;
     }
     m.map = map;
+    // The car sits in the lower part of the card: what is ahead matters more than what is behind.
+    try { map.setPadding({ top: Math.round(m.box.clientHeight * 0.3), bottom: 0, left: 0, right: 0 }); } catch (e) {}
     map.on('load', () => {
       if (this._idleMaps[m.id] !== m) return;
       this._addIdleMapBuildings(map);
       const dot = document.createElement('div');
       dot.className = 'hv-map3d-dot';
+      dot.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="rgba(60,160,255,.22)"/>'
+        + '<path d="M24 6 38 39 24 32 10 39Z" fill="#2f9bff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>';
       m.marker = new gl.Marker({ element: dot, rotationAlignment: 'map', pitchAlignment: 'map' })
         .setLngLat([fix.lon, fix.lat])
         .addTo(map);
@@ -43308,21 +43309,63 @@ class Component extends DCLogic {
     map.on('error', () => { if (!m.ready) m.failedAt = Date.now(); });
   }
 
-  /** The dark style has no extruded buildings of its own; liberty does (building-3d). */
+  /**
+   * Our look over OpenFreeMap's styles. Stock dark is near-black on black (roads #181818 on #0c0c0c)
+   * and unreadable on the car's panel, so it is recoloured whole; liberty only gets our buildings.
+   * Layers are picked by what they draw, so a renamed one is missed, not broken.
+   */
   _addIdleMapBuildings(map) {
+    const dark = /\/dark$/.test(this._idleMapStyle());
+    const set = (id, kind, key, value) => { try { map['set' + kind + 'Property'](id, key, value); } catch (e) {} };
+    const layers = (map.getStyle() || {}).layers || [];
+    const width = (a, b, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 12, a, 16, b, 19, c];
+    layers.forEach((l) => {
+      const src = l['source-layer'] || '';
+      if (l.type === 'fill-extrusion' || (src === 'building' && l.type === 'fill')) {
+        set(l.id, 'Layout', 'visibility', 'none'); // ours below
+        return;
+      }
+      if (!dark) return;
+      if (l.type === 'background') set(l.id, 'Paint', 'background-color', '#131c28');
+      else if (src === 'water' && l.type === 'fill') set(l.id, 'Paint', 'fill-color', '#12405f');
+      else if (src === 'waterway' && l.type === 'line') set(l.id, 'Paint', 'line-color', '#12405f');
+      else if (/wood|park/.test(l.id) && l.type === 'fill') {
+        set(l.id, 'Paint', 'fill-color', '#173a30');
+        set(l.id, 'Paint', 'fill-opacity', 0.75);
+      } else if (/residential/.test(l.id)) set(l.id, 'Paint', 'fill-color', '#182433');
+      else if (src === 'transportation' && l.type === 'line') {
+        if (/railway/.test(l.id)) set(l.id, 'Paint', 'line-color', '#39475a');
+        else if (/casing/.test(l.id)) set(l.id, 'Paint', 'line-color', '#0c131c');
+        else if (/motorway/.test(l.id)) set(l.id, 'Paint', 'line-color', '#e0a552');
+        else if (/major/.test(l.id)) set(l.id, 'Paint', 'line-color', '#7d93ad');
+        else if (/minor/.test(l.id)) {
+          set(l.id, 'Paint', 'line-color', '#4b5f78');
+          set(l.id, 'Paint', 'line-opacity', 1);
+          set(l.id, 'Paint', 'line-width', width(1, 7, 26));
+        } else set(l.id, 'Paint', 'line-color', '#35465b');
+      } else if (l.type === 'symbol') {
+        set(l.id, 'Paint', 'text-color', src === 'transportation_name' ? '#dbe6f2' : '#a9bdd2');
+        set(l.id, 'Paint', 'text-halo-color', '#0c131c');
+        set(l.id, 'Paint', 'text-halo-width', 1.6);
+        set(l.id, 'Paint', 'icon-opacity', 0.75);
+        if (src === 'transportation_name') set(l.id, 'Layout', 'text-size', ['interpolate', ['linear'], ['zoom'], 13, 12, 17, 16]);
+      }
+    });
+    // Roofs lighter with height, so the blocks read as volumes; translucent, so no street is lost.
+    const h = ['coalesce', ['get', 'render_height'], 6];
+    const ramp = dark ? ['#2b3b50', '#42587a', '#6d8db5'] : ['#e4ded4', '#d5cec3', '#bfc7d1'];
     try {
-      const layers = (map.getStyle() || {}).layers || [];
-      if (layers.some((l) => l.type === 'fill-extrusion')) return;
       map.addLayer({
         id: 'h6-building-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
         paint: {
-          'fill-extrusion-color': '#2c3540',
-          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+          'fill-extrusion-color': ['interpolate', ['linear'], h, 0, ramp[0], 25, ramp[1], 90, ramp[2]],
+          'fill-extrusion-height': h,
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          // Translucent and close to the ground's tone: dense blocks must not hide the streets.
-          'fill-extrusion-opacity': 0.55,
+          'fill-extrusion-opacity': 0.72,
+          'fill-extrusion-vertical-gradient': true,
         },
-      });
+      }, (layers.find((l) => l.type === 'symbol') || {}).id);
+      map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: dark ? 0.45 : 0.3, position: [1.2, 210, 35] });
     } catch (e) {}
   }
 
