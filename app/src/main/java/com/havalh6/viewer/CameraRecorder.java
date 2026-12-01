@@ -97,7 +97,8 @@ final class CameraRecorder {
 
     // Written on rec, read anywhere.
     private volatile int segments;
-    private volatile String currentName = "";
+    /** The recording in progress was starred: its next segments go straight to salvos/. */
+    private volatile boolean keepSession;
 
     static synchronized CameraRecorder get(Context c) {
         if (instance == null) instance = new CameraRecorder(c.getApplicationContext());
@@ -224,6 +225,7 @@ final class CameraRecorder {
         session = s;
         startedAtMs = System.currentTimeMillis();
         segments = 0;
+        keepSession = false;
         Log.w(TAG, "recording started " + WIDTH + "x" + HEIGHT + " @" + FPS);
         attach(s, h);
     }
@@ -301,55 +303,86 @@ final class CameraRecorder {
         }
     }
 
-    /** Newest first, kept clips flagged. Also reports space, so the tab can show both at once. */
+    /** Every clip on disk, starred ones included. The one being written is a .part, not listed. */
+    private List<RecordingGroups.Group> groups() {
+        List<RecordingGroups.Clip> all = new ArrayList<>();
+        for (File f : clips(clipDir())) all.add(clipOf(f, false));
+        for (File f : clips(new File(clipDir(), KEPT_DIR))) all.add(clipOf(f, true));
+        return RecordingGroups.of(all);
+    }
+
+    private static RecordingGroups.Clip clipOf(File f, boolean kept) {
+        return new RecordingGroups.Clip(f.getName(), startOf(f.getName()), f.lastModified(), f.length(), kept);
+    }
+
+    /** The newest recording is still growing: its next segment is being written right now. */
+    private boolean isLive(RecordingGroups.Group g, List<RecordingGroups.Group> all) {
+        return session != null && g == all.get(all.size() - 1)
+                && System.currentTimeMillis() - g.end() < SEGMENT_MS + 2 * RecordingGroups.MAX_GAP_MS;
+    }
+
+    /** Newest first, one entry per recording (see RecordingGroups), and the space they use. */
     String listJson() {
         try {
             JSONArray list = new JSONArray();
             long used = 0;
-            List<File> clips = clips(clipDir());
-            for (File f : clips) used += f.length();
-            List<File> all = new ArrayList<>(clips);
-            all.addAll(clips(new File(clipDir(), KEPT_DIR)));
-            all.sort((a, b) -> b.getName().compareTo(a.getName()));
-            for (File f : all) {
+            for (File f : clips(clipDir())) used += f.length();
+            List<RecordingGroups.Group> all = groups();
+            for (int i = all.size() - 1; i >= 0; i--) {
+                RecordingGroups.Group g = all.get(i);
                 list.put(new JSONObject()
-                        .put("name", f.getName())
-                        .put("bytes", f.length())
-                        .put("start", startOf(f.getName()))
-                        .put("kept", f.getParentFile() != null && KEPT_DIR.equals(f.getParentFile().getName())));
+                        .put("id", g.id())
+                        .put("start", g.start())
+                        .put("end", g.end())
+                        .put("bytes", g.bytes())
+                        .put("kept", g.kept())
+                        .put("live", isLive(g, all)));
             }
             File root = PersistBackup.dir();
             return new JSONObject()
-                    .put("clips", list)
+                    .put("recordings", list)
                     .put("usedBytes", used)
                     .put("freeBytes", root.exists() ? root.getUsableSpace() : 0)
                     .put("dir", clipDir().getPath())
                     .toString();
         } catch (JSONException e) {
-            return "{\"clips\":[]}";
+            return "{\"recordings\":[]}";
         }
     }
 
-    /** Star / unstar: move between the pruned folder and {@code salvos/}. */
-    boolean keep(String name, boolean on) {
-        if (name == null || !CLIP.matcher(name).matches()) return false;
-        File pruned = new File(clipDir(), name);
-        File kept = new File(new File(clipDir(), KEPT_DIR), name);
-        if (on) {
-            if (!pruned.isFile()) return kept.isFile();
-            File dir = kept.getParentFile();
-            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return false;
-            return pruned.renameTo(kept);
-        }
-        if (!kept.isFile()) return pruned.isFile();
-        return kept.renameTo(pruned);
+    /** The files of one recording, in order; null when it is gone. */
+    RecordingGroups.Group recording(String id) {
+        return RecordingGroups.find(groups(), id);
     }
 
-    boolean delete(String name) {
-        if (name == null || !CLIP.matcher(name).matches() || name.equals(currentName)) return false;
-        File a = new File(clipDir(), name);
-        File b = new File(new File(clipDir(), KEPT_DIR), name);
-        return (a.isFile() && a.delete()) || (b.isFile() && b.delete());
+    static File fileOf(RecordingGroups.Clip c) {
+        return new File(c.kept ? new File(clipDir(), KEPT_DIR) : clipDir(), c.name);
+    }
+
+    /** Star / unstar a whole recording. Starring the one in progress keeps what is still to come too. */
+    boolean keep(String id, boolean on) {
+        List<RecordingGroups.Group> all = groups();
+        RecordingGroups.Group g = RecordingGroups.find(all, id);
+        if (g == null) return false;
+        if (isLive(g, all)) keepSession = on;
+        boolean ok = true;
+        for (RecordingGroups.Clip c : g.clips) {
+            if (c.kept != on) ok &= move(fileOf(c), on);
+        }
+        return ok;
+    }
+
+    private static boolean move(File f, boolean keep) {
+        File dir = keep ? new File(clipDir(), KEPT_DIR) : clipDir();
+        return (dir.isDirectory() || dir.mkdirs()) && f.renameTo(new File(dir, f.getName()));
+    }
+
+    boolean delete(String id) {
+        RecordingGroups.Group g = recording(id);
+        if (g == null) return false;
+        boolean ok = true;
+        for (RecordingGroups.Clip c : g.clips) ok &= fileOf(c).delete();
+        return ok;
     }
 
     static File clipDir() {
@@ -457,7 +490,6 @@ final class CameraRecorder {
                 segStartUs = ptsUs;
                 syncRequested = false;
                 samples = 0;
-                currentName = name;
             } catch (Exception e) {
                 Log.w(TAG, "segment open failed", e);
                 muxer = null;
@@ -470,7 +502,6 @@ final class CameraRecorder {
             File f = part;
             muxer = null;
             part = null;
-            currentName = "";
             if (m == null || f == null) return;
             boolean ok = samples > 0;
             try {
@@ -482,8 +513,10 @@ final class CameraRecorder {
                 m.release();
             } catch (Exception ignored) {}
             String done = f.getName().substring(0, f.getName().length() - ".part".length());
-            if (ok && f.renameTo(new File(f.getParentFile(), done))) {
+            File clip = new File(f.getParentFile(), done);
+            if (ok && f.renameTo(clip)) {
                 segments++;
+                if (keepSession) move(clip, true);
             } else {
                 f.delete();
             }

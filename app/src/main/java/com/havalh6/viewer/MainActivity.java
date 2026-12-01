@@ -867,7 +867,7 @@ public final class MainActivity extends Activity {
             return CameraRecorder.get(MainActivity.this).stateJson();
         }
 
-        /** Layout manager -> Dados: the clips, newest first, and the space they use. */
+        /** Layout manager -> Dados: the recordings, newest first, and the space they use. */
         @JavascriptInterface
         public String listRecordings() {
             return CameraRecorder.get(MainActivity.this).listJson();
@@ -892,6 +892,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public boolean deleteRecording(String name) {
             return CameraRecorder.get(MainActivity.this).delete(name);
+        }
+
+        @JavascriptInterface
+        public void playRecording(String id) {
+            mainHandler.post(() -> openRecordingPlayer(id));
         }
 
         /** Open (true) or close the OEM surround view, through Impulse. */
@@ -4602,6 +4607,9 @@ public final class MainActivity extends Activity {
     private final java.util.HashMap<String, android.widget.TextView> streamHints = new java.util.HashMap<>();
     /** The record badge in a CÂMERA picture's top-right corner, by widget id. */
     private final java.util.HashMap<String, android.widget.TextView> streamBadges = new java.util.HashMap<>();
+    /** The frame rate a picture really gets, top-left, by widget id (the CAMERA hold menu turns it on). */
+    private final java.util.HashMap<String, android.widget.TextView> streamFps = new java.util.HashMap<>();
+    private RecordingPlayer recordingPlayer;
     /** TripExportProvider.impulse while this activity lives: the recorder's bridge thread calls it. */
     private final TripExportProvider.ImpulseShare tripExportImpulse = new TripExportProvider.ImpulseShare() {
         @Override
@@ -14554,6 +14562,7 @@ public final class MainActivity extends Activity {
                 applyStreamHint(v, o.optString("hint", ""), left, top, w, h, scale,
                         (float) o.optDouble("rad", 12) * scale, !badge.isEmpty());
                 applyStreamBadge(v, badge, o.optBoolean("badgeOn", false), left, top, w, h, scale);
+                applyStreamFps(v, o.optBoolean("showFps", false), left, top, scale);
             }
         } catch (org.json.JSONException e) {
             Log.w(TAG, "bad stream view list", e);
@@ -14568,6 +14577,8 @@ public final class MainActivity extends Activity {
         if (hint != null) rootLayout.removeView(hint);
         android.widget.TextView badge = streamBadges.remove(id);
         if (badge != null) rootLayout.removeView(badge);
+        android.widget.TextView fps = streamFps.remove(id);
+        if (fps != null) rootLayout.removeView(fps);
         StreamView v = streamViews.remove(id);
         if (v == null) return;
         v.release();
@@ -14626,6 +14637,96 @@ public final class MainActivity extends Activity {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
             t.setLayoutParams(lp);
         }
+    }
+
+    /** Counts what reached the view, so it shows the real rate, not the one asked for. */
+    private void applyStreamFps(StreamView v, boolean show, int left, int top, float scale) {
+        android.widget.TextView t = streamFps.get(v.id);
+        if (!show) {
+            if (t != null) {
+                streamFps.remove(v.id);
+                rootLayout.removeView(t);
+            }
+            return;
+        }
+        if (v.isCovered()) {
+            if (t != null) t.setVisibility(View.GONE);
+            return;
+        }
+        if (t == null) {
+            t = new android.widget.TextView(this);
+            t.setTextColor(android.graphics.Color.WHITE);
+            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setClickable(false);
+            t.setFocusable(false);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0x99000000);
+            bg.setCornerRadius(999f);
+            t.setBackground(bg);
+            t.setText("–");
+            t.setContentDescription("Quadros por segundo");
+            streamFps.put(v.id, t);
+            v.readFps();
+            rootLayout.addView(t, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+            mainHandler.removeCallbacks(streamFpsTick);
+            mainHandler.postDelayed(streamFpsTick, 1_000L);
+        }
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * scale);
+        int padH = Math.round(9 * scale);
+        int padV = Math.round(4 * scale);
+        t.setPadding(padH, padV, padH, padV);
+        t.setVisibility(View.VISIBLE);
+        int margin = Math.round(8 * scale);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            lp.leftMargin = left + margin;
+            lp.topMargin = top + margin;
+            t.setLayoutParams(lp);
+        }
+    }
+
+    /** Runs only while some picture shows its rate. */
+    private final Runnable streamFpsTick = new Runnable() {
+        @Override
+        public void run() {
+            boolean any = false;
+            for (java.util.Map.Entry<String, android.widget.TextView> e : streamFps.entrySet()) {
+                StreamView v = streamViews.get(e.getKey());
+                if (v == null) continue;
+                any = true;
+                int fps = v.readFps();
+                if (fps >= 0) e.getValue().setText(fps + " fps");
+            }
+            if (any) mainHandler.postDelayed(this, 1_000L);
+        }
+    };
+
+    // ── Recordings (CameraRecorder, RecordingPlayer) ─────────────────────────
+
+    private void openRecordingPlayer(String id) {
+        if (rootLayout == null || recordingPlayer != null) return;
+        RecordingGroups.Group g = CameraRecorder.get(this).recording(id);
+        if (g == null) return;
+        java.util.List<java.io.File> files = new java.util.ArrayList<>();
+        long[] starts = new long[g.clips.size()];
+        long[] lengths = new long[g.clips.size()];
+        for (int i = 0; i < g.clips.size(); i++) {
+            RecordingGroups.Clip c = g.clips.get(i);
+            files.add(CameraRecorder.fileOf(c));
+            starts[i] = c.start;
+            lengths[i] = Math.max(1, c.end - c.start);
+        }
+        recordingPlayer = new RecordingPlayer(this, files, starts, lengths,
+                Math.max(0, compensatedBottomMarginPx(dockReservePx())), () -> {
+            RecordingPlayer p = recordingPlayer;
+            recordingPlayer = null;
+            if (p != null) rootLayout.removeView(p);
+        });
+        recordingPlayer.setElevation(64 * getResources().getDisplayMetrics().density);
+        rootLayout.addView(recordingPlayer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
     /**
@@ -15927,6 +16028,7 @@ public final class MainActivity extends Activity {
         if (decor != null && decor.getWindowVisibility() == View.VISIBLE) return;
         // Covered by a fullscreen app: nobody can see a stream widget, so let Impulse stop drawing.
         setStreamViewsActive(false);
+        if (recordingPlayer != null) recordingPlayer.hold();
         DesktopSwitcherHitService.applyFromViewer(this, 0, 0, 0, 0, false);
         dismissAllOverlays();
     }
@@ -15945,6 +16047,7 @@ public final class MainActivity extends Activity {
         dismissDockEditMenu();
         dismissGwmHubMenu();
         for (String id : new java.util.ArrayList<>(streamViews.keySet())) removeStreamView(id);
+        if (recordingPlayer != null) recordingPlayer.close();
         if (TripExportProvider.impulse == tripExportImpulse) TripExportProvider.impulse = null;
         if (projectionPresence != null) projectionPresence.stop();
         if (placeGlance != null) placeGlance.stop();
@@ -15985,6 +16088,10 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (recordingPlayer != null) {
+            recordingPlayer.close();
+            return;
+        }
         if (gwmHubMenu != null && gwmHubMenu.isShowing()) {
             dismissGwmHubMenu();
             return;

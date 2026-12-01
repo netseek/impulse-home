@@ -1170,6 +1170,20 @@ window.HavalSplash = (function () {
             </div>
           </div>
         </sc-if>
+        <sc-if value="{{ stageCameraOpen }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-stage-options">
+            <p class="hv-stage-kicker"><span>Fluidez</span><small>Todos</small></p>
+            <div class="hv-stage-row">
+              <button type="button" class="{{ stageFps15Class }}" onClick="{{ stageFps15 }}">15 fps</button>
+              <button type="button" class="{{ stageFps30Class }}" onClick="{{ stageFps30 }}">30 fps</button>
+            </div>
+            <p class="hv-stage-kicker"><span>Mostrar FPS</span><small>Todos</small></p>
+            <div class="hv-stage-row">
+              <button type="button" class="{{ stageFpsOffClass }}" onClick="{{ stageFpsOff }}">Não</button>
+              <button type="button" class="{{ stageFpsOnClass }}" onClick="{{ stageFpsOn }}">Sim</button>
+            </div>
+          </div>
+        </sc-if>
         <sc-if value="{{ stageStatusOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-stage-options">
             <p class="hv-stage-kicker"><span>Pressão</span><small>Todos</small></p>
@@ -1763,21 +1777,22 @@ window.HavalSplash = (function () {
               <sc-for list="{{ recMbItems }}" as="rb" hint-placeholder-count="5"><button type="button" class="{{ rb.cls }}" onClick="{{ rb.onClick }}">{{ rb.label }}</button></sc-for>
             </div>
             <p class="hv-studio-note" lang="pt-BR">{{ recSpaceNote }}</p>
+            <p class="hv-studio-note" lang="pt-BR">{{ recPrivacyNote }}</p>
           </div>
           <div>
             <div class="hv-studio-label">GRAVAÇÕES</div>
-            <div class="hv-rec-list slim-scrollbar">
-              <sc-for list="{{ recClips }}" as="rc" hint-placeholder-count="0">
+            <div class="hv-rec-list">
+              <sc-for list="{{ recItems }}" as="rc" hint-placeholder-count="0">
                 <div class="hv-rec-row">
-                  <span class="hv-rec-when">{{ rc.when }}</span>
+                  <button type="button" class="hv-rec-play" onClick="{{ rc.onPlay }}" aria-label="{{ rc.playLabel }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg><span class="hv-rec-when">{{ rc.when }}</span><span class="hv-rec-live">{{ rc.live }}</span></button>
+                  <span class="hv-rec-size">{{ rc.length }}</span>
                   <span class="hv-rec-size">{{ rc.size }}</span>
                   <button type="button" class="hv-rec-keep {{ rc.keepClass }}" onClick="{{ rc.onKeep }}" aria-label="{{ rc.keepLabel }}" title="{{ rc.keepLabel }}">★</button>
-                  <button type="button" class="hv-rec-del" onClick="{{ rc.onDelete }}" aria-label="Excluir gravação" title="Excluir">×</button>
+                  <button type="button" class="hv-rec-del {{ rc.delClass }}" onClick="{{ rc.onDelete }}" aria-label="{{ rc.delAria }}">{{ rc.delLabel }}</button>
                 </div>
               </sc-for>
             </div>
             <sc-if value="{{ recEmpty }}" hint-placeholder-val="{{ false }}"><p class="hv-studio-note" lang="pt-BR">Nenhuma gravação ainda.</p></sc-if>
-            <p class="hv-studio-note" lang="pt-BR">{{ recPrivacyNote }}</p>
           </div>
         </div>
       </sc-if>
@@ -3579,18 +3594,25 @@ window.HavalSplash = (function () {
       position: absolute; bottom: 0; right: 0; width: 124px; height: 52px; z-index: 2;
       background: transparent; border: 0; padding: 0; margin: 0; -webkit-tap-highlight-color: transparent;
     }
-    .hv-rec-list { max-height: 330px; overflow-y: auto; margin: 10px 0 12px; }
+    .hv-studio-columns.hv-rec-tab { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); }
+    .hv-rec-list { margin: 10px 0 12px; }
     .hv-rec-row {
-      display: grid; grid-template-columns: 1fr auto 44px 44px; align-items: center; gap: 8px;
-      min-height: 48px; border-bottom: 1px solid var(--hv-widget-border);
+      display: grid; grid-template-columns: minmax(0, 1fr) 84px 76px 48px minmax(48px, auto); align-items: center; gap: 10px;
+      min-height: 56px; border-bottom: 1px solid var(--hv-widget-border);
       font-size: var(--hv-fp-body); color: var(--hv-text-primary, inherit);
     }
-    .hv-rec-size { color: var(--hv-text-secondary); font-size: var(--hv-fp-label); }
+    .hv-rec-size { color: var(--hv-text-secondary); font-size: var(--hv-fp-label); white-space: nowrap; text-align: right; }
     .hv-rec-row button {
-      height: 40px; border-radius: 10px; border: 1px solid var(--hv-widget-border);
-      background: transparent; color: var(--hv-text-secondary); font-size: 20px;
+      height: 44px; border-radius: 12px; border: 1px solid var(--hv-widget-border);
+      background: transparent; color: var(--hv-text-secondary); font-size: 20px; cursor: pointer;
     }
+    .hv-rec-row .hv-rec-play { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px 0 8px;
+      text-align: left; font: 600 var(--hv-fp-body)/1 var(--hv-font); color: inherit; }
+    .hv-rec-play svg { flex: none; width: 26px; height: 26px; color: var(--hv-accent); }
+    .hv-rec-when { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hv-rec-live { flex: none; margin-left: auto; color: #ff5a4f; font-size: var(--hv-fp-label); }
     .hv-rec-row button.on { color: #f5c542; border-color: #f5c542; }
+    .hv-rec-row .hv-rec-del.ask { padding: 0 12px; font: 600 var(--hv-fp-label)/1 var(--hv-font); color: #ff8d82; border-color: #ff8d82; }
     .hv-wallpaper {
       position: absolute;
       inset: 0;
@@ -7420,6 +7442,8 @@ window.HavalSplash = (function () {
     }
     #hv-root .hv-card-focus.fit { transform: translate(0,18px) scale(.985); }
     #hv-root .hv-card-focus.fit.on { transform: translate(0,0) scale(1); }
+    /* Dados: settings beside the recordings list, full board width. */
+    #hv-root .hv-desktop-studio.tab-data { width: var(--hv-pop-wide-width, calc(100vw - 52px)); }
     /* ENERGIA maximised (expand control beside the popup): full board width. */
     #hv-root .hv-card-focus.wide { width: var(--hv-pop-wide-width, calc(100vw - 52px)); }
     /* Autonomia wide keeps the compact gauges and opens Ciclo to the right. */
@@ -14505,6 +14529,7 @@ class Component extends DCLogic {
       widgetStageOpen: false,
       stageRangeOpen: false,
       stageStatusOpen: false,
+      stageCameraOpen: false,
       stageShowEdit: false,
       stageShowResize: false,
       stageShowMove: false,
@@ -14558,6 +14583,15 @@ class Component extends DCLogic {
       widgetStageOpen: true,
       stageRangeOpen: item.type === 'range',
       stageStatusOpen: item.type === 'status',
+      stageCameraOpen: item.type === 'camera' && this._streamWidgetsOffered(),
+      stageFps15Class: this._streamFps() === 15 ? 'on' : '',
+      stageFps30Class: this._streamFps() === 30 ? 'on' : '',
+      stageFpsOffClass: this._cameraShowFps() ? '' : 'on',
+      stageFpsOnClass: this._cameraShowFps() ? 'on' : '',
+      stageFps15: stop(() => this._setStreamFps(15)),
+      stageFps30: stop(() => this._setStreamFps(30)),
+      stageFpsOff: stop(() => this._setCameraShowFps(false)),
+      stageFpsOn: stop(() => this._setCameraShowFps(true)),
       stageShowEdit: personal || item.type === 'graphs' || opens || !!streamAct,
       stageShowResize: this._widgetResizeSizes(item).length > 0,
       stageShowMove: this._widgetCanMove(item, side),
@@ -43387,12 +43421,19 @@ class Component extends DCLogic {
     return Math.max(0, Math.round(v / (1024 * 1024))) + ' MB';
   }
 
+  _fmtRecLength(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + ' s';
+    const m = Math.round(s / 60);
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
+  }
+
   _recorderStatusText(st) {
     if (st.mode === 'off') return 'Desligada: nada é gravado.';
     if (st.state === 'recording') {
       const d = new Date(Number(st.since) || Date.now());
       const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-      return 'Gravando desde ' + hm + ' · trechos de 1 minuto.';
+      return 'Gravando desde ' + hm + '.';
     }
     if (st.state === 'starting') return 'Iniciando a gravação…';
     if (st.error === 'permission') return 'Sem permissão de armazenamento: conceda-a ao Impulse Launcher e tente de novo.';
@@ -43406,7 +43447,7 @@ class Component extends DCLogic {
   _recorderStudioFields() {
     const st = this._recorderState();
     const list = this._recordings || {};
-    const clips = Array.isArray(list.clips) ? list.clips : [];
+    const items = Array.isArray(list.recordings) ? list.recordings : [];
     const on = st.state === 'recording' || st.state === 'starting';
     const chip = (active) => (active ? 'on' : '');
     return {
@@ -43428,38 +43469,65 @@ class Component extends DCLogic {
       })),
       recSpaceNote: 'Usando ' + this._fmtBytes(list.usedBytes) + ' de ' + this._fmtBytes((st.maxMb || 0) * 1024 * 1024)
         + ' · ' + this._fmtBytes(list.freeBytes) + ' livres. As mais antigas saem primeiro.',
-      recClips: clips.slice(0, 60).map((c) => {
-        const d = new Date(Number(c.start) || 0);
+      recItems: items.slice(0, 80).map((c) => {
         const two = (n) => String(n).padStart(2, '0');
+        const a = new Date(Number(c.start) || 0);
+        const z = new Date(Number(c.end) || 0);
+        const hm = (d) => two(d.getHours()) + ':' + two(d.getMinutes());
+        const asking = !!this._recAsk && this._recAsk.id === c.id && Date.now() < this._recAsk.until;
+        const when = two(a.getDate()) + '/' + two(a.getMonth() + 1) + ' · ' + hm(a) + ' – ' + hm(z);
         return {
-          when: two(d.getDate()) + '/' + two(d.getMonth() + 1) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()),
+          when,
+          live: c.live ? '● gravando' : '',
+          length: this._fmtRecLength(z - a),
           size: this._fmtBytes(c.bytes),
+          playLabel: 'Assistir à gravação de ' + when,
+          onPlay: (ev) => {
+            this._cardControlEvent(ev);
+            const b = this._recorderBridge();
+            if (b && typeof b.playRecording === 'function') { try { b.playRecording(c.id); } catch (e) {} }
+          },
           keepClass: c.kept ? 'on' : '',
           keepLabel: c.kept ? 'Salva: não é apagada sozinha' : 'Salvar: não apagar sozinha',
           onKeep: (ev) => {
             this._cardControlEvent(ev);
             const b = this._recorderBridge();
-            if (b && typeof b.keepRecording === 'function') { try { b.keepRecording(c.name, !c.kept); } catch (e) {} }
+            if (b && typeof b.keepRecording === 'function') { try { b.keepRecording(c.id, !c.kept); } catch (e) {} }
             this._refreshRecordings();
           },
+          delClass: asking ? 'ask' : '',
+          delLabel: asking ? 'Excluir?' : '×',
+          delAria: asking ? 'Toque de novo para excluir a gravação inteira' : 'Excluir gravação',
+          // One entry can be hours of footage, so the first tap only asks.
           onDelete: (ev) => {
             this._cardControlEvent(ev);
             const b = this._recorderBridge();
-            if (b && typeof b.deleteRecording === 'function') { try { b.deleteRecording(c.name); } catch (e) {} }
-            this._refreshRecordings();
+            clearTimeout(this._recAskTimer);
+            if (this._recAsk && this._recAsk.id === c.id && Date.now() < this._recAsk.until) {
+              this._recAsk = null;
+              if (b && typeof b.deleteRecording === 'function') { try { b.deleteRecording(c.id); } catch (e) {} }
+              this._refreshRecordings();
+              return;
+            }
+            this._recAsk = { id: c.id, until: Date.now() + 4000 };
+            this._recAskTimer = setTimeout(() => {
+              this._recAsk = null;
+              this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+            }, 4100);
+            this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
           },
         };
       }),
-      recEmpty: !clips.length,
+      recEmpty: !items.length,
       recPrivacyNote: 'As gravações ficam só neste carro, em ' + String(list.dir || '/sdcard/HavalH6Viewer/recordings')
         .replace(/^\/storage\/emulated\/0(?=\/|$)/, '/sdcard') + '. As salvas (★) não são apagadas automaticamente.',
     };
   }
 
   /**
-   * The rate the camera and map widgets ask Impulse for: 15 (default) or 30. A test knob for now -
-   * localStorage h6_streamFps, or window.__streamFps(30) from devtools - until 30 has been
-   * measured on the car: above 15 Impulse runs the camera dump at the source's full rate.
+   * The rate every CÂMERA widget asks Impulse for (hold menu > Fluidez): 15, or 30 - which delivers
+   * about 27 and costs ~10 points of one core more (measured parked, 2026-12-01). One setting for
+   * all of them: Impulse runs the camera at its fastest viewer's rate anyway. MAPA stays at 15.
    */
   _streamFps() {
     if (this._streamFpsValue == null) {
@@ -43473,8 +43541,24 @@ class Component extends DCLogic {
   _setStreamFps(n) {
     this._streamFpsValue = n === 30 ? 30 : 15;
     try { localStorage.setItem('h6_streamFps', String(this._streamFpsValue)); } catch (e) {}
+    this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
     this._syncStreamViews();
     return this._streamFpsValue;
+  }
+
+  /** CÂMERA hold menu > Mostrar FPS: the rate each picture really gets, drawn natively over it. */
+  _cameraShowFps() {
+    if (this._cameraShowFpsFlag == null) {
+      try { this._cameraShowFpsFlag = localStorage.getItem('h6_cameraShowFps') === '1'; } catch (e) { this._cameraShowFpsFlag = false; }
+    }
+    return this._cameraShowFpsFlag;
+  }
+
+  _setCameraShowFps(on) {
+    this._cameraShowFpsFlag = !!on;
+    try { localStorage.setItem('h6_cameraShowFps', on ? '1' : '0'); } catch (e) {}
+    this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+    this._syncStreamViews();
   }
 
   /** One sync now and one shortly after a commit: a popup that animates in is not over the card on frame one. */
@@ -43573,7 +43657,8 @@ class Component extends DCLogic {
           l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
           // StreamView matches it, so no card edge shows past the picture's corners.
           rad: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12,
-          fps: this._streamFps(),
+          fps: type === 'camera' ? this._streamFps() : 15,
+          showFps: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE && this._cameraShowFps(),
           // Under a popup the view is kept but hidden and detached (StreamView.setCovered), so it
           // comes back without re-creating its surface when the popup closes.
           hidden: this._streamCardCovered(el, r),

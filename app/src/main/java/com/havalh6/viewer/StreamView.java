@@ -37,6 +37,9 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
     private boolean covered;
     /** Frames Impulse has delivered into this view since it was created (diagnostics: __streamStats). */
     volatile long frames;
+    /** Delivered rate, measured by fpsTick once a second (MainActivity); 0 before the first reading. */
+    private long fpsFrames = -1;
+    private long fpsAt;
     /** The card's own corner radius (page CSS px x WebView scale), so no card edge peeks out. */
     private float cornerRadius;
 
@@ -185,6 +188,16 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
     @Override
     public void onSurfaceTextureUpdated(SurfaceTexture st) {
         frames++;
+    }
+
+    /** Frames a second since the last call, rounded; -1 on the first one. */
+    int readFps() {
+        long now = android.os.SystemClock.uptimeMillis();
+        long n = frames;
+        int fps = fpsFrames < 0 || now <= fpsAt ? -1 : Math.round((n - fpsFrames) * 1000f / (now - fpsAt));
+        fpsFrames = n;
+        fpsAt = now;
+        return fps;
     }
 
     int maxFps() {
