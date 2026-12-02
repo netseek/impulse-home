@@ -122,8 +122,13 @@ final class CameraRecorder {
                 if (!type.equalsIgnoreCase(mime)) continue;
                 try {
                     android.media.MediaCodecInfo.VideoCapabilities v = info.getCapabilitiesForType(type).getVideoCapabilities();
-                    if (v != null && v.isSizeSupported(w, h)) return info.getName();
-                } catch (RuntimeException ignored) {}
+                    boolean ok = v != null && v.isSizeSupported(w, h);
+                    Log.w(TAG, "  " + info.getName() + " " + type + " size " + w + "x" + h + " " + ok
+                            + (v != null ? " w" + v.getSupportedWidths() + " h" + v.getSupportedHeights() + " align " + v.getWidthAlignment() + "x" + v.getHeightAlignment() : ""));
+                    if (ok) return info.getName();
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "  " + info.getName() + " caps failed", e);
+                }
             }
         }
         return null;
@@ -254,6 +259,8 @@ final class CameraRecorder {
         boolean started = false;
         for (String mime : new String[] {MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC}) {
             String name = hardwareEncoder(mime, w, h0);
+            Log.w(TAG, mime + " " + w + "x" + h0 + ": encoder " + name);
+            if (name == null && MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) name = "";
             if (name == null) continue;
             try {
                 boolean hevc = MediaFormat.MIMETYPE_VIDEO_HEVC.equals(mime);
@@ -262,7 +269,8 @@ final class CameraRecorder {
                 f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate(high, hevc));
                 f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
                 f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, IFRAME_INTERVAL_S);
-                s.codec = MediaCodec.createByCodecName(name);
+                // "" = no capability match: let the platform pick, as recordings did before.
+                s.codec = name.isEmpty() ? MediaCodec.createEncoderByType(mime) : MediaCodec.createByCodecName(name);
                 s.codec.setCallback(new Callback(s), rec);
                 s.codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 s.input = s.codec.createInputSurface();
