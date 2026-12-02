@@ -293,6 +293,37 @@ final class ImpulseHubClient {
         public void onServiceConnected(ComponentName name, IBinder binder) {
             IImpulseHub h = IImpulseHub.Stub.asInterface(binder);
             hub = h;
+            refusals = 0;
+            subscribe(h);
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            onDisconnected(name);
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            onBindingDiedImpl(name);
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            onNullBindingImpl(name);
+        }
+    };
+
+    /** Refusals in a row on this binding; the retry stops after REFUSAL_RETRIES. */
+    private int refusals;
+    private static final int REFUSAL_RETRIES = 9;
+
+    /**
+     * Main thread. A refusal is retried: Impulse refuses while it has not yet read this app's
+     * package (it reads it in its foreground service, a moment after the hub binds), which is
+     * exactly when we connect after Impulse restarts - measured on the car 2026-12-02, the camera
+     * and map stayed refused for the whole trip after an Impulse update.
+     */
+    private void subscribe(IImpulseHub h) {
             ctl.post(() -> {
                 Bundle initial = null;
                 int version = 0;
@@ -314,8 +345,13 @@ final class ImpulseHubClient {
                     }
                     if (got == null) {
                         // Bound but refused: not registered, or our impulse.api level is too low.
-                        Log.w(TAG, "Impulse hub refused this app (api " + v + ")");
+                        Log.w(TAG, "Impulse hub refused this app (api " + v + "), try " + (refusals + 1));
                         setStatus(HUB_REFUSED);
+                        if (refusals++ < REFUSAL_RETRIES) {
+                            main.postDelayed(() -> {
+                                if (hub == h && status == HUB_REFUSED) subscribe(h);
+                            }, refusals == 1 ? 5_000L : 15_000L);
+                        }
                         return;
                     }
                     Log.w(TAG, "Impulse hub ready (api " + v + ")");
@@ -325,8 +361,7 @@ final class ImpulseHubClient {
             });
         }
 
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
+    private void onDisconnected(ComponentName name) {
             // Impulse died or is restarting; bindService brings it back on its own if the
             // service still exists. If it does not (a downgrade), onBindingDied follows.
             Log.w(TAG, "Impulse hub disconnected");
@@ -334,15 +369,13 @@ final class ImpulseHubClient {
             setStatus(HUB_CONNECTING);
         }
 
-        @Override
-        public void onBindingDied(ComponentName name) {
+    private void onBindingDiedImpl(ComponentName name) {
             // The service went away for good (package replaced, maybe by an older Impulse).
             main.post(() -> recheck("binding died"));
         }
 
-        @Override
-        public void onNullBinding(ComponentName name) {
+    private void onNullBindingImpl(ComponentName name) {
             main.post(() -> recheck("null binding"));
         }
-    };
+
 }
