@@ -43754,8 +43754,10 @@ class Component extends DCLogic {
     if (!bridge || typeof bridge.setStreamViews !== 'function') return;
     const list = [];
     // Placement and the studio replace the board outright: nothing to keep warm under them.
-    // The hold menu (stage) lifts a card beside its sheet: no native picture may sit over that.
-    const away = !!this.state.desktopStudioOpen || !!this.state.widgetPlaceType || !!this.state.widgetMenuId;
+    // The hold menu (stage) lifts one card beside its sheet: that card keeps its picture, moved
+    // with it (owner, 2026-12-02); the dimmed rest drop theirs, as a picture cannot be dimmed.
+    const away = !!this.state.desktopStudioOpen || !!this.state.widgetPlaceType;
+    const staged = this.state.widgetMenuId || null;
     const tapHint = this._cameraTapHintSeen() ? '' : CAMERA_TAP_HINT;
     const rec = this._recorderState();
     const recOn = rec.state === 'recording' || rec.state === 'starting';
@@ -43767,8 +43769,10 @@ class Component extends DCLogic {
         const el = cards[i];
         const item = byId[el.getAttribute('data-wid')];
         if (!item || el.offsetParent === null) continue;
+        if (staged && item.id !== staged) continue;
         // Card menu / move draw over the card.
-        if (el.classList.contains('editing') || el.classList.contains('moving')) continue;
+        // (The lifted card in the hold menu is 'editing' too, and keeps its picture.)
+        if ((el.classList.contains('editing') && item.id !== staged) || el.classList.contains('moving')) continue;
         const type = el.getAttribute('data-wtype');
         // Listed whenever the stream can be had: for MAPA that attach is what asks AA for the
         // map. StreamView stays invisible until frames flow, so the idle text shows meanwhile.
@@ -43794,7 +43798,7 @@ class Component extends DCLogic {
           menu: type === 'camera' && this.state.cameraMenuId === item.id
             ? { cur: this._cameraVariantFor(item), rec: !!this._recorderBridge() } : null,
           // Drawn natively over the picture: page text under a native view cannot show.
-          hint: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE ? tapHint : '',
+          hint: !staged && type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE ? tapHint : '',
           // Recording: a slowly blinking red dot, nothing else (MainActivity.applyStreamBadge).
           badge: type === 'camera' && recOn ? '●' : '',
           badgeOn: recOn,

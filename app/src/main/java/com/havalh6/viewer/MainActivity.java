@@ -14574,7 +14574,7 @@ public final class MainActivity extends Activity {
                         (float) o.optDouble("rad", 12) * scale, !badge.isEmpty());
                 applyStreamBadge(v, badge, o.optBoolean("badgeOn", false), left, top, w, h, scale);
                 applyStreamFps(v, o.optBoolean("showFps", false), left, top, scale);
-                applyStreamMenu(v, o.optJSONObject("menu"), left, top, scale);
+                applyStreamMenu(v, o.optJSONObject("menu"), left, top, w, h, scale);
             }
         } catch (org.json.JSONException e) {
             Log.w(TAG, "bad stream view list", e);
@@ -14662,56 +14662,79 @@ public final class MainActivity extends Activity {
      * the recordings, in the picture's top-left corner. A press goes back to the page
      * (_cameraMenuAction); a tap anywhere else on the card reaches the page and closes it.
      */
-    private void applyStreamMenu(StreamView v, org.json.JSONObject menu, int left, int top, float scale) {
+    private void applyStreamMenu(StreamView v, org.json.JSONObject menu, int left, int top, int w, int h,
+                                 float scale) {
         android.widget.LinearLayout row = streamMenus.get(v.id);
-        String key = menu == null || v.isCovered() ? "" : menu.toString();
+        String key = menu == null || v.isCovered() ? "" : menu.toString() + "|" + w + "x" + h;
         if (row != null && !key.equals(row.getTag())) {
             streamMenus.remove(v.id);
             rootLayout.removeView(row);
             row = null;
         }
         if (key.isEmpty()) return;
+        int margin = Math.round(10 * scale);
         if (row == null) {
-            row = new android.widget.LinearLayout(this);
-            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            row.setTag(key);
             String cur = menu.optString("cur", "");
-            int size = Math.round(56 * scale);
+            boolean rec = menu.optBoolean("rec", false);
+            // 360 as a word, the other two as miniatures of what they show (owner's pick, 2026-12-02).
+            String[] acts = rec ? new String[] {"birdseye", "camera", "full", "rec"}
+                    : new String[] {"birdseye", "camera", "full"};
+            int n = acts.length;
             int gap = Math.round(8 * scale);
-            String[][] items = {
-                    {"birdseye", "360°"}, {"camera", "Câmera"}, {"full", "360° + câmera"}, {"rec", "Gravações"}};
-            int[] icons = {R.drawable.ic_cam_birdseye, R.drawable.ic_cam_rear, R.drawable.ic_cam_full,
-                    R.drawable.ic_cam_recordings};
-            for (int i = 0; i < items.length; i++) {
-                final String act = items[i][0];
-                if ("rec".equals(act) && !menu.optBoolean("rec", false)) continue;
+            int extra = rec ? gap * 2 : 0; // the recordings sit a little apart: they are not a view
+            int full = Math.round(56 * scale);
+            // Fit the card: a row while the buttons stay a comfortable size, else a column.
+            int across = (w - 2 * margin - gap * (n - 1) - extra) / n;
+            int down = (h - 2 * margin - gap * (n - 1) - extra) / n;
+            boolean column = across < Math.round(44 * scale) && down > across;
+            int size = Math.max(Math.round(32 * scale), Math.min(full, column ? down : across));
+            row = new android.widget.LinearLayout(this);
+            row.setOrientation(column ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
+            row.setTag(key);
+            for (final String act : acts) {
                 boolean on = act.equals(cur);
-                android.widget.ImageView b = new android.widget.ImageView(this);
-                b.setImageResource(icons[i]);
-                b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-                int pad = Math.round(14 * scale);
-                b.setPadding(pad, pad, pad, pad);
-                b.setColorFilter(on ? 0xFF4FD6E8 : 0xFFFFFFFF);
+                int tint = on ? 0xFF4FD6E8 : 0xFFFFFFFF;
+                View b;
+                if ("birdseye".equals(act)) {
+                    android.widget.TextView tv = new android.widget.TextView(this);
+                    tv.setText("360°");
+                    tv.setTextColor(tint);
+                    tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    tv.setGravity(android.view.Gravity.CENTER);
+                    tv.setIncludeFontPadding(false);
+                    tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * 0.27f);
+                    b = tv;
+                } else {
+                    android.widget.ImageView iv = new android.widget.ImageView(this);
+                    iv.setImageResource("camera".equals(act) ? R.drawable.ic_cam_rear
+                            : "full".equals(act) ? R.drawable.ic_cam_full : R.drawable.ic_cam_recordings);
+                    iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    int pad = Math.round(size * 0.22f);
+                    iv.setPadding(pad, pad, pad, pad);
+                    iv.setColorFilter(tint);
+                    b = iv;
+                }
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
                 bg.setColor(0xCC0A1018);
-                bg.setCornerRadius(14 * scale);
+                bg.setCornerRadius(size * 0.25f);
                 bg.setStroke(Math.max(1, Math.round((on ? 2 : 1) * scale)), on ? 0xFF4FD6E8 : 0x33FFFFFF);
                 b.setBackground(bg);
-                b.setContentDescription(items[i][1]);
+                b.setContentDescription("rec".equals(act) ? "Gravações" : "camera".equals(act) ? "Câmera"
+                        : "full".equals(act) ? "360° + câmera" : "360°");
                 b.setOnClickListener((view) -> webView.evaluateJavascript(
                         "window.__app&&__app._cameraMenuAction&&__app._cameraMenuAction("
                                 + org.json.JSONObject.quote(v.id) + "," + org.json.JSONObject.quote(act) + ")", null));
                 android.widget.LinearLayout.LayoutParams blp = new android.widget.LinearLayout.LayoutParams(size, size);
-                // The recordings sit a little apart: they are not a view.
-                if (row.getChildCount() > 0) blp.leftMargin = "rec".equals(act) ? gap * 3 : gap;
+                if (row.getChildCount() > 0) {
+                    int m = "rec".equals(act) ? gap * 3 : gap;
+                    if (column) blp.topMargin = m; else blp.leftMargin = m;
+                }
                 row.addView(b, blp);
             }
             streamMenus.put(v.id, row);
-            int above = rootLayout.getChildCount();
-            rootLayout.addView(row, above, new FrameLayout.LayoutParams(
+            rootLayout.addView(row, rootLayout.getChildCount(), new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         }
-        int margin = Math.round(10 * scale);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) row.getLayoutParams();
         if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
