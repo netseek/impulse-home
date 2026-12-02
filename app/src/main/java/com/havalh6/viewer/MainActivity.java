@@ -4618,6 +4618,8 @@ public final class MainActivity extends Activity {
     private final java.util.HashMap<String, android.widget.TextView> streamBadges = new java.util.HashMap<>();
     /** The frame rate a picture really gets, top-left, by widget id (the CAMERA hold menu turns it on). */
     private final java.util.HashMap<String, android.widget.TextView> streamFps = new java.util.HashMap<>();
+    /** The CÂMERA tap menu: icon buttons over the picture's top-left corner, by widget id. */
+    private final java.util.HashMap<String, android.widget.LinearLayout> streamMenus = new java.util.HashMap<>();
     private RecordingPlayer recordingPlayer;
     /** TripExportProvider.impulse while this activity lives: the recorder's bridge thread calls it. */
     private final TripExportProvider.ImpulseShare tripExportImpulse = new TripExportProvider.ImpulseShare() {
@@ -14572,6 +14574,7 @@ public final class MainActivity extends Activity {
                         (float) o.optDouble("rad", 12) * scale, !badge.isEmpty());
                 applyStreamBadge(v, badge, o.optBoolean("badgeOn", false), left, top, w, h, scale);
                 applyStreamFps(v, o.optBoolean("showFps", false), left, top, scale);
+                applyStreamMenu(v, o.optJSONObject("menu"), left, top, scale);
             }
         } catch (org.json.JSONException e) {
             Log.w(TAG, "bad stream view list", e);
@@ -14591,6 +14594,8 @@ public final class MainActivity extends Activity {
         }
         android.widget.TextView fps = streamFps.remove(id);
         if (fps != null) rootLayout.removeView(fps);
+        android.widget.LinearLayout menu = streamMenus.remove(id);
+        if (menu != null) rootLayout.removeView(menu);
         StreamView v = streamViews.remove(id);
         if (v == null) return;
         v.release();
@@ -14648,6 +14653,71 @@ public final class MainActivity extends Activity {
             lp.topMargin = top;
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
             t.setLayoutParams(lp);
+        }
+    }
+
+    /**
+     * The CÂMERA tap menu. Page buttons cannot show over a native picture, and the owner wants the
+     * picture kept on while choosing, so the buttons are native: the three views as icons, then
+     * the recordings, in the picture's top-left corner. A press goes back to the page
+     * (_cameraMenuAction); a tap anywhere else on the card reaches the page and closes it.
+     */
+    private void applyStreamMenu(StreamView v, org.json.JSONObject menu, int left, int top, float scale) {
+        android.widget.LinearLayout row = streamMenus.get(v.id);
+        String key = menu == null || v.isCovered() ? "" : menu.toString();
+        if (row != null && !key.equals(row.getTag())) {
+            streamMenus.remove(v.id);
+            rootLayout.removeView(row);
+            row = null;
+        }
+        if (key.isEmpty()) return;
+        if (row == null) {
+            row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setTag(key);
+            String cur = menu.optString("cur", "");
+            int size = Math.round(56 * scale);
+            int gap = Math.round(8 * scale);
+            String[][] items = {
+                    {"birdseye", "360°"}, {"camera", "Câmera"}, {"full", "360° + câmera"}, {"rec", "Gravações"}};
+            int[] icons = {R.drawable.ic_cam_birdseye, R.drawable.ic_cam_rear, R.drawable.ic_cam_full,
+                    R.drawable.ic_cam_recordings};
+            for (int i = 0; i < items.length; i++) {
+                final String act = items[i][0];
+                if ("rec".equals(act) && !menu.optBoolean("rec", false)) continue;
+                boolean on = act.equals(cur);
+                android.widget.ImageView b = new android.widget.ImageView(this);
+                b.setImageResource(icons[i]);
+                b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+                int pad = Math.round(14 * scale);
+                b.setPadding(pad, pad, pad, pad);
+                b.setColorFilter(on ? 0xFF4FD6E8 : 0xFFFFFFFF);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(0xCC0A1018);
+                bg.setCornerRadius(14 * scale);
+                bg.setStroke(Math.max(1, Math.round((on ? 2 : 1) * scale)), on ? 0xFF4FD6E8 : 0x33FFFFFF);
+                b.setBackground(bg);
+                b.setContentDescription(items[i][1]);
+                b.setOnClickListener((view) -> webView.evaluateJavascript(
+                        "window.__app&&__app._cameraMenuAction&&__app._cameraMenuAction("
+                                + org.json.JSONObject.quote(v.id) + "," + org.json.JSONObject.quote(act) + ")", null));
+                android.widget.LinearLayout.LayoutParams blp = new android.widget.LinearLayout.LayoutParams(size, size);
+                // The recordings sit a little apart: they are not a view.
+                if (row.getChildCount() > 0) blp.leftMargin = "rec".equals(act) ? gap * 3 : gap;
+                row.addView(b, blp);
+            }
+            streamMenus.put(v.id, row);
+            int above = rootLayout.getChildCount();
+            rootLayout.addView(row, above, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        int margin = Math.round(10 * scale);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) row.getLayoutParams();
+        if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            lp.leftMargin = left + margin;
+            lp.topMargin = top + margin;
+            row.setLayoutParams(lp);
         }
     }
 
@@ -14805,9 +14875,14 @@ public final class MainActivity extends Activity {
         b.setVisibility(View.VISIBLE);
         int margin = Math.round(8 * scale);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+        // The dot is a fixed square: a wrapped TextView keeps a line's height even with no text,
+        // which stretched the circle into an upright oval.
+        int size = "●".equals(text) ? Math.round(14 * scale) : FrameLayout.LayoutParams.WRAP_CONTENT;
         int right = Math.max(0, rootLayout.getWidth() - (left + w) + margin);
         int bottom = Math.max(0, rootLayout.getHeight() - (top + h) + margin);
-        if (lp.rightMargin != right || lp.bottomMargin != bottom) {
+        if (lp.rightMargin != right || lp.bottomMargin != bottom || lp.width != size || lp.height != size) {
+            lp.width = size;
+            lp.height = size;
             lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
             lp.rightMargin = right;
             lp.bottomMargin = bottom;

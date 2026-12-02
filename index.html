@@ -1101,12 +1101,14 @@ window.HavalSplash = (function () {
               <div class="hv-widget-stub-hint">{{ wg.cameraHint }}</div>
             </div>
             <sc-if value="{{ wg.cameraMenuOpen }}" hint-placeholder-val="{{ false }}">
-              <div class="hv-cam-menu" onClick="{{ wg.onCameraMenuClose }}" role="dialog" aria-label="Opções da câmera">
+              <div class="{{ wg.cameraMenuCls }}" onClick="{{ wg.onCameraMenuClose }}" role="dialog" aria-label="Opções da câmera">
+                <sc-if value="{{ wg.cameraMenuPage }}" hint-placeholder-val="{{ false }}">
                 <div class="hv-cam-menu-views">
                   <sc-for list="{{ wg.cameraMenuViews }}" as="cv" hint-placeholder-count="3"><button type="button" class="{{ cv.cls }}" onClick="{{ cv.onClick }}">{{ cv.label }}</button></sc-for>
                 </div>
                 <sc-if value="{{ wg.cameraMenuRecordings }}" hint-placeholder-val="{{ false }}">
                   <button type="button" class="hv-cam-menu-rec" onClick="{{ wg.onCameraRecordings }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg><span>Gravações</span></button>
+                </sc-if>
                 </sc-if>
               </div>
             </sc-if>
@@ -3596,9 +3598,11 @@ window.HavalSplash = (function () {
     /* opacity, NOT visibility: the stub carries the tap that changes the camera view, and a
        visibility:hidden element takes no touches - the tap fell through to nothing. */
     .hv-widget-card.hv-stream-on .hv-widget-stub { opacity: 0; }
-    /* Tap on a CÂMERA: its options over the card. It paints, so the native picture steps aside
-       under it (_streamCardCovered); a tap outside the buttons closes it. */
-    .hv-cam-menu {
+    /* Tap on a CÂMERA: its options. With a picture they are native icons over its top-left corner
+       (MainActivity.applyStreamMenu) and this is a clear layer that closes the menu on a tap
+       elsewhere; only with no picture at all does it draw the buttons itself (.hv-cam-menu-page). */
+    .hv-cam-menu { position: absolute; inset: 0; z-index: 3; }
+    .hv-cam-menu.hv-cam-menu-page {
       position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center;
       gap: 10px; padding: 12px; box-sizing: border-box; border-radius: inherit;
       background: rgba(10, 16, 24, .92); color: #fff;
@@ -43127,26 +43131,16 @@ class Component extends DCLogic {
       // A tap opens the quick menu: the view, and the recordings. Move / resize / remove and the
       // camera settings stay on the hold menu.
       cameraMenuOpen: this.state.cameraMenuId === item.id,
+      // With a native picture listed (_syncStreamViews) its buttons are native too.
+      cameraMenuPage: state === STREAM_STATE_UNAVAILABLE,
+      cameraMenuCls: 'hv-cam-menu' + (state === STREAM_STATE_UNAVAILABLE ? ' hv-cam-menu-page' : ''),
       cameraMenuViews: CAMERA_VARIANTS.map((v) => ({
         label: CAMERA_VARIANT_LABELS[v], cls: v === variant ? 'on' : '',
-        onClick: (ev) => {
-          this._cardControlEvent(ev);
-          this._cameraVariants()[item.id] = v;
-          try { localStorage.setItem('h6_cameraVariants', JSON.stringify(this._cameraVariantMap)); } catch (e) {}
-          this.setState({ cameraMenuId: null }, () => this._syncStreamViews());
-        },
+        onClick: (ev) => { this._cardControlEvent(ev); this._cameraMenuAction(item.id, v); },
       })),
       cameraMenuRecordings: !!this._recorderBridge(),
-      onCameraRecordings: (ev) => {
-        this._cardControlEvent(ev);
-        this.setState({ cameraMenuId: null }, () => this._syncStreamViews());
-        this._openDesktopStudio('data');
-        this._refreshRecordings();
-      },
-      onCameraMenuClose: (ev) => {
-        this._cardControlEvent(ev);
-        this.setState({ cameraMenuId: null }, () => this._syncStreamViews());
-      },
+      onCameraRecordings: (ev) => { this._cardControlEvent(ev); this._cameraMenuAction(item.id, 'rec'); },
+      onCameraMenuClose: (ev) => { this._cardControlEvent(ev); this._cameraMenuAction(item.id, 'close'); },
       // The picture is a native view over the card that takes no touches, so a tap lands here.
       onCameraTap: (ev) => {
         this._cardControlEvent(ev);
@@ -43158,6 +43152,19 @@ class Component extends DCLogic {
         this.setState({ cameraMenuId: item.id }, () => this._syncStreamViews());
       },
     };
+  }
+
+  /** A CÂMERA tap-menu press: a view key, 'rec' or 'close'. Native buttons call this too. */
+  _cameraMenuAction(id, act) {
+    if (CAMERA_VARIANTS.indexOf(act) >= 0) {
+      this._cameraVariants()[id] = act;
+      try { localStorage.setItem('h6_cameraVariants', JSON.stringify(this._cameraVariantMap)); } catch (e) {}
+    }
+    this.setState({ cameraMenuId: null }, () => this._syncStreamViews());
+    if (act === 'rec') {
+      this._openDesktopStudio('data');
+      this._refreshRecordings();
+    }
   }
 
   /** Idle MAPA: where the car is, the same reverse geocode NAVEGAÇÃO uses (_placeLive). */
@@ -43777,11 +43784,15 @@ class Component extends DCLogic {
           // StreamView matches it, so no card edge shows past the picture's corners.
           rad: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12,
           fps: type === 'camera' ? this._streamFps() : 15,
-          showFps: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE && this._cameraShowFps(),
+          // Off while the tap menu holds the same corner.
+          showFps: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE && this._cameraShowFps()
+            && this.state.cameraMenuId !== item.id,
           // Under a popup the view is kept but hidden and detached (StreamView.setCovered), so it
           // comes back without re-creating its surface when the popup closes.
-          // The tap menu is inside the card, so the hit test reads it as the card itself.
-          hidden: this.state.cameraMenuId === item.id || this._streamCardCovered(el, r),
+          hidden: this._streamCardCovered(el, r),
+          // Tap menu open: native icon buttons over the picture, which stays on (owner, 2026-12-02).
+          menu: type === 'camera' && this.state.cameraMenuId === item.id
+            ? { cur: this._cameraVariantFor(item), rec: !!this._recorderBridge() } : null,
           // Drawn natively over the picture: page text under a native view cannot show.
           hint: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE ? tapHint : '',
           // Recording: a slowly blinking red dot, nothing else (MainActivity.applyStreamBadge).

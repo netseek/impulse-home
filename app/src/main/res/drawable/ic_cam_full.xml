@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CÂMERA tap menu (MainActivity.applyStreamMenu). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M1.5,4h6v16h-6zM3,5.5v13h3v-13zM3.8,8h1.4v8h-1.4zM9,4h13.5v16H9zM15.75,8.5a3.5,3.5 0 1 0 0.001,0z" />
+</vector>
