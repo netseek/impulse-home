@@ -1095,13 +1095,20 @@ window.HavalSplash = (function () {
             </div>
           </sc-if>
           <sc-if value="{{ wg.isCamera }}" hint-placeholder-val="{{ false }}">
-            <div class="hv-widget-stub hv-stream-widget" onClick="{{ wg.onCameraTap }}" role="button" aria-label="Câmera: toque para trocar a vista">
+            <div class="hv-widget-stub hv-stream-widget" onClick="{{ wg.onCameraTap }}" role="button" aria-label="Câmera: toque para as opções">
               <div class="hv-widget-stub-kicker">{{ wg.label }}</div>
               <div class="hv-widget-stub-title">{{ wg.cameraTitle }}</div>
               <div class="hv-widget-stub-hint">{{ wg.cameraHint }}</div>
             </div>
-            <sc-if value="{{ wg.cameraRecHit }}" hint-placeholder-val="{{ false }}">
-              <button type="button" class="hv-cam-rec-hit" onClick="{{ wg.onCameraRec }}" aria-label="Gravar ou parar a gravação"></button>
+            <sc-if value="{{ wg.cameraMenuOpen }}" hint-placeholder-val="{{ false }}">
+              <div class="hv-cam-menu" onClick="{{ wg.onCameraMenuClose }}" role="dialog" aria-label="Opções da câmera">
+                <div class="hv-cam-menu-views">
+                  <sc-for list="{{ wg.cameraMenuViews }}" as="cv" hint-placeholder-count="3"><button type="button" class="{{ cv.cls }}" onClick="{{ cv.onClick }}">{{ cv.label }}</button></sc-for>
+                </div>
+                <sc-if value="{{ wg.cameraMenuRecordings }}" hint-placeholder-val="{{ false }}">
+                  <button type="button" class="hv-cam-menu-rec" onClick="{{ wg.onCameraRecordings }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg><span>Gravações</span></button>
+                </sc-if>
+              </div>
             </sc-if>
           </sc-if>
           <sc-if value="{{ wg.isMap }}" hint-placeholder-val="{{ false }}">
@@ -3592,10 +3599,21 @@ window.HavalSplash = (function () {
     /* The record badge is drawn natively over the picture's bottom-right corner
        (MainActivity.applyStreamBadge); this invisible button under it takes the touch. Not the
        top: the transparent .hv-chrome-main strip overlaps the first row and swallows taps there. */
-    .hv-cam-rec-hit {
-      position: absolute; bottom: 0; right: 0; width: 124px; height: 52px; z-index: 2;
-      background: transparent; border: 0; padding: 0; margin: 0; -webkit-tap-highlight-color: transparent;
+    /* Tap on a CÂMERA: its options over the card. It paints, so the native picture steps aside
+       under it (_streamCardCovered); a tap outside the buttons closes it. */
+    .hv-cam-menu {
+      position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center;
+      gap: 10px; padding: 12px; box-sizing: border-box; border-radius: inherit;
+      background: rgba(10, 16, 24, .92); color: #fff;
     }
+    .hv-cam-menu-views { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .hv-cam-menu button {
+      min-height: 48px; padding: 0 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.08); color: inherit; font: 600 var(--hv-fp-label)/1 var(--hv-font); cursor: pointer;
+    }
+    .hv-cam-menu-views button.on { border-color: var(--hv-accent); color: var(--hv-accent); }
+    .hv-cam-menu-rec { display: flex; align-items: center; justify-content: center; gap: 8px; align-self: center; }
+    .hv-cam-menu-rec svg { width: 22px; height: 22px; color: var(--hv-accent); }
     .hv-studio-columns.hv-rec-tab { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); }
     .hv-rec-list { margin: 10px 0 12px; }
     .hv-rec-row {
@@ -10631,7 +10649,7 @@ const CAMERA_VARIANTS = ['birdseye', 'camera', 'full'];
 const IMPULSE_HUB_READY = 1;
 const STREAM_WIDGET_TYPES = ['camera', 'map'];
 // Shown over the live picture (natively, see _syncStreamViews) until the first tap on any CÂMERA.
-const CAMERA_TAP_HINT = 'Clique para alternar o modo de câmera';
+const CAMERA_TAP_HINT = 'Toque para as opções da câmera';
 const CAMERA_TAP_HINT_KEY = 'h6_cameraTapHintSeen';
 const CAMERA_VARIANT_LABELS = { birdseye: '360°', camera: 'Câmera', full: '360° + câmera' };
 const H6_STUDIO_TABS = ['desktops', 'cards', 'widgets', 'appearance', 'clock', 'data'];
@@ -14569,8 +14587,8 @@ class Component extends DCLogic {
       || item.type === 'driving' || item.type === 'power' || item.type === 'range';
     const personal = item.type === 'profile' || item.type === 'clock';
     // MAPA: hide while no route is guiding (or show it again). CÂMERA: Layout manager > Dados.
-    const streamAct = item.type === 'map' ? (this._mapHideIdle() ? 'Mostrar sempre' : 'Ocultar sem rota')
-      : (item.type === 'camera' && this._streamWidgetsOffered() ? 'Gravações' : '');
+    // CÂMERA's recordings moved to its tap menu; its hold menu keeps Fluidez / Mostrar FPS.
+    const streamAct = item.type === 'map' ? (this._mapHideIdle() ? 'Mostrar sempre' : 'Ocultar sem rota') : '';
     const themeMode = this.state.widgetThemeMode || 'dark';
     const eff = this._effectiveWidgetTheme(this.state);
     const face = this._rangeCompactFace();
@@ -43109,13 +43127,38 @@ class Component extends DCLogic {
       cameraHint: !this._streamWidgetsOffered() ? 'Indisponível'
         : (state === STREAM_STATE_LIVE ? ''
           : (state === STREAM_STATE_AVAILABLE ? 'Conectando…' : 'Câmera indisponível')),
-      cameraRecHit: this._recorderState().mode !== 'off' && this._streamWidgetsOffered(),
-      onCameraRec: (ev) => this._toggleRecording(ev),
+      // A tap opens the quick menu: the view, and the recordings. Move / resize / remove and the
+      // camera settings stay on the hold menu.
+      cameraMenuOpen: this.state.cameraMenuId === item.id,
+      cameraMenuViews: CAMERA_VARIANTS.map((v) => ({
+        label: CAMERA_VARIANT_LABELS[v], cls: v === variant ? 'on' : '',
+        onClick: (ev) => {
+          this._cardControlEvent(ev);
+          this._cameraVariants()[item.id] = v;
+          try { localStorage.setItem('h6_cameraVariants', JSON.stringify(this._cameraVariantMap)); } catch (e) {}
+          this.setState({ cameraMenuId: null }, () => this._syncStreamViews());
+        },
+      })),
+      cameraMenuRecordings: !!this._recorderBridge(),
+      onCameraRecordings: (ev) => {
+        this._cardControlEvent(ev);
+        this.setState({ cameraMenuId: null });
+        this._openDesktopStudio('data');
+        this._refreshRecordings();
+      },
+      onCameraMenuClose: (ev) => {
+        this._cardControlEvent(ev);
+        this.setState({ cameraMenuId: null });
+      },
       // The picture is a native view over the card that takes no touches, so a tap lands here.
       onCameraTap: (ev) => {
         this._cardControlEvent(ev);
         if (this._widgetSuppressClick || this.state.widgetMenuId || !this._streamWidgetsOffered()) return;
-        this._cycleCameraVariant(item);
+        if (!this._cameraTapHintSeen()) {
+          this._cameraTapHintSeenFlag = true;
+          try { localStorage.setItem(CAMERA_TAP_HINT_KEY, '1'); } catch (e) {}
+        }
+        this.setState({ cameraMenuId: item.id });
       },
     };
   }
@@ -43707,7 +43750,8 @@ class Component extends DCLogic {
     if (!bridge || typeof bridge.setStreamViews !== 'function') return;
     const list = [];
     // Placement and the studio replace the board outright: nothing to keep warm under them.
-    const away = !!this.state.desktopStudioOpen || !!this.state.widgetPlaceType;
+    // The hold menu (stage) lifts a card beside its sheet: no native picture may sit over that.
+    const away = !!this.state.desktopStudioOpen || !!this.state.widgetPlaceType || !!this.state.widgetMenuId;
     const tapHint = this._cameraTapHintSeen() ? '' : CAMERA_TAP_HINT;
     const rec = this._recorderState();
     const recOn = rec.state === 'recording' || rec.state === 'starting';
@@ -43742,8 +43786,8 @@ class Component extends DCLogic {
           hidden: this._streamCardCovered(el, r),
           // Drawn natively over the picture: page text under a native view cannot show.
           hint: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE ? tapHint : '',
-          // The record badge, same reason; .hv-cam-rec-hit under it takes the touch.
-          badge: type === 'camera' && rec.mode !== 'off' ? (recOn ? '● REC' : '● GRAVAR') : '',
+          // Recording: a slowly blinking red dot, nothing else (MainActivity.applyStreamBadge).
+          badge: type === 'camera' && recOn ? '●' : '',
           badgeOn: recOn,
         });
       }

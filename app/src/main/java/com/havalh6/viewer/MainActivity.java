@@ -14585,7 +14585,10 @@ public final class MainActivity extends Activity {
         android.widget.TextView hint = streamHints.remove(id);
         if (hint != null) rootLayout.removeView(hint);
         android.widget.TextView badge = streamBadges.remove(id);
-        if (badge != null) rootLayout.removeView(badge);
+        if (badge != null) {
+            if (badge.getTag() instanceof android.animation.Animator) ((android.animation.Animator) badge.getTag()).cancel();
+            rootLayout.removeView(badge);
+        }
         android.widget.TextView fps = streamFps.remove(id);
         if (fps != null) rootLayout.removeView(fps);
         StreamView v = streamViews.remove(id);
@@ -14769,16 +14772,36 @@ public final class MainActivity extends Activity {
             rootLayout.addView(b, above, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         }
-        android.text.SpannableString s = new android.text.SpannableString(text);
-        if (text.startsWith("●")) {
-            s.setSpan(new android.text.style.ForegroundColorSpan(on ? 0xFFFF3B30 : 0xFFB0B6BE), 0, 1,
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if ("●".equals(text)) {
+            // Recording: only a red dot, breathing slowly. It says "recording" and nothing more.
+            int d = Math.round(14 * scale);
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            dot.setColor(0xFFFF3B30);
+            dot.setStroke(Math.max(1, Math.round(2 * scale)), 0x66000000);
+            dot.setSize(d, d);
+            b.setText("");
+            b.setBackground(dot);
+            b.setPadding(0, 0, 0, 0);
+            b.setMinWidth(d);
+            b.setMinHeight(d);
+            b.setContentDescription("Gravando");
+            if (b.getTag() == null) {
+                android.animation.ObjectAnimator blink = android.animation.ObjectAnimator.ofFloat(b, View.ALPHA, 1f, 0.2f);
+                blink.setDuration(1100);
+                blink.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+                blink.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                blink.start();
+                b.setTag(blink);
+            }
+        } else {
+            android.text.SpannableString s = new android.text.SpannableString(text);
+            b.setText(s);
+            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * scale);
+            int padH = Math.round(9 * scale);
+            int padV = Math.round(4 * scale);
+            b.setPadding(padH, padV, padH, padV);
         }
-        b.setText(s);
-        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * scale);
-        int padH = Math.round(9 * scale);
-        int padV = Math.round(4 * scale);
-        b.setPadding(padH, padV, padH, padV);
         b.setVisibility(View.VISIBLE);
         int margin = Math.round(8 * scale);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
