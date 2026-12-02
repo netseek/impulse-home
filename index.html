@@ -3596,9 +3596,6 @@ window.HavalSplash = (function () {
     /* opacity, NOT visibility: the stub carries the tap that changes the camera view, and a
        visibility:hidden element takes no touches - the tap fell through to nothing. */
     .hv-widget-card.hv-stream-on .hv-widget-stub { opacity: 0; }
-    /* The record badge is drawn natively over the picture's bottom-right corner
-       (MainActivity.applyStreamBadge); this invisible button under it takes the touch. Not the
-       top: the transparent .hv-chrome-main strip overlaps the first row and swallows taps there. */
     /* Tap on a CÂMERA: its options over the card. It paints, so the native picture steps aside
        under it (_streamCardCovered); a tap outside the buttons closes it. */
     .hv-cam-menu {
@@ -43142,13 +43139,13 @@ class Component extends DCLogic {
       cameraMenuRecordings: !!this._recorderBridge(),
       onCameraRecordings: (ev) => {
         this._cardControlEvent(ev);
-        this.setState({ cameraMenuId: null });
+        this.setState({ cameraMenuId: null }, () => this._syncStreamViews());
         this._openDesktopStudio('data');
         this._refreshRecordings();
       },
       onCameraMenuClose: (ev) => {
         this._cardControlEvent(ev);
-        this.setState({ cameraMenuId: null });
+        this.setState({ cameraMenuId: null }, () => this._syncStreamViews());
       },
       // The picture is a native view over the card that takes no touches, so a tap lands here.
       onCameraTap: (ev) => {
@@ -43158,7 +43155,7 @@ class Component extends DCLogic {
           this._cameraTapHintSeenFlag = true;
           try { localStorage.setItem(CAMERA_TAP_HINT_KEY, '1'); } catch (e) {}
         }
-        this.setState({ cameraMenuId: item.id });
+        this.setState({ cameraMenuId: item.id }, () => this._syncStreamViews());
       },
     };
   }
@@ -43783,7 +43780,8 @@ class Component extends DCLogic {
           showFps: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE && this._cameraShowFps(),
           // Under a popup the view is kept but hidden and detached (StreamView.setCovered), so it
           // comes back without re-creating its surface when the popup closes.
-          hidden: this._streamCardCovered(el, r),
+          // The tap menu is inside the card, so the hit test reads it as the card itself.
+          hidden: this.state.cameraMenuId === item.id || this._streamCardCovered(el, r),
           // Drawn natively over the picture: page text under a native view cannot show.
           hint: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE ? tapHint : '',
           // Recording: a slowly blinking red dot, nothing else (MainActivity.applyStreamBadge).
