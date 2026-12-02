@@ -95,6 +95,14 @@ final class MediaNowPlaying {
     private MediaTrack carPlayTrack;
     private MediaController sessionController;
     private int lastWinnerSource;
+    /**
+     * Set once this process has heard Android Auto. A later pause keeps the
+     * song on the card; a new boot starts clear, so yesterday's title does not.
+     */
+    private boolean androidAutoHeard;
+    private boolean musicStreamCached;
+    /** 0 until the first query. elapsedRealtime is not comparable against a sentinel. */
+    private long musicStreamCachedAt;
     private String lastPayloadSignature = "";
     private String lastArtMissLog = "";
     private String inflightSearch = "";
@@ -559,10 +567,11 @@ final class MediaNowPlaying {
         MediaTrack best = null;
         int bestScore = Integer.MIN_VALUE;
         // Both projection sources publish null when they go quiet, so a track
-        // sitting here is still current.
+        // sitting here is still current — except Android Auto that this process
+        // has not heard, which is just the phone being linked.
         MediaTrack[] candidates = {carPlayTrack, mediaCenterTrack, sessionTrack};
         for (MediaTrack t : candidates) {
-            if (t == null || !t.hasTrack()) continue;
+            if (!countsAsNowPlaying(t)) continue;
             int score = (t.playing ? 100 : 0) + t.source;
             if (score > bestScore) {
                 bestScore = score;
@@ -570,13 +579,69 @@ final class MediaNowPlaying {
             }
         }
         // A bound session with no metadata yet still names the app on the rail.
-        if (best == null) best = sessionTrack;
+        // Android Auto does not: it is present whenever the phone is linked.
+        if (best == null && sessionTrack != null
+                && (!isAndroidAutoTrack(sessionTrack) || androidAutoHeard)) {
+            best = sessionTrack;
+        }
         return best;
+    }
+
+    /**
+     * Whether this snapshot may occupy the card.
+     *
+     * MediaCenter reports Android Auto as the current source as soon as the
+     * phone links, and it keeps the last title after the car was off. That
+     * leftover is not a track until this process has heard it. Hearing latches
+     * for the rest of the process, so a pause after a real song still shows.
+     */
+    private boolean countsAsNowPlaying(MediaTrack t) {
+        if (t == null || !t.hasTrack()) return false;
+        if (!isAndroidAutoTrack(t)) return true;
+        if (androidAutoHeard) return true;
+        return androidAutoAudible(t);
+    }
+
+    private static boolean isAndroidAutoTrack(MediaTrack t) {
+        return t != null && MainActivity.isAndroidAutoMediaSource(t.packageName, t.appLabel);
+    }
+
+    /**
+     * Play state, or the music stream when no other source is the one playing.
+     * Android Auto often reports paused while the song is still audible.
+     */
+    private boolean androidAutoAudible(MediaTrack track) {
+        if (track.playing) return true;
+        if (sessionTrack != null && sessionTrack != track
+                && sessionTrack.playing && sessionTrack.hasTrack()) {
+            return false;
+        }
+        if (carPlayTrack != null && carPlayTrack.playing && carPlayTrack.hasTrack()) return false;
+        return musicStreamActive();
+    }
+
+    /** Cached: {@link #winner()} runs on the position tick, and this is a binder call. */
+    private boolean musicStreamActive() {
+        long now = SystemClock.elapsedRealtime();
+        if (musicStreamCachedAt != 0 && now - musicStreamCachedAt < 1000) return musicStreamCached;
+        musicStreamCachedAt = now;
+        musicStreamCached = false;
+        if (appContext == null) return false;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    appContext.getSystemService(Context.AUDIO_SERVICE);
+            musicStreamCached = am != null && am.isMusicActive();
+        } catch (Throwable ignored) {}
+        return musicStreamCached;
     }
 
     private void emit() {
         if (callback == null) return;
         MediaTrack winner = winner();
+        // Latch only when a publish is about to go out. winner() also runs on
+        // the position tick, and a one-off music-stream blip there must not
+        // stick yesterday's title on the card for the rest of the boot.
+        if (winner != null && isAndroidAutoTrack(winner)) androidAutoHeard = true;
         if (winner == null) {
             boolean needsListener = !hasListenerAccess() || !MediaNotificationListener.isConnected();
             lastArtKey = "";

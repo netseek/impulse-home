@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v73-range-legend-comb";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v138-consumo-icones";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -1367,6 +1367,11 @@ public final class MainActivity extends Activity {
     private final java.util.Map<String, SourceChip> quickCardSourceChips =
             new java.util.HashMap<>();
     private boolean quickMediaCanLaunch;
+    /** Saved default music app, painted only while the card has no track. */
+    private String quickMediaDefaultPackage = "";
+    private boolean quickMediaNeedsListener;
+    private String quickMediaDefaultLabel = "";
+    private android.graphics.drawable.Drawable quickMediaDefaultIcon;
     private QuickMediaBarsView quickMediaBars;
     /** Session-0 Visualizer probe for the MEDIA rail bars; null until first play. */
     private MediaAudioVisualizer mediaAudioViz;
@@ -1482,6 +1487,7 @@ public final class MainActivity extends Activity {
         String battery12vVoltage = "";
         boolean battery12vCharging = false;
         String battery12vState = "";
+        int battery12vPct = -1;
         final boolean demo;
         /**
          * Command for a tap on the graphic alone, empty when the icon is not a
@@ -1555,6 +1561,7 @@ public final class MainActivity extends Activity {
                     && java.util.Objects.equals(battery12vVoltage, other.battery12vVoltage)
                     && battery12vCharging == other.battery12vCharging
                     && java.util.Objects.equals(battery12vState, other.battery12vState)
+                    && battery12vPct == other.battery12vPct
                     && demo == other.demo
                     && java.util.Objects.equals(iconAction, other.iconAction)
                     && java.util.Objects.equals(longAction, other.longAction)
@@ -2449,53 +2456,59 @@ public final class MainActivity extends Activity {
             paint.setTextSize(Math.max(readableTextPx, 11f * density));
             c.drawText(unitStr, totalW + 4f * density, yHero, paint);
 
-            // 1b. Top row right: 12V auxiliary battery indicator (glyph + voltage)
+            // 1b. Rail 12V only when low (<90%) — healthy pack stays off the card.
             String v12Str = descriptor != null ? descriptor.battery12vVoltage : "";
-            if (!v12Str.isEmpty()) {
-                boolean isCharging = descriptor.battery12vCharging;
-                int v12Color = isCharging ? accent : (dockUiLight ? 0xFF2B3A42 : 0xFFCFDCE6);
-                if ("low".equals(descriptor.battery12vState)) v12Color = 0xFFF2994A;
-                else if ("critical".equals(descriptor.battery12vState)) v12Color = 0xFFEB5757;
+            int v12Pct = descriptor != null ? descriptor.battery12vPct : -1;
+            if (v12Pct < 0 && !v12Str.isEmpty()) v12Pct = 100;
+            if (v12Pct >= 0 && v12Pct < 90) {
+                v12Pct = Math.max(0, Math.min(100, v12Pct));
+                int v12Color = 0xFFD92D20;
+                String pctStr = v12Pct + "%";
 
+                float battW = 34f * density;
+                float battH = 18f * density;
+                float pctSize = 11f * density;
+                paint.setTextSize(pctSize);
+                float pctW = paint.measureText(pctStr);
+                float battRight = w - pctW - 4.5f * density;
+                float battLeft = battRight - battW;
+                float battBottom = yHero + 1.2f * density;
+                float battTop = battBottom - battH;
+
+                paint.setStyle(android.graphics.Paint.Style.FILL);
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-                paint.setTextSize(Math.max(readableTextPx, 11f * density));
+                paint.setTextSize(pctSize);
                 paint.setColor(v12Color);
-                c.drawText(v12Str, w, yHero, paint);
-                float v12TextW = paint.measureText(v12Str);
+                c.drawText(pctStr, w, yHero, paint);
 
-                float battW = 15f * density;
-                float battH = 9f * density;
-                float battRight = w - v12TextW - 5f * density;
-                float battLeft = battRight - battW;
-                float battTop = yHero - battH * 0.85f;
-                float battBottom = battTop + battH;
-
-                // Terminal posts on top (+ and -)
-                paint.setStyle(android.graphics.Paint.Style.FILL);
+                float termH = 2.4f * density;
+                float termW = 4f * density;
                 paint.setColor(v12Color);
-                float termH = 1.6f * density;
-                float termW = 2.8f * density;
-                c.drawRect(battLeft + 2.2f * density, battTop - termH, battLeft + 2.2f * density + termW, battTop, paint);
-                c.drawRect(battRight - 2.2f * density - termW, battTop - termH, battRight - 2.2f * density, battTop, paint);
+                c.drawRoundRect(battLeft + 4.2f * density, battTop - termH, battLeft + 4.2f * density + termW, battTop + 0.6f * density, 0.7f * density, 0.7f * density, paint);
+                c.drawRoundRect(battRight - 4.2f * density - termW, battTop - termH, battRight - 4.2f * density, battTop + 0.6f * density, 0.7f * density, 0.7f * density, paint);
 
-                // Body outline
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
-                paint.setStrokeWidth(1.2f * density);
+                paint.setStrokeWidth(1.25f * density);
                 oval.set(battLeft, battTop, battRight, battBottom);
-                c.drawRoundRect(oval, 1.8f * density, 1.8f * density, paint);
+                c.drawRoundRect(oval, 2.2f * density, 2.2f * density, paint);
 
-                // Fill interior
                 paint.setStyle(android.graphics.Paint.Style.FILL);
-                float fillW12 = isCharging ? (battW - 3.6f * density) : (battW - 3.6f * density) * 0.75f;
-                oval.set(battLeft + 1.8f * density, battTop + 1.8f * density, battLeft + 1.8f * density + fillW12, battBottom - 1.8f * density);
-                c.drawRoundRect(oval, 1f * density, 1f * density, paint);
+                float inset = 1.7f * density;
+                float innerW = Math.max(0f, (battW - inset * 2f) * (v12Pct / 100f));
+                if (innerW > 0.5f * density) {
+                    oval.set(battLeft + inset, battTop + inset, battLeft + inset + innerW, battBottom - inset);
+                    c.drawRoundRect(oval, 1.3f * density, 1.3f * density, paint);
+                }
 
-                // "12V" micro label to left of battery glyph
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(Math.max(readableTextPx, 9f * density));
-                paint.setColor(muted);
-                c.drawText("12V", battLeft - 3.5f * density, yHero, paint);
+                int v12Inside = (v12Pct >= 45) ? 0xFFFFFFFF : v12Color;
+                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+                paint.setTextSize(7.4f * density);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setColor(v12Inside);
+                android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+                float textY = (battTop + battBottom) * 0.5f - (fm.ascent + fm.descent) * 0.5f;
+                c.drawText("12V", (battLeft + battRight) * 0.5f, textY, paint);
             }
 
             // 2. Middle row: Dual split track showing used % in gray on the right
@@ -2527,12 +2540,17 @@ public final class MainActivity extends Activity {
             float fillW = Math.max(evW + 4f * density, Math.round(w * fillShare));
             fillW = Math.min(w, fillW);
 
+            // EV = cyan/azul da legenda HTML (#00b4d8). Nunca usar o accent do
+            // tema aqui — com accent laranja EV e combustível ficavam iguais.
+            final int evColor = 0xFF00B4D8;
+            final int fuelColor = 0xFFF2994A;
+
             // Left (EV) pill with rounded left end
             android.graphics.Path evPath = new android.graphics.Path();
             float[] evRadii = {r, r, 0f, 0f, 0f, 0f, r, r};
             evPath.addRoundRect(new android.graphics.RectF(0f, trackTop, Math.max(r, evW - 1f * density), trackBottom),
                     evRadii, android.graphics.Path.Direction.CW);
-            paint.setColor(accent);
+            paint.setColor(evColor);
             c.drawPath(evPath, paint);
 
             // Middle (Fuel) pill: fills up to fillW; remainder from fillW to w is gray (used %)
@@ -2541,70 +2559,110 @@ public final class MainActivity extends Activity {
             float[] fuelRadii = {0f, 0f, rightR, rightR, rightR, rightR, 0f, 0f};
             fuelPath.addRoundRect(new android.graphics.RectF(evW + 1f * density, trackTop, fillW, trackBottom),
                     fuelRadii, android.graphics.Path.Direction.CW);
-            paint.setColor(0xFFF2994A);
+            paint.setColor(fuelColor);
             c.drawPath(fuelPath, paint);
 
-            // 3. Bottom row: Chips for EV (left) and GAS (right) with enlarged fonts and gap before %
+            // 3. Bottom row: bolt/pump + km (ícones = identidade EV vs combustível).
             float yChips = h * 0.88f;
-            float gap = 6f * density;
+            float ico = Math.max(15f * density, Math.min(18f * density, h * 0.30f));
+            float icoGap = 5f * density;
 
-            // EV chip on the left, Comb. chip on the right: label, km, unit, then %.
-            // The percentages go first when both chips cannot share the row.
             android.graphics.Typeface chipBold = android.graphics.Typeface.create("sans-serif-medium",
                     android.graphics.Typeface.BOLD);
-            android.graphics.Typeface chipRegular = android.graphics.Typeface.create("sans-serif",
-                    android.graphics.Typeface.NORMAL);
-            String evLblStr = "EV ";
             String evValStr = evKm + " ";
-            String evLvlStr = evSoc + "%";
-            String gasLblStr = "Comb. ";
             String gasValStr = fuelKm + " ";
-            String gasLvlStr = fuelLevel + "%";
 
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             paint.setTypeface(chipBold);
-            paint.setTextSize(Math.max(readableTextPx, 12f * density));
-            float evLblW = paint.measureText(evLblStr);
-            float gasLblW = paint.measureText(gasLblStr);
             paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
             float evValW = paint.measureText(evValStr);
             float gasValW = paint.measureText(gasValStr);
             paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
             float unitW = paint.measureText(unitStr);
-            paint.setTypeface(chipRegular);
-            paint.setTextSize(Math.max(compactTextPx, 12f * density));
-            float evLvlW = paint.measureText(evLvlStr);
-            float gasLvlW = paint.measureText(gasLvlStr);
 
-            float evCoreW = evLblW + evValW + unitW;
-            float gasCoreW = gasLblW + gasValW + unitW;
-            boolean showLevels = evCoreW + gap + evLvlW + 2f * gap + gasCoreW + gap + gasLvlW <= w;
+            float evCoreW = ico + icoGap + evValW + unitW;
+            float gasCoreW = ico + icoGap + gasValW + unitW;
 
-            paint.setTypeface(chipBold);
-            paint.setColor(accent);
-            paint.setTextSize(Math.max(readableTextPx, 12f * density));
-            c.drawText(evLblStr, 0f, yChips, paint);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(evColor);
+            // Centro do ícone ~ meio da caixa tipográfica do valor.
             paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
-            c.drawText(evValStr, evLblW, yChips, paint);
-            paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
-            c.drawText(unitStr, evLblW + evValW, yChips, paint);
-
-            float gasStart = w - gasCoreW - (showLevels ? gap + gasLvlW : 0f);
-            paint.setColor(0xFFF2994A);
-            paint.setTextSize(Math.max(readableTextPx, 12f * density));
-            c.drawText(gasLblStr, gasStart, yChips, paint);
+            android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+            float icoCy = yChips + (fm.ascent + fm.descent) * 0.5f;
+            drawRangeBoltIcon(c, ico * 0.5f, icoCy, ico, paint);
             paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
-            c.drawText(gasValStr, gasStart + gasLblW, yChips, paint);
+            c.drawText(evValStr, ico + icoGap, yChips, paint);
             paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
-            c.drawText(unitStr, gasStart + gasLblW + gasValW, yChips, paint);
+            c.drawText(unitStr, ico + icoGap + evValW, yChips, paint);
 
-            if (showLevels) {
-                paint.setTypeface(chipRegular);
-                paint.setColor(muted);
-                paint.setTextSize(Math.max(compactTextPx, 12f * density));
-                c.drawText(evLvlStr, evCoreW + gap, yChips, paint);
-                c.drawText(gasLvlStr, gasStart + gasCoreW + gap, yChips, paint);
-            }
+            float gasStart = w - gasCoreW;
+            paint.setColor(fuelColor);
+            drawRangeFuelIcon(c, gasStart + ico * 0.5f, icoCy, ico, paint);
+            paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
+            c.drawText(gasValStr, gasStart + ico + icoGap, yChips, paint);
+            paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
+            c.drawText(unitStr, gasStart + ico + icoGap + gasValW, yChips, paint);
+        }
+
+        /** Raio — mesma geometria do Consumo (`drawEnergyBolt`), legível no chip. */
+        private void drawRangeBoltIcon(android.graphics.Canvas c, float cx, float cy, float size,
+                android.graphics.Paint paint) {
+            float s = size / 24f;
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(cx + 1f * s, cy - 11f * s);
+            path.lineTo(cx - 8f * s, cy + 2f * s);
+            path.lineTo(cx - 1f * s, cy + 2f * s);
+            path.lineTo(cx - 2f * s, cy + 11f * s);
+            path.lineTo(cx + 8f * s, cy - 2f * s);
+            path.lineTo(cx + 1f * s, cy - 2f * s);
+            path.close();
+            android.graphics.Paint.Style prev = paint.getStyle();
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            c.drawPath(path, paint);
+            paint.setStyle(prev);
+        }
+
+        /**
+         * Bomba — silhueta Material-like (corpo + mangueira + bico), sem visor:
+         * no chip ~16 px o buraco virava um blob.
+         */
+        private void drawRangeFuelIcon(android.graphics.Canvas c, float cx, float cy, float size,
+                android.graphics.Paint paint) {
+            float s = size / 24f;
+            int color = paint.getColor();
+            android.graphics.Paint.Style prev = paint.getStyle();
+            android.graphics.Paint.Cap prevCap = paint.getStrokeCap();
+            android.graphics.Paint.Join prevJoin = paint.getStrokeJoin();
+            float stroke = Math.max(1.85f * s, 1.35f);
+
+            paint.setColor(color);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            // Corpo (centrado em cx,cy)
+            float left = cx - 8.5f * s;
+            float top = cy - 10.5f * s;
+            oval.set(left + 1.5f * s, top + 1.5f * s, left + 12.5f * s, top + 20.5f * s);
+            c.drawRoundRect(oval, 1.8f * s, 1.8f * s, paint);
+            // Base
+            c.drawRect(left + 0.5f * s, top + 19.5f * s, left + 13.5f * s, top + 21.8f * s, paint);
+
+            // Mangueira + bico
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            android.graphics.Path hose = new android.graphics.Path();
+            hose.moveTo(left + 12.5f * s, top + 6f * s);
+            hose.cubicTo(
+                    left + 16.5f * s, top + 6f * s,
+                    left + 19.5f * s, top + 9f * s,
+                    left + 19.5f * s, top + 13.5f * s);
+            hose.lineTo(left + 19.5f * s, top + 17f * s);
+            hose.lineTo(left + 17.2f * s, top + 19.2f * s);
+            c.drawPath(hose, paint);
+
+            paint.setStyle(prev);
+            paint.setStrokeCap(prevCap);
+            paint.setStrokeJoin(prevJoin);
         }
 
         private void drawRangeGauge(android.graphics.Canvas c, float w, float h,
@@ -10145,6 +10203,7 @@ public final class MainActivity extends Activity {
      */
     private void replayMediaPayload() {
         if (lastMediaPayload != null) updateQuickMediaCard(lastMediaPayload);
+        else if (!quickMediaDefaultPackage.isEmpty()) updateQuickMediaCard(new JSONObject());
     }
 
     /**
@@ -11110,10 +11169,11 @@ public final class MainActivity extends Activity {
         // letting it fall through to the 3D canvas underneath.
         card.setClickable(true);
         card.setFocusable(true);
+        final String bodyCommand = descriptor != null && descriptor.action != null
+                && !descriptor.action.isEmpty() ? descriptor.action : "openMediaApp";
         card.setOnClickListener(v -> {
             // Only a player with a track (or one that is playing) is opened here.
-            // An idle session with no metadata falls through to the page, which
-            // opens the saved default app.
+            // With nothing on screen the card command opens the saved default app.
             String pkg = (quickMediaAvailable || quickMediaPlaying) ? quickMediaPackage : "";
             if ((pkg == null || pkg.isEmpty()) && (quickMediaAvailable || quickMediaPlaying)) {
                 if (mediaNowPlaying != null) {
@@ -11126,7 +11186,9 @@ public final class MainActivity extends Activity {
             if (pkg != null && !pkg.isEmpty()) {
                 launchAppForPackage(pkg,
                         quickMediaTitle != null ? quickMediaTitle.getText().toString() : "Mídia");
+                return;
             }
+            callViewerDock(bodyCommand);
         });
         if (descriptor != null && !descriptor.longAction.isEmpty()) {
             final String longCommand = descriptor.longAction;
@@ -11523,6 +11585,67 @@ public final class MainActivity extends Activity {
         return new android.graphics.drawable.BitmapDrawable(getResources(), bmp);
     }
 
+    /**
+     * The default app is a launcher preference. Remember it here and, while
+     * nothing is playing, paint its icon in place of the disc.
+     */
+    private void noteMediaDefault(String pkg, String label) {
+        if (pkg == null) pkg = "";
+        if (label == null) label = "";
+        // Dock payloads arrive with the vehicle signals. Compare first so the
+        // package check is not a regex compile on that path.
+        if (pkg.equals(quickMediaDefaultPackage) && label.equals(quickMediaDefaultLabel)) return;
+        if (!isIdleMediaPackage(pkg)) pkg = "";
+        if (pkg.equals(quickMediaDefaultPackage) && label.equals(quickMediaDefaultLabel)) return;
+        quickMediaDefaultPackage = pkg;
+        quickMediaDefaultLabel = label;
+        quickMediaDefaultIcon = null;
+        if (quickMediaArt == null) return;
+        if (lastMediaPayload != null && lastMediaPayload.optBoolean("hasTrack", false)) return;
+        updateQuickMediaCard(lastMediaPayload != null ? lastMediaPayload : new JSONObject());
+    }
+
+    private static boolean isIdleMediaPackage(String pkg) {
+        return pkg != null && pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
+    }
+
+    /** The saved app's own icon, copied once so the shared system drawable is not mutated. */
+    private android.graphics.drawable.Drawable mediaDefaultIcon() {
+        if (quickMediaDefaultPackage.isEmpty()) return null;
+        if (quickMediaDefaultIcon != null) return quickMediaDefaultIcon;
+        try {
+            android.graphics.drawable.Drawable raw =
+                    getPackageManager().getApplicationIcon(quickMediaDefaultPackage);
+            if (raw == null) return null;
+            int size = Math.round(96 * getResources().getDisplayMetrics().density);
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+            raw.setBounds(0, 0, size, size);
+            raw.draw(canvas);
+            quickMediaDefaultIcon = new android.graphics.drawable.BitmapDrawable(getResources(), bmp);
+            return quickMediaDefaultIcon;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Disc, or the default app's icon when the card is idle and one is saved. */
+    private void paintQuickMediaArtFallback(float density) {
+        if (quickMediaArt == null) return;
+        int pad = Math.round(MEDIA_ART_GLYPH_PAD_DP * density);
+        quickMediaArt.setPadding(pad, pad, pad, pad);
+        android.graphics.drawable.Drawable idle =
+                (quickMediaAvailable || quickMediaNeedsListener) ? null : mediaDefaultIcon();
+        if (idle != null) {
+            quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+            quickMediaArt.setImageDrawable(idle);
+            return;
+        }
+        quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        quickMediaArt.setImageDrawable(mediaArtPlaceholder(density));
+    }
+
     private void updateQuickMediaCard(JSONObject payload) {
         if (payload == null) return;
         lastMediaPayload = payload;
@@ -11534,7 +11657,9 @@ public final class MainActivity extends Activity {
         }
         syncMediaVisualizerWanted(mediaAudioWanted());
         boolean hasTrack = payload.optBoolean("hasTrack", false);
+        boolean needsListener = payload.optBoolean("needsListener", false);
         quickMediaAvailable = hasTrack && mediaNowPlaying != null;
+        quickMediaNeedsListener = needsListener;
         for (android.widget.ImageView button : quickMediaButtons) {
             button.setEnabled(quickMediaAvailable);
             button.setAlpha(quickMediaAvailable ? 1f : 0.35f);
@@ -11543,7 +11668,9 @@ public final class MainActivity extends Activity {
         String artist = payload.optString("artist", "");
         String app = payload.optString("appLabel", "");
         String display = hasTrack && !title.isEmpty() ? title
-                : (!app.isEmpty() ? app : "Nada tocando");
+                : (!hasTrack && !needsListener && !quickMediaDefaultLabel.isEmpty()
+                        ? quickMediaDefaultLabel
+                : (!app.isEmpty() ? app : "Nada tocando"));
         if (quickMediaTitle != null) quickMediaTitle.setText(display);
         if (quickMediaArtist != null) {
             String album = payload.optString("album", "");
@@ -11553,16 +11680,14 @@ public final class MainActivity extends Activity {
                     quickMediaArtist.getText().length() == 0 ? View.INVISIBLE : View.VISIBLE);
         }
         if (quickMediaArt != null) {
-            Bitmap art = decodeDataUrlBitmap(payload.optString("artDataUrl", ""));
+            Bitmap art = hasTrack ? decodeDataUrlBitmap(payload.optString("artDataUrl", "")) : null;
             quickMediaHasArt = art != null;
             if (quickMediaHasArt) {
+                quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 quickMediaArt.setPadding(0, 0, 0, 0);
                 quickMediaArt.setImageBitmap(art);
             } else {
-                float d = getResources().getDisplayMetrics().density;
-                int pad = Math.round(MEDIA_ART_GLYPH_PAD_DP * d);
-                quickMediaArt.setPadding(pad, pad, pad, pad);
-                quickMediaArt.setImageDrawable(mediaArtPlaceholder(d));
+                paintQuickMediaArtFallback(getResources().getDisplayMetrics().density);
             }
         }
         if (quickMediaPlayPause != null) {
@@ -11624,9 +11749,7 @@ public final class MainActivity extends Activity {
         if (quickMediaBars != null) quickMediaBars.retint();
         if (quickMediaArt != null) {
             quickMediaArt.setBackground(makeDockPlateDrawable(false, density));
-            if (!quickMediaHasArt) {
-                quickMediaArt.setImageDrawable(mediaArtPlaceholder(density));
-            }
+            if (!quickMediaHasArt) paintQuickMediaArtFallback(density);
         }
         // Not on every call: this runs on every dock update, and the demo
         // telemetry updates about once a second, which closed a menu (the rail
@@ -12583,8 +12706,14 @@ public final class MainActivity extends Activity {
                 descriptor.battery12vVoltage = cleanBottomCardText(raw.optString("battery12vVoltage", ""), 8);
                 descriptor.battery12vCharging = raw.optBoolean("battery12vCharging", false);
                 descriptor.battery12vState = cleanBottomCardText(raw.optString("battery12vState", ""), 16);
+                descriptor.battery12vPct = Math.max(-1, Math.min(100, raw.optInt("battery12vPct", -1)));
             }
             descriptor.editMenu = parseEditMenu(raw.optJSONArray("editMenu"));
+            if ("media".equals(id)) {
+                noteMediaDefault(
+                        cleanBottomCardText(raw.optString("defaultPackage", ""), 80),
+                        cleanBottomCardText(raw.optString("defaultLabel", ""), 40));
+            }
             next.add(descriptor);
         }
 
