@@ -120,15 +120,12 @@ final class CameraRecorder {
             if (n.startsWith("omx.google.") || n.startsWith("c2.android.") || n.contains(".sw.")) continue;
             for (String type : info.getSupportedTypes()) {
                 if (!type.equalsIgnoreCase(mime)) continue;
-                try {
-                    android.media.MediaCodecInfo.VideoCapabilities v = info.getCapabilitiesForType(type).getVideoCapabilities();
-                    boolean ok = v != null && v.isSizeSupported(w, h);
-                    Log.w(TAG, "  " + info.getName() + " " + type + " size " + w + "x" + h + " " + ok
-                            + (v != null ? " w" + v.getSupportedWidths() + " h" + v.getSupportedHeights() + " align " + v.getWidthAlignment() + "x" + v.getHeightAlignment() : ""));
-                    if (ok) return info.getName();
-                } catch (RuntimeException e) {
-                    Log.w(TAG, "  " + info.getName() + " caps failed", e);
-                }
+                // Not gated on VideoCapabilities.isSizeSupported: on this Android 9 MMI it reports
+                // both qcom encoders as at most 384 / 256 px wide (measured 2026-12-02), while
+                // media_codecs.xml and the encoder itself take 4096x2304. Trying to start it is
+                // the real test, and a failure there falls through to the next codec.
+                Log.w(TAG, "  " + info.getName() + " " + type + " for " + w + "x" + h);
+                return info.getName();
             }
         }
         return null;
