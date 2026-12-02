@@ -4678,6 +4678,8 @@ public final class MainActivity extends Activity {
     private final java.util.HashMap<String, android.widget.TextView> streamFps = new java.util.HashMap<>();
     /** The CÂMERA tap menu: icon buttons over the picture's top-left corner, by widget id. */
     private final java.util.HashMap<String, android.widget.LinearLayout> streamMenus = new java.util.HashMap<>();
+    /** Its "● Gravações" pill, bottom-left of the same picture, by widget id. */
+    private final java.util.HashMap<String, android.widget.TextView> streamMenuRec = new java.util.HashMap<>();
     private RecordingPlayer recordingPlayer;
     /** TripExportProvider.impulse while this activity lives: the recorder's bridge thread calls it. */
     private final TripExportProvider.ImpulseShare tripExportImpulse = new TripExportProvider.ImpulseShare() {
@@ -14725,6 +14727,8 @@ public final class MainActivity extends Activity {
         if (fps != null) rootLayout.removeView(fps);
         android.widget.LinearLayout menu = streamMenus.remove(id);
         if (menu != null) rootLayout.removeView(menu);
+        android.widget.TextView menuRec = streamMenuRec.remove(id);
+        if (menuRec != null) rootLayout.removeView(menuRec);
         StreamView v = streamViews.remove(id);
         if (v == null) return;
         v.release();
@@ -14800,17 +14804,17 @@ public final class MainActivity extends Activity {
             rootLayout.removeView(row);
             row = null;
         }
-        if (key.isEmpty()) return;
         int margin = Math.round(10 * scale);
+        applyStreamMenuRec(v, !key.isEmpty() && menu.optBoolean("rec", false), left, top, h, margin, scale);
+        if (key.isEmpty()) return;
         if (row == null) {
             String cur = menu.optString("cur", "");
-            boolean rec = menu.optBoolean("rec", false);
             // 360 as a word, the other two as miniatures of what they show (owner's pick, 2026-12-02).
-            String[] acts = rec ? new String[] {"birdseye", "camera", "full", "rec"}
-                    : new String[] {"birdseye", "camera", "full"};
+            // The recordings are a separate pill, bottom-left (applyStreamMenuRec).
+            String[] acts = {"birdseye", "camera", "full"};
             int n = acts.length;
             int gap = Math.round(8 * scale);
-            int extra = rec ? gap * 2 : 0; // the recordings sit a little apart: they are not a view
+            int extra = 0;
             int full = Math.round(56 * scale);
             // Fit the card: a row while the buttons stay a comfortable size, else a column.
             int across = (w - 2 * margin - gap * (n - 1) - extra) / n;
@@ -14836,7 +14840,7 @@ public final class MainActivity extends Activity {
                 } else {
                     android.widget.ImageView iv = new android.widget.ImageView(this);
                     iv.setImageResource("camera".equals(act) ? R.drawable.ic_cam_rear
-                            : "full".equals(act) ? R.drawable.ic_cam_full : R.drawable.ic_cam_recordings);
+                            : R.drawable.ic_cam_full);
                     iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                     int pad = Math.round(size * 0.22f);
                     iv.setPadding(pad, pad, pad, pad);
@@ -14870,6 +14874,57 @@ public final class MainActivity extends Activity {
             lp.leftMargin = left + margin;
             lp.topMargin = top + margin;
             row.setLayoutParams(lp);
+        }
+    }
+
+    /** The tap menu's "● Gravações": a pill in the picture's bottom-left corner. */
+    private void applyStreamMenuRec(StreamView v, boolean show, int left, int top, int h, int margin, float scale) {
+        android.widget.TextView t = streamMenuRec.get(v.id);
+        if (!show) {
+            if (t != null) {
+                streamMenuRec.remove(v.id);
+                rootLayout.removeView(t);
+            }
+            return;
+        }
+        if (t == null) {
+            t = new android.widget.TextView(this);
+            t.setText("Gravações");
+            t.setTextColor(android.graphics.Color.WHITE);
+            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * scale);
+            t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            t.setSingleLine(true);
+            int d = Math.round(12 * scale);
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            dot.setColor(0xFFFF3B30);
+            dot.setBounds(0, 0, d, d);
+            t.setCompoundDrawables(dot, null, null, null);
+            t.setCompoundDrawablePadding(Math.round(8 * scale));
+            int padH = Math.round(14 * scale);
+            t.setPadding(padH, 0, padH, 0);
+            t.setMinHeight(Math.round(44 * scale));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xCC0A1018);
+            bg.setCornerRadius(14 * scale);
+            bg.setStroke(Math.max(1, Math.round(scale)), 0x33FFFFFF);
+            t.setBackground(bg);
+            final String id = v.id;
+            t.setOnClickListener((view) -> webView.evaluateJavascript(
+                    "window.__app&&__app._cameraMenuAction&&__app._cameraMenuAction("
+                            + org.json.JSONObject.quote(id) + ",'rec')", null));
+            streamMenuRec.put(v.id, t);
+            rootLayout.addView(t, rootLayout.getChildCount(), new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        int bottom = Math.max(0, rootLayout.getHeight() - (top + h) + margin);
+        if (lp.leftMargin != left + margin || lp.bottomMargin != bottom) {
+            lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
+            lp.leftMargin = left + margin;
+            lp.bottomMargin = bottom;
+            t.setLayoutParams(lp);
         }
     }
 
