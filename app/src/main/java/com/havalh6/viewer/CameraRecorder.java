@@ -59,10 +59,23 @@ final class CameraRecorder {
     static final String MODE_TRIP = "trip";
 
     /** Size the hub draws into. Multiples of 16 for the encoder; aspect ~ the 2.44:1 AVM screen. */
+    static final String QUALITY_NORMAL = "normal";
+    static final String QUALITY_HIGH = "high";
+    /** Normal: half the AVM screen, as recorded before 2026-12-02. Multiples of 16 for the encoder. */
     static final int WIDTH = 864;
     static final int HEIGHT = 352;
+    /** Alta: the whole 1760x720 screen. Sharper only with an Impulse that streams the full frame. */
+    static final int HIGH_WIDTH = 1760;
+    static final int HIGH_HEIGHT = 720;
     static final int FPS = 15;
-    static final int BITRATE = 1_200_000;
+    /**
+     * Bits per second by size and codec. HEVC holds the same picture in roughly 40 % less; at Alta
+     * an hour is ~0.8 GB in HEVC against ~1.35 GB in H.264 (Normal H.264 was ~310 MB measured).
+     */
+    static int bitrate(boolean high, boolean hevc) {
+        if (high) return hevc ? 1_800_000 : 3_000_000;
+        return hevc ? 700_000 : 1_200_000;
+    }
     static final long SEGMENT_MS = 60_000L;
     private static final int IFRAME_INTERVAL_S = 2;
     /** Never fill the card: below this much free space the oldest clips go regardless of policy. */
@@ -94,6 +107,27 @@ final class CameraRecorder {
     private volatile Session session;
     private volatile String error = "";
     private volatile long startedAtMs;
+    private volatile String quality;
+    /** What the newest session encodes, for the page ("H.265 1760x720"). */
+    private volatile String codecLabel = "";
+
+    /** A hardware encoder for {@code mime} that takes this size from a Surface; null when none. */
+    private static String hardwareEncoder(String mime, int w, int h) {
+        for (android.media.MediaCodecInfo info
+                : new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (!info.isEncoder()) continue;
+            String n = info.getName().toLowerCase(Locale.US);
+            if (n.startsWith("omx.google.") || n.startsWith("c2.android.") || n.contains(".sw.")) continue;
+            for (String type : info.getSupportedTypes()) {
+                if (!type.equalsIgnoreCase(mime)) continue;
+                try {
+                    android.media.MediaCodecInfo.VideoCapabilities v = info.getCapabilitiesForType(type).getVideoCapabilities();
+                    if (v != null && v.isSizeSupported(w, h)) return info.getName();
+                } catch (RuntimeException ignored) {}
+            }
+        }
+        return null;
+    }
 
     // Written on rec, read anywhere.
     private volatile int segments;
@@ -111,6 +145,7 @@ final class CameraRecorder {
         mode = prefs.getString("mode", MODE_OFF);
         maxDays = pick(prefs.getInt("maxDays", 7), DAY_CHOICES, 7);
         maxMb = pick(prefs.getInt("maxMb", 2048), MB_CHOICES, 2048);
+        quality = QUALITY_HIGH.equals(prefs.getString("quality", QUALITY_NORMAL)) ? QUALITY_HIGH : QUALITY_NORMAL;
         HandlerThread t = new HandlerThread("h6-rec");
         t.start();
         rec = new Handler(t.getLooper());
@@ -137,10 +172,16 @@ final class CameraRecorder {
             }
             maxDays = pick(o.optInt("maxDays", maxDays), DAY_CHOICES, maxDays);
             maxMb = pick(o.optInt("maxMb", maxMb), MB_CHOICES, maxMb);
+            String q = o.optString("quality", quality);
+            if (QUALITY_NORMAL.equals(q) || QUALITY_HIGH.equals(q)) quality = q;
         } catch (JSONException e) {
             return;
         }
-        prefs.edit().putString("mode", mode).putInt("maxDays", maxDays).putInt("maxMb", maxMb).apply();
+        prefs.edit().putString("mode", mode).putInt("maxDays", maxDays).putInt("maxMb", maxMb)
+                .putString("quality", quality).apply();
+        // A new quality starts the next clip with it, not the next recording.
+        Session running = session;
+        if (running != null && !quality.equals(running.quality)) stopSession();
         rec.post(this::prune);
         sync();
     }
@@ -205,28 +246,45 @@ final class CameraRecorder {
             return;
         }
         final Session s = new Session();
-        try {
-            MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT);
-            f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            f.setInteger(MediaFormat.KEY_BIT_RATE, BITRATE);
-            f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
-            f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, IFRAME_INTERVAL_S);
-            s.codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
-            s.codec.setCallback(new Callback(s), rec);
-            s.codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            s.input = s.codec.createInputSurface();
-            s.codec.start();
-        } catch (Exception e) {
-            Log.w(TAG, "encoder start failed", e);
-            s.release();
+        s.quality = quality;
+        boolean high = QUALITY_HIGH.equals(quality);
+        int w = high ? HIGH_WIDTH : WIDTH;
+        int h0 = high ? HIGH_HEIGHT : HEIGHT;
+        // The hardware HEVC encoder when there is one; H.264 otherwise, or if HEVC will not start.
+        boolean started = false;
+        for (String mime : new String[] {MediaFormat.MIMETYPE_VIDEO_HEVC, MediaFormat.MIMETYPE_VIDEO_AVC}) {
+            String name = hardwareEncoder(mime, w, h0);
+            if (name == null) continue;
+            try {
+                boolean hevc = MediaFormat.MIMETYPE_VIDEO_HEVC.equals(mime);
+                MediaFormat f = MediaFormat.createVideoFormat(mime, w, h0);
+                f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+                f.setInteger(MediaFormat.KEY_BIT_RATE, bitrate(high, hevc));
+                f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
+                f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, IFRAME_INTERVAL_S);
+                s.codec = MediaCodec.createByCodecName(name);
+                s.codec.setCallback(new Callback(s), rec);
+                s.codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                s.input = s.codec.createInputSurface();
+                s.codec.start();
+                s.codecLabel = (hevc ? "H.265" : "H.264") + " " + w + "x" + h0;
+                started = true;
+                break;
+            } catch (Exception e) {
+                Log.w(TAG, mime + " encoder " + name + " did not start", e);
+                s.release();
+            }
+        }
+        if (!started) {
             error = "encoder";
             return;
         }
+        codecLabel = s.codecLabel;
         session = s;
         startedAtMs = System.currentTimeMillis();
         segments = 0;
         keepSession = false;
-        Log.w(TAG, "recording started " + WIDTH + "x" + HEIGHT + " @" + FPS);
+        Log.w(TAG, "recording started " + s.codecLabel + " @" + FPS);
         attach(s, h);
     }
 
@@ -297,6 +355,8 @@ final class CameraRecorder {
                     .put("segments", segments)
                     .put("maxDays", maxDays)
                     .put("maxMb", maxMb)
+                    .put("quality", quality)
+                    .put("codec", codecLabel)
                     .toString();
         } catch (JSONException e) {
             return "{}";
@@ -443,6 +503,8 @@ final class CameraRecorder {
     // ── one recording: codec + current segment ──────────────────────────────
 
     private final class Session {
+        String quality;
+        String codecLabel = "";
         MediaCodec codec;
         Surface input;
         volatile int handle;

@@ -1772,6 +1772,11 @@ window.HavalSplash = (function () {
             <div class="hv-studio-chip-row">
               <sc-for list="{{ recDayItems }}" as="rd" hint-placeholder-count="5"><button type="button" class="{{ rd.cls }}" onClick="{{ rd.onClick }}">{{ rd.label }}</button></sc-for>
             </div>
+            <div class="hv-studio-label">QUALIDADE</div>
+            <div class="hv-studio-chip-row">
+              <sc-for list="{{ recQualityItems }}" as="rq" hint-placeholder-count="2"><button type="button" class="{{ rq.cls }}" onClick="{{ rq.onClick }}">{{ rq.label }}</button></sc-for>
+            </div>
+            <p class="hv-studio-note" lang="pt-BR">{{ recQualityNote }}</p>
             <div class="hv-studio-label">ESPAÇO MÁXIMO</div>
             <div class="hv-studio-chip-row">
               <sc-for list="{{ recMbItems }}" as="rb" hint-placeholder-count="5"><button type="button" class="{{ rb.cls }}" onClick="{{ rb.onClick }}">{{ rb.label }}</button></sc-for>
@@ -43439,7 +43444,7 @@ class Component extends DCLogic {
     const b = this._recorderBridge();
     if (!b) return;
     const cur = this._recorderState();
-    const next = Object.assign({ mode: cur.mode, maxDays: cur.maxDays, maxMb: cur.maxMb }, patch);
+    const next = Object.assign({ mode: cur.mode, maxDays: cur.maxDays, maxMb: cur.maxMb, quality: cur.quality || 'normal' }, patch);
     try { b.setRecorderPolicy(JSON.stringify(next)); } catch (e) {}
     // Optimistic, so the chip moves on this tap; the next poll brings the native truth.
     this._recorder = Object.assign({}, cur, next);
@@ -43507,6 +43512,13 @@ class Component extends DCLogic {
         label: d === 1 ? '1 dia' : d + ' dias', cls: chip(st.maxDays === d),
         onClick: (ev) => this._setRecorderPolicy({ maxDays: d }, ev),
       })),
+      recQualityItems: [['normal', 'Normal'], ['high', 'Alta']].map(([key, label]) => ({
+        label, cls: chip((st.quality || 'normal') === key), onClick: (ev) => this._setRecorderPolicy({ quality: key }, ev),
+      })),
+      recQualityNote: ((st.quality || 'normal') === 'high'
+        ? 'Alta: imagem inteira (1760×720), cerca de 0,8 GB por hora.'
+        : 'Normal: metade da imagem (864×352), cerca de 0,2 GB por hora.')
+        + (st.codec ? ' Gravando em ' + st.codec + '.' : ''),
       recMbItems: REC_MB_CHOICES.map((mb) => ({
         label: (mb / 1024) + ' GB', cls: chip(st.maxMb === mb),
         onClick: (ev) => this._setRecorderPolicy({ maxMb: mb }, ev),

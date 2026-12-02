@@ -569,6 +569,9 @@ final class TripRecorder implements TripEngine.Listener {
                 Log.w(TAG, "range ledger tick failed", e);
             }
         }
+        // The engine's own word, every tick: after a restart a restored trip never re-sent
+        // onTripOpened, so the camera's trip mode stayed off until the next trip.
+        tripOpen = engine.isOpen();
         setGps(engine.isOpen());
         if (engine.isOpen() && t - lastCheckpointAt >= CHECKPOINT_MS) persist(t);
     }
