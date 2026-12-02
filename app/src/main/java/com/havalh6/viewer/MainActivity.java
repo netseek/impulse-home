@@ -894,6 +894,15 @@ public final class MainActivity extends Activity {
             return CameraRecorder.get(MainActivity.this).delete(name);
         }
 
+        /** Page timer (10 s): adds what native knows and appends one line to the stream log. */
+        @JavascriptInterface
+        public void appendStreamLog(String pageJson) {
+            final long queued = android.os.SystemClock.uptimeMillis();
+            mainHandler.post(() -> StreamLog.get(MainActivity.this).append(pageJson,
+                    android.os.SystemClock.uptimeMillis() - queued, streamViews.values(),
+                    CameraRecorder.get(MainActivity.this).stateJson()));
+        }
+
         @JavascriptInterface
         public void playRecording(String id) {
             mainHandler.post(() -> openRecordingPlayer(id));

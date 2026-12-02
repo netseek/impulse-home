@@ -30706,6 +30706,9 @@ class Component extends DCLogic {
       const m = this._idleMaps[id];
       return { id, ready: m.ready, failedAt: m.failedAt, style: m.style, at: m.at, bearing: m.bearing };
     });
+    // Stream log (MainActivity.appendStreamLog): one line every 10 s while a camera or map widget
+    // is up or a recording runs, so a drive leaves a record of where the frames went.
+    this._streamLogTimer = setInterval(() => this._logStreams(), 10000);
     this._streamViewsTimer = setInterval(() => {
       this._pollImpulseStreams();
       this._pollRecorder();
@@ -43271,8 +43274,10 @@ class Component extends DCLogic {
         container: m.box,
         style: m.style,
         center: [fix.lon, fix.lat],
-        zoom: 16.8,
-        pitch: 60,
+        // Flat and north up (owner, 2026-12-02): the car turns, the map does not.
+        zoom: 16.3,
+        pitch: 0,
+        maxPitch: 0,
         bearing: 0,
         interactive: false,
         attributionControl: false, // the card carries its own "© OpenStreetMap"
@@ -43288,7 +43293,6 @@ class Component extends DCLogic {
     }
     m.map = map;
     // The car sits in the lower part of the card: what is ahead matters more than what is behind.
-    try { map.setPadding({ top: Math.round(m.box.clientHeight * 0.3), bottom: 0, left: 0, right: 0 }); } catch (e) {}
     map.on('load', () => {
       if (this._idleMaps[m.id] !== m) return;
       this._addIdleMapBuildings(map);
@@ -43296,7 +43300,7 @@ class Component extends DCLogic {
       dot.className = 'hv-map3d-dot';
       dot.innerHTML = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="rgba(60,160,255,.22)"/>'
         + '<path d="M24 6 38 39 24 32 10 39Z" fill="#2f9bff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>';
-      m.marker = new gl.Marker({ element: dot, rotationAlignment: 'map', pitchAlignment: 'map' })
+      m.marker = new gl.Marker({ element: dot, rotationAlignment: 'map' })
         .setLngLat([fix.lon, fix.lat])
         .addTo(map);
       m.ready = true;
@@ -43356,16 +43360,13 @@ class Component extends DCLogic {
     const ramp = dark ? ['#2b3b50', '#42587a', '#6d8db5'] : ['#e4ded4', '#d5cec3', '#bfc7d1'];
     try {
       map.addLayer({
-        id: 'h6-building-3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
+        // Flat: a building is a footprint, shaded by its height so the dense blocks still read.
+        id: 'h6-building', type: 'fill', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
         paint: {
-          'fill-extrusion-color': ['interpolate', ['linear'], h, 0, ramp[0], 25, ramp[1], 90, ramp[2]],
-          'fill-extrusion-height': h,
-          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-          'fill-extrusion-opacity': 0.72,
-          'fill-extrusion-vertical-gradient': true,
+          'fill-color': ['interpolate', ['linear'], h, 0, ramp[0], 25, ramp[1], 90, ramp[2]],
+          'fill-opacity': 0.8,
         },
       }, (layers.find((l) => l.type === 'symbol') || {}).id);
-      map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: dark ? 0.45 : 0.3, position: [1.2, 210, 35] });
     } catch (e) {}
   }
 
@@ -43380,7 +43381,7 @@ class Component extends DCLogic {
     if (at && Math.hypot(dx, dy) < 2 && turn < 3) return;
     m.at = { lat: fix.lat, lon: fix.lon };
     m.bearing = bearing;
-    m.map.jumpTo({ center: [fix.lon, fix.lat], bearing });
+    m.map.jumpTo({ center: [fix.lon, fix.lat] });
     if (m.marker) m.marker.setLngLat([fix.lon, fix.lat]).setRotation(bearing);
   }
 
@@ -43602,6 +43603,28 @@ class Component extends DCLogic {
     try { localStorage.setItem('h6_cameraShowFps', on ? '1' : '0'); } catch (e) {}
     this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
     this._syncStreamViews();
+  }
+
+  _logStreams() {
+    const b = window.AppLauncherBridge;
+    if (!b || typeof b.appendStreamLog !== 'function') return;
+    const rec = this._recorderState();
+    const views = this._streamViewsKey && this._streamViewsKey !== '[]';
+    if (!views && rec.state !== 'recording') return;
+    // How late this page's timers run: the main-thread lag that starves everything drawn here.
+    const t0 = performance.now();
+    setTimeout(() => {
+      const lag = Math.round(performance.now() - t0);
+      let speed = null;
+      try { speed = Math.round(Number(this._currentMotionSpeed()) || 0); } catch (e) {}
+      try {
+        b.appendStreamLog(JSON.stringify({
+          speed, lag, vis: document.visibilityState, fps: this._streamFps(),
+          rec: rec.state, map3d: Object.keys(this._idleMaps || {}).length,
+          perf: window.__perf ? (() => { try { const p = window.__perf(); return { fps: p.fps, renders: p.rendersPerSec }; } catch (e) { return null; } })() : null,
+        }));
+      } catch (e) {}
+    }, 0);
   }
 
   /** One sync now and one shortly after a commit: a popup that animates in is not over the card on frame one. */
