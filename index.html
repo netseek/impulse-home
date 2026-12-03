@@ -30752,6 +30752,13 @@ class Component extends DCLogic {
     this._ensureDemoDoorTicker();
     this._ensureDemoPowerTicker();
     this._startRangeForecastReporter();
+    window.__streamSurface = (on) => {
+      if (on == null) return this._streamSurface();
+      this._streamSurfaceFlag = !!on;
+      try { localStorage.setItem('h6_streamSurfaceV2', on ? '1' : '0'); } catch (e) {}
+      this._syncStreamViews();
+      return this._streamSurfaceFlag;
+    };
     window.__streamFps = (n) => (n == null ? this._streamFps() : this._setStreamFps(Number(n)));
     window.__map3d = () => Object.keys(this._idleMaps || {}).map((id) => {
       const m = this._idleMaps[id];
@@ -43728,6 +43735,19 @@ class Component extends DCLogic {
     if (el.classList.contains('hv-sf-bot') !== bot) el.classList.toggle('hv-sf-bot', bot);
   }
 
+  /**
+   * Camera pictures in a SurfaceView by default (owner, 2026-12-03): its own layer, so a frame no
+   * longer redraws this app's window. Measured on the car, Impulse Home 72 % -> 37 % in the one clean
+   * pair. __streamSurface(false) puts the TextureView back for A/B (key renamed so the A/B runs'
+   * leftover '0' does not keep it off).
+   */
+  _streamSurface() {
+    if (this._streamSurfaceFlag === undefined) {
+      try { this._streamSurfaceFlag = localStorage.getItem('h6_streamSurfaceV2') !== '0'; } catch (e) { this._streamSurfaceFlag = true; }
+    }
+    return this._streamSurfaceFlag;
+  }
+
   _logStreams() {
     const b = window.AppLauncherBridge;
     if (!b || typeof b.appendStreamLog !== 'function') return;
@@ -43852,6 +43872,9 @@ class Component extends DCLogic {
           // StreamView matches it, so no card edge shows past the picture's corners.
           rad: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 12,
           fps: type === 'camera' ? this._streamFps() : 15,
+          // SurfaceView picture (StreamView.surfaceMode), camera only: the idle MAPA draws in the
+          // page under its picture, and a SurfaceView would punch a hole through it.
+          sv: type === 'camera' && this._streamSurface(),
           // Off while the tap menu holds the same corner.
           showFps: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE && this._cameraShowFps()
             && this.state.cameraMenuId !== item.id,

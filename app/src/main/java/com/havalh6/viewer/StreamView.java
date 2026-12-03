@@ -5,9 +5,12 @@ import android.graphics.Outline;
 import android.graphics.SurfaceTexture;
 import android.util.Log;
 import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
 
 import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
 
@@ -21,7 +24,7 @@ import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
  * attached; detached as soon as any of those stops being true. Not clickable, so touches fall
  * through to the widget card in the WebView underneath (tap to change the view, hold to edit).
  */
-final class StreamView extends TextureView implements TextureView.SurfaceTextureListener {
+final class StreamView extends FrameLayout implements TextureView.SurfaceTextureListener, SurfaceHolder.Callback {
     private static final String TAG = "H6Stream";
 
     final String id;
@@ -42,18 +45,41 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
     private long fpsAt;
     /** The card's own corner radius (page CSS px x WebView scale), so no card edge peeks out. */
     private float cornerRadius;
+    /**
+     * The picture: a TextureView (composited by this app: every frame Impulse sends redraws this
+     * window, page included, which measured ~60 % of a core with three widgets live, 2026-12-03),
+     * or a SurfaceView (its own layer, handed to the display compositor, so this app does no work
+     * per frame). A SurfaceView cannot be clipped to the card's rounded corners, cannot fade
+     * (alpha) and reports no frames, so it is opt-in per view (MainActivity, page "sv").
+     */
+    final boolean surfaceMode;
+    private final View picture;
 
-    StreamView(Context context, ImpulseHubClient hub, String id, String stream, String variant, int maxFps) {
+    StreamView(Context context, ImpulseHubClient hub, String id, String stream, String variant, int maxFps,
+               boolean surfaceMode) {
         super(context);
         this.hub = hub;
         this.id = id;
         this.stream = stream;
         this.variant = variant;
         this.maxFps = maxFps;
-        setOpaque(true);
+        this.surfaceMode = surfaceMode;
         setClickable(false);
         setFocusable(false);
-        setSurfaceTextureListener(this);
+        if (surfaceMode) {
+            SurfaceView sv = new SurfaceView(context);
+            sv.getHolder().addCallback(this);
+            picture = sv;
+        } else {
+            TextureView tv = new TextureView(context);
+            tv.setOpaque(true);
+            tv.setSurfaceTextureListener(this);
+            picture = tv;
+        }
+        picture.setClickable(false);
+        picture.setFocusable(false);
+        int start = surfaceMode ? 1 : LayoutParams.MATCH_PARENT; // see sync()
+        addView(picture, new FrameLayout.LayoutParams(start, start));
         cornerRadius = 12 * context.getResources().getDisplayMetrics().density;
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -127,7 +153,23 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
         // Attached as soon as the stream CAN be had - for the map that attach is what asks AA for
         // it - but drawn only once frames flow, so the card's own text ("Sem navegação ativa",
         // "Conectando…") shows through until then instead of a black box.
-        setAlpha(state == StreamProtocol.STATE_LIVE ? 1f : 0f);
+        boolean live = state == StreamProtocol.STATE_LIVE;
+        if (surfaceMode) {
+            // A SurfaceView cannot fade and punches a hole through the page wherever it is, so it
+            // fills the card only while frames flow. It is NOT made invisible until then: that
+            // destroys its surface, and the camera goes live only once something is attached, so
+            // an invisible one waited forever ("Conectando…", measured on the car 2026-12-03).
+            // A 1x1 hole keeps the surface and shows nothing; Impulse reads the size every frame.
+            int size = live ? LayoutParams.MATCH_PARENT : 1;
+            LayoutParams lp = (LayoutParams) picture.getLayoutParams();
+            if (lp.width != size) {
+                lp.width = size;
+                lp.height = size;
+                picture.setLayoutParams(lp);
+            }
+        } else {
+            setAlpha(live ? 1f : 0f);
+        }
         boolean want = active && !covered && surface != null && state != StreamProtocol.STATE_UNAVAILABLE
                 && android.os.SystemClock.uptimeMillis() >= holdUntil;
         if (want && handle <= 0 && !attaching) {
@@ -161,7 +203,7 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
     void release() {
         if (handle > 0) hub.detach(handle);
         handle = 0;
-        if (surface != null) surface.release();
+        if (surface != null && !surfaceMode) surface.release();
         surface = null;
     }
 
@@ -190,8 +232,31 @@ final class StreamView extends TextureView implements TextureView.SurfaceTexture
         frames++;
     }
 
-    /** Frames a second since the last call, rounded; -1 on the first one. */
+    // SurfaceView mode: the same life cycle as the TextureView's surface.
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        surface = holder.getSurface();
+        sync();
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        // Impulse reads the surface size on every frame.
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        if (handle > 0) hub.detach(handle);
+        handle = 0;
+        surface = null; // owned by the holder: not released here
+    }
+
+    /**
+     * Frames a second since the last call, rounded; -1 on the first one, and always -1 in surface
+     * mode: a SurfaceView reports no frames, so the label stays "–" rather than reading "0 fps".
+     */
     int readFps() {
+        if (surfaceMode) return -1;
         long now = android.os.SystemClock.uptimeMillis();
         long n = frames;
         int fps = fpsFrames < 0 || now <= fpsAt ? -1 : Math.round((n - fpsFrames) * 1000f / (now - fpsAt));

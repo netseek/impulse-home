@@ -14678,12 +14678,14 @@ public final class MainActivity extends Activity {
                 if (w < 2 || h < 2) continue;
                 seen.add(id);
                 StreamView v = streamViews.get(id);
-                if (v != null && !v.stream.equals(stream)) {
+                // "sv": a SurfaceView picture instead of a TextureView (StreamView.surfaceMode).
+                boolean sv = o.optBoolean("sv", false);
+                if (v != null && (!v.stream.equals(stream) || v.surfaceMode != sv)) {
                     removeStreamView(id);
                     v = null;
                 }
                 if (v == null) {
-                    v = new StreamView(this, impulseHub, id, stream, variant, fps);
+                    v = new StreamView(this, impulseHub, id, stream, variant, fps, sv);
                     rootLayout.addView(v, rootLayout.indexOfChild(webView) + 1, new FrameLayout.LayoutParams(w, h));
                     streamViews.put(id, v);
                 }

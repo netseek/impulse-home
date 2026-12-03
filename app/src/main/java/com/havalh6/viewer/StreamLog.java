@@ -79,7 +79,9 @@ final class StreamLog {
                 long frames = v.frames;
                 JSONObject o = new JSONObject().put("id", v.id).put("stream", v.stream)
                         .put("cap", v.maxFps()).put("attached", v.attached()).put("covered", v.isCovered());
-                if (last != null && now > last[1]) o.put("fps", Math.round((frames - last[0]) * 10000f / (now - last[1])) / 10f);
+                // A SurfaceView counts no frames: say so rather than log 0 fps.
+                if (v.surfaceMode) o.put("sv", true);
+                else if (last != null && now > last[1]) o.put("fps", Math.round((frames - last[0]) * 10000f / (now - last[1])) / 10f);
                 lastFrames.put(v.id, new long[] {frames, now});
                 out.put(o);
             }
