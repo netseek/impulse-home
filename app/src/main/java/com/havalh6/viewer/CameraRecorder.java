@@ -77,14 +77,20 @@ final class CameraRecorder {
         return hevc ? 700_000 : 1_200_000;
     }
     static final long SEGMENT_MS = 60_000L;
-    private static final int IFRAME_INTERVAL_S = 2;
+    /** 5 s, was 2: a key frame is most of a still scene's bytes, and a 60 s clip seeks fine on 5. */
+    private static final int IFRAME_INTERVAL_S = 5;
     /** Never fill the card: below this much free space the oldest clips go regardless of policy. */
     private static final long MIN_FREE_BYTES = 400L * 1024 * 1024;
     private static final long TRIP_CHECK_MS = 5_000L;
     private static final long RETRY_MS = 3_000L;
 
     static final int[] DAY_CHOICES = {1, 3, 7, 14, 30};
-    static final int[] MB_CHOICES = {1024, 2048, 5120, 10240, 20480};
+    /** 0 is "Sem limite": clips stay until the card nears full (UNLIMITED_FREE_BYTES free). */
+    static final int[] MB_CHOICES = {512, 1024, 2048, 0};
+    private static final long UNLIMITED_FREE_BYTES = 1024L * 1024 * 1024;
+    /** In trip mode, P must hold this long before recording stops: a P on the way into a
+     *  parking space, then R, is one manoeuvre, not two clips. */
+    static final long PARK_GRACE_MS = 20_000L;
 
     private static final Pattern CLIP = Pattern.compile("cam-\\d{8}-\\d{6}\\.mp4");
     private static final Pattern PART = Pattern.compile("cam-\\d{8}-\\d{6}\\.mp4\\.part");
@@ -146,7 +152,10 @@ final class CameraRecorder {
         prefs = app.getSharedPreferences("h6_recorder", Context.MODE_PRIVATE);
         mode = prefs.getString("mode", MODE_OFF);
         maxDays = pick(prefs.getInt("maxDays", 7), DAY_CHOICES, 7);
-        maxMb = pick(prefs.getInt("maxMb", 2048), MB_CHOICES, 2048);
+        // A larger cap from the old choices (5 / 10 / 20 GB) means "keep a lot": unlimited, so
+        // nobody's clips are pruned by the change of choices.
+        int savedMb = prefs.getInt("maxMb", 2048);
+        maxMb = savedMb > 2048 ? 0 : pick(savedMb, MB_CHOICES, 2048);
         quality = QUALITY_HIGH.equals(prefs.getString("quality", QUALITY_NORMAL)) ? QUALITY_HIGH : QUALITY_NORMAL;
         HandlerThread t = new HandlerThread("h6-rec");
         t.start();
@@ -197,15 +206,38 @@ final class CameraRecorder {
 
     private boolean wanted() {
         if (MODE_MANUAL.equals(mode)) return Boolean.TRUE.equals(manualWant);
-        if (MODE_TRIP.equals(mode)) return manualWant != null ? manualWant : TripRecorder.tripOpen();
+        if (MODE_TRIP.equals(mode)) return manualWant != null ? manualWant : driving();
         return false;
+    }
+
+    /** Trip mode records while a trip is open and the selector is out of P. Before the first
+     *  gear value (none on the bus yet) the trip alone decides, as it did before. */
+    private long parkSince = -1;
+
+    private boolean driving() {
+        if (!TripRecorder.tripOpen()) return false;
+        if (TripRecorder.gear() != TripRecorder.GEAR_PARK) {
+            parkSince = -1;
+            return true;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (parkSince < 0) parkSince = now;
+        return now - parkSince < PARK_GRACE_MS;
+    }
+
+    /** Any thread: the gear moved; re-check now rather than on the next 5 s tick, so a clip
+     *  starts as the car leaves P (reversing out of a space is the part worth having). */
+    static void gearChanged() {
+        CameraRecorder r = instance;
+        if (r != null) r.main.post(r.tripCheck);
     }
 
     /** TRIP mode follows the trip recorder; a new trip (or its end) drops the driver's override. */
     private final Runnable tripCheck = new Runnable() {
         @Override
         public void run() {
-            boolean open = TripRecorder.tripOpen();
+            main.removeCallbacks(this);
+            boolean open = driving();
             if (open != tripWasOpen) {
                 tripWasOpen = open;
                 if (MODE_TRIP.equals(mode)) manualWant = null;
@@ -471,12 +503,13 @@ final class CameraRecorder {
         clips.sort((a, b) -> a.getName().compareTo(b.getName()));
         long total = 0;
         for (File f : clips) total += f.length();
-        long cap = (long) maxMb * 1024 * 1024;
+        long cap = maxMb <= 0 ? Long.MAX_VALUE : (long) maxMb * 1024 * 1024;
+        long floor = maxMb <= 0 ? UNLIMITED_FREE_BYTES : MIN_FREE_BYTES;
         long cutoff = System.currentTimeMillis() - maxDays * 24L * 3600_000L;
         for (File f : clips) {
             boolean old = startOf(f.getName()) < cutoff;
             boolean over = total > cap;
-            boolean full = dir.getUsableSpace() < MIN_FREE_BYTES;
+            boolean full = dir.getUsableSpace() < floor;
             if (!old && !over && !full) break;
             long len = f.length();
             if (f.delete()) {

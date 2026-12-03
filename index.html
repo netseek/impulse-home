@@ -1789,7 +1789,7 @@ window.HavalSplash = (function () {
             <p class="hv-studio-note" lang="pt-BR">{{ recQualityNote }}</p>
             <div class="hv-studio-label">ESPAÇO MÁXIMO</div>
             <div class="hv-studio-chip-row">
-              <sc-for list="{{ recMbItems }}" as="rb" hint-placeholder-count="5"><button type="button" class="{{ rb.cls }}" onClick="{{ rb.onClick }}">{{ rb.label }}</button></sc-for>
+              <sc-for list="{{ recMbItems }}" as="rb" hint-placeholder-count="4"><button type="button" class="{{ rb.cls }}" onClick="{{ rb.onClick }}">{{ rb.label }}</button></sc-for>
             </div>
             <p class="hv-studio-note" lang="pt-BR">{{ recSpaceNote }}</p>
             <p class="hv-studio-note" lang="pt-BR">{{ recPrivacyNote }}</p>
@@ -10667,7 +10667,8 @@ const H6_STUDIO_TABS = ['desktops', 'cards', 'widgets', 'appearance', 'clock', '
 // Layout manager -> Dados: camera recording (CameraRecorder). Choices match CameraRecorder.*_CHOICES.
 const REC_MODES = [['off', 'Desligada'], ['manual', 'Manual'], ['trip', 'Durante as viagens']];
 const REC_DAY_CHOICES = [1, 3, 7, 14, 30];
-const REC_MB_CHOICES = [1024, 2048, 5120, 10240, 20480];
+// CameraRecorder.MB_CHOICES. 0 is Sem limite: the oldest go only when 1 GB of the card is left.
+const REC_MB_CHOICES = [512, 1024, 2048, 0];
 // Layout manager → Cards & widgets explains each half in the driver's language.
 const H6_STUDIO_EXPLAIN_CARDS = 'Toque para adicionar à barra.';
 const H6_STUDIO_EXPLAIN_WIDGETS = 'Escolha o widget e a posição.';
@@ -43546,7 +43547,7 @@ class Component extends DCLogic {
     if (st.error === 'waiting') return 'Aguardando a câmera.';
     if (st.error === 'encoder') return 'O codificador de vídeo falhou; tentando de novo.';
     if (st.error === 'storage') return 'Não foi possível criar a pasta de gravações.';
-    if (st.mode === 'trip') return 'Grava sozinha durante as viagens. Toque em GRAVAR para começar agora.';
+    if (st.mode === 'trip') return 'Grava sozinha durante as viagens, com o câmbio fora do P (para 20 s depois de engatar o P). Toque em GRAVAR para começar agora.';
     return 'Parada. Toque em GRAVAR aqui ou no canto do widget CÂMERA.';
   }
 
@@ -43577,11 +43578,14 @@ class Component extends DCLogic {
         : 'Normal: metade da imagem (864×352), cerca de 0,2 GB por hora.')
         + (st.codec ? ' Gravando em ' + st.codec + '.' : ''),
       recMbItems: REC_MB_CHOICES.map((mb) => ({
-        label: (mb / 1024) + ' GB', cls: chip(st.maxMb === mb),
+        label: mb === 0 ? 'Sem limite' : String(mb / 1024).replace('.', ',') + ' GB', cls: chip(st.maxMb === mb),
         onClick: (ev) => this._setRecorderPolicy({ maxMb: mb }, ev),
       })),
-      recSpaceNote: 'Usando ' + this._fmtBytes(list.usedBytes) + ' de ' + this._fmtBytes((st.maxMb || 0) * 1024 * 1024)
-        + ' · ' + this._fmtBytes(list.freeBytes) + ' livres. As mais antigas saem primeiro.',
+      recSpaceNote: st.maxMb === 0
+        ? 'Usando ' + this._fmtBytes(list.usedBytes) + ' · ' + this._fmtBytes(list.freeBytes)
+          + ' livres. Sem limite: as mais antigas saem só quando restar 1 GB livre.'
+        : 'Usando ' + this._fmtBytes(list.usedBytes) + ' de ' + this._fmtBytes((st.maxMb || 0) * 1024 * 1024)
+          + ' · ' + this._fmtBytes(list.freeBytes) + ' livres. As mais antigas saem primeiro.',
       recItems: items.slice(0, 80).map((c) => {
         const two = (n) => String(n).padStart(2, '0');
         const a = new Date(Number(c.start) || 0);

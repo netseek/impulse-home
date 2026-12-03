@@ -58,12 +58,23 @@ final class TripRecorder implements TripEngine.Listener {
     private static final String IMPULSE_PACKAGE = "br.com.redesurftank.havalshisuku";
     private static final long GPS_MIN_MS = 1_000L;
 
+    /** The selector: 3 is P (index.html CAR_GEAR_PARK). Read only for the camera's trip mode. */
+    static final String KEY_GEAR = "car.basic.gear_status";
+    static final int GEAR_PARK = 3;
+
     private static final Set<String> KEYS = new HashSet<>(Arrays.asList(
             TripEngine.KEY_READY, TripEngine.KEY_SPEED, TripEngine.KEY_ODOMETER,
             TripEngine.KEY_VOLTAGE, TripEngine.KEY_CURRENT, TripEngine.KEY_FUEL_INST,
             TripEngine.KEY_ICE, TripEngine.KEY_FLOW, TripEngine.KEY_FUEL_PCT, TripEngine.KEY_NAV, TripEngine.KEY_SOC,
             RangeLedger.KEY_EV_RANGE,
-            TripSetting.KEY_DRIVE_MODE, TripSetting.KEY_POWER_MODE, TripSetting.KEY_RESERVE, TripSetting.KEY_SOC_TARGET));
+            TripSetting.KEY_DRIVE_MODE, TripSetting.KEY_POWER_MODE, TripSetting.KEY_RESERVE, TripSetting.KEY_SOC_TARGET,
+            KEY_GEAR));
+    /** Newest gear value, -1 before the first. */
+    private static volatile int gear = -1;
+
+    static int gear() {
+        return gear;
+    }
 
     private static TripRecorder instance;
     /** A trip is open right now (TripEngine opened one and has not closed or discarded it). Read
@@ -107,6 +118,13 @@ final class TripRecorder implements TripEngine.Listener {
             String value = intent.getStringExtra("value");
             if (key == null || value == null) return;
             if (!KEYS.contains(key) && !TripEngine.RAW_KEYS.contains(key)) return;
+            if (KEY_GEAR.equals(key)) {
+                try {
+                    gear = Integer.parseInt(value.trim());
+                } catch (NumberFormatException ignored) {}
+                CameraRecorder.gearChanged();
+                return;
+            }
             onSignal(key, value, now());
         }
     };
