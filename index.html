@@ -1189,6 +1189,16 @@ window.HavalSplash = (function () {
             </div>
           </div>
         </sc-if>
+        <sc-if value="{{ stageMapOpen }}" hint-placeholder-val="{{ false }}">
+          <div class="hv-stage-options">
+            <p class="hv-stage-kicker"><span>Detalhes da navegação</span><small>Todos</small></p>
+            <div class="hv-stage-row">
+              <button type="button" class="{{ stageTbtOffClass }}" onClick="{{ stageTbtOff }}">Não</button>
+              <button type="button" class="{{ stageTbtMinClass }}" onClick="{{ stageTbtMin }}">Mínimo</button>
+              <button type="button" class="{{ stageTbtFullClass }}" onClick="{{ stageTbtFull }}">Completo</button>
+            </div>
+          </div>
+        </sc-if>
         <sc-if value="{{ stageStatusOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-stage-options">
             <p class="hv-stage-kicker"><span>Pressão</span><small>Todos</small></p>
@@ -14572,6 +14582,7 @@ class Component extends DCLogic {
       stageRangeOpen: false,
       stageStatusOpen: false,
       stageCameraOpen: false,
+      stageMapOpen: false,
       stageShowEdit: false,
       stageShowResize: false,
       stageShowMove: false,
@@ -14630,6 +14641,13 @@ class Component extends DCLogic {
       stageFps30Class: this._streamFps() === 30 ? 'on' : '',
       stageFps15: stop(() => this._setStreamFps(15)),
       stageFps30: stop(() => this._setStreamFps(30)),
+      stageMapOpen: item.type === 'map' && this._streamWidgetsOffered(),
+      stageTbtOffClass: this._mapTbtMode() === 'off' ? 'on' : '',
+      stageTbtMinClass: this._mapTbtMode() === 'min' ? 'on' : '',
+      stageTbtFullClass: this._mapTbtMode() === 'full' ? 'on' : '',
+      stageTbtOff: stop(() => this._setMapTbtMode('off')),
+      stageTbtMin: stop(() => this._setMapTbtMode('min')),
+      stageTbtFull: stop(() => this._setMapTbtMode('full')),
       stageShowEdit: personal || item.type === 'graphs' || opens || !!streamAct,
       stageShowResize: this._widgetResizeSizes(item).length > 0,
       stageShowMove: this._widgetCanMove(item, side),
@@ -43220,6 +43238,26 @@ class Component extends DCLogic {
     return this._mapHideIdleFlag;
   }
 
+  /**
+   * MAPA hold menu > Detalhes da navegação: the turn over the map while guiding. 'full' (default):
+   * the card laid out like NAVEGAÇÃO; 'min': one small pill; 'off': nothing over the map.
+   */
+  _mapTbtMode() {
+    if (this._mapTbtModeValue == null) {
+      let v = 'full';
+      try { v = localStorage.getItem('h6_mapTbtMode') || 'full'; } catch (e) {}
+      this._mapTbtModeValue = ['off', 'min', 'full'].includes(v) ? v : 'full';
+    }
+    return this._mapTbtModeValue;
+  }
+
+  _setMapTbtMode(mode) {
+    this._mapTbtModeValue = ['off', 'min', 'full'].includes(mode) ? mode : 'full';
+    try { localStorage.setItem('h6_mapTbtMode', this._mapTbtModeValue); } catch (e) {}
+    this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+    this._syncStreamViews();
+  }
+
   _toggleMapHideIdle() {
     this._mapHideIdleFlag = !this._mapHideIdle();
     try { localStorage.setItem('h6_mapHideIdle', this._mapHideIdleFlag ? '1' : '0'); } catch (e) {}
@@ -43811,6 +43849,8 @@ class Component extends DCLogic {
 
   /** The next manoeuvre for the map widget's overlay: {g: glyph path (24 box), d, s}; null when not guiding. */
   _mapTbt() {
+    const mode = this._mapTbtMode();
+    if (mode === 'off') return null;
     const live = this._navLive;
     if (!live || !live.active) return null;
     const family = this._navTurnFamily(live.turn);
@@ -43824,7 +43864,7 @@ class Component extends DCLogic {
     const eta = resolveNavEta(live.eta || '', live.remainingS, new Date()) || '';
     let acc = '';
     try { acc = getComputedStyle(document.getElementById('hv-root')).getPropertyValue('--hv-accent').trim(); } catch (e) {}
-    return { g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s, rem, dur, eta, acc };
+    return { m: mode, g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s, rem, dur, eta, acc };
   }
 
   _syncStreamViews() {

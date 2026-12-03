@@ -15169,7 +15169,9 @@ public final class MainActivity extends Activity {
             String a = tbt.optString("acc", "");
             if (a.startsWith("#")) accent = android.graphics.Color.parseColor(a);
         } catch (IllegalArgumentException ignored) {}
-        String key = g + "|" + d + "|" + s + "|" + rem + "|" + dur + "|" + eta + "|" + accent + "|" + w + "|" + scale;
+        boolean minimal = "min".equals(tbt.optString("m", "full"));
+        String key = (minimal ? "min|" : "full|") + g + "|" + d + "|" + s + "|" + rem + "|" + dur + "|" + eta + "|"
+                + accent + "|" + w + "|" + scale;
         if (card == null) {
             card = new android.widget.LinearLayout(this);
             card.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -15180,7 +15182,11 @@ public final class MainActivity extends Activity {
             rootLayout.addView(card, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         }
-        if (!key.equals(card.getTag())) {
+        if (!key.equals(card.getTag()) && minimal) {
+            card.setTag(key);
+            card.removeAllViews();
+            buildTbtPill(card, g, d, s, rem, dur, eta, w, scale);
+        } else if (!key.equals(card.getTag())) {
             card.setTag(key);
             card.removeAllViews();
             float u = scale; // CSS px -> device px
@@ -15263,6 +15269,56 @@ public final class MainActivity extends Activity {
             lp.topMargin = top + margin;
             card.setLayoutParams(lp);
         }
+    }
+
+    /** Detalhes da navegação > Mínimo: one small pill, arrow + distance + street, the trip under it. */
+    private void buildTbtPill(android.widget.LinearLayout card, String g, String d, String s,
+                              String rem, String dur, String eta, int w, float scale) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xD90B1118);
+        bg.setCornerRadius(18 * scale);
+        card.setBackground(bg);
+        card.setPadding(Math.round(8 * scale), Math.round(6 * scale), Math.round(12 * scale), Math.round(6 * scale));
+        card.setContentDescription("Próxima manobra: " + d + " " + s);
+        android.widget.ImageView arrow = new android.widget.ImageView(this);
+        int icon = Math.round(38 * scale);
+        arrow.setImageDrawable(new TurnGlyph(g, Math.max(2.5f, 2.2f * icon / 24f)));
+        card.addView(arrow, new android.widget.LinearLayout.LayoutParams(icon, icon));
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+        if (!d.isEmpty()) {
+            b.append(d);
+            b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, d.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new android.text.style.RelativeSizeSpan(1.25f), 0, d.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (!s.isEmpty()) b.append(d.isEmpty() ? "" : "   ").append(s);
+        StringBuilder trip = new StringBuilder();
+        for (String part : new String[] {rem, dur, eta.isEmpty() ? "" : "chegada " + eta}) {
+            if (part.isEmpty()) continue;
+            if (trip.length() > 0) trip.append("  ·  ");
+            trip.append(part);
+        }
+        if (trip.length() > 0) {
+            b.append('\n');
+            int from = b.length();
+            b.append(trip);
+            b.setSpan(new android.text.style.RelativeSizeSpan(0.85f), from, b.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new android.text.style.ForegroundColorSpan(0xC8FFFFFF), from, b.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(b);
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * scale);
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setMaxWidth(Math.max(Math.round(80 * scale), w - Math.round(24 * scale) - icon - Math.round(28 * scale)));
+        android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        tl.leftMargin = Math.round(8 * scale);
+        card.addView(t, tl);
     }
 
     private android.widget.TextView tbtText(String s, float px, boolean bold, int color) {
