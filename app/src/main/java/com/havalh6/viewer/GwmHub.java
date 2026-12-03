@@ -1,9 +1,12 @@
 package com.havalh6.viewer;
 
 /**
- * The GWM dock hub: five actions in a card the size of a bottom-left 2×1
- * widget (two columns, the lower row of the 6×2 board). Home opens the
- * BeanTechs app list. Reboot is not a package: Impulse runs it (ImpulseHubClient.reboot).
+ * The GWM dock hub: five actions in one row, in a card the size of a
+ * bottom-left 2×1 widget (two columns, the lower row of the 6×2 board).
+ * Order, names and glyphs follow Impulse's bottom bar v2 app menu
+ * (BottomBarUI APP_MENU_FIXED_SHORTCUTS), so the two hubs read the same.
+ * Início GWM opens the BeanTechs app list. Reboot is not a package: Impulse
+ * runs it (ImpulseHubClient.reboot), after a second tap to confirm.
  */
 public final class GwmHub {
     private GwmHub() {}
@@ -13,18 +16,18 @@ public final class GwmHub {
     public static final String SYSTEM = "com.beantechs.settings";
     public static final String CAR = "com.beantechs.vehiclecenter";
 
+    /** A second tap on Reboot within this window runs it. */
+    public static final long REBOOT_CONFIRM_MS = 3000L;
+
     public static final class Action {
         /** Package to launch, or null for {@link #reboot}. */
         public final String packageName;
         public final String label;
-        /** 0 = top row, 1 = bottom row. */
-        public final int row;
         public final boolean reboot;
 
-        Action(String packageName, String label, int row, boolean reboot) {
+        Action(String packageName, String label, boolean reboot) {
             this.packageName = packageName;
             this.label = label;
-            this.row = row;
             this.reboot = reboot;
         }
     }
@@ -44,14 +47,14 @@ public final class GwmHub {
         }
     }
 
-    /** Top row is home, energy, reboot. Bottom row is system config, car config. */
+    /** Impulse's order: vehicle, settings, energy, GWM home, reboot. */
     public static Action[] actions() {
         return new Action[] {
-            new Action(HOME, "Início", 0, false),
-            new Action(ENERGY, "Energia", 0, false),
-            new Action(null, "Reiniciar", 0, true),
-            new Action(SYSTEM, "Sistema", 1, false),
-            new Action(CAR, "Veículo", 1, false),
+            new Action(CAR, "Veículo", false),
+            new Action(SYSTEM, "Configurações", false),
+            new Action(ENERGY, "Energia", false),
+            new Action(HOME, "Início GWM", false),
+            new Action(null, "Reboot", true),
         };
     }
 
