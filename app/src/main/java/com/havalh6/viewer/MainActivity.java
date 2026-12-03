@@ -15124,18 +15124,19 @@ public final class MainActivity extends Activity {
         String g = tbt.optString("g", "");
         String d = tbt.optString("d", "");
         String s = tbt.optString("s", "");
-        String key = g + "|" + d + "|" + s + "|" + w + "|" + scale;
+        String r = tbt.optString("r", "");
+        String key = g + "|" + d + "|" + s + "|" + r + "|" + w + "|" + scale;
         if (t == null) {
             t = new android.widget.TextView(this);
             t.setTextColor(android.graphics.Color.WHITE);
             t.setClickable(false);
             t.setFocusable(false);
-            t.setSingleLine(true);
+            t.setMaxLines(2);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.setGravity(android.view.Gravity.CENTER_VERTICAL);
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setColor(0xD90B1118);
-            bg.setCornerRadius(999f);
+            bg.setCornerRadius(18 * scale);
             t.setBackground(bg);
             streamTbt.put(v.id, t);
             rootLayout.addView(t, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
@@ -15152,8 +15153,18 @@ public final class MainActivity extends Activity {
                         android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             if (!s.isEmpty()) b.append(d.isEmpty() ? "" : "   ").append(s);
+            if (!r.isEmpty()) {
+                // Trip line: remaining, time, arrival. Smaller and dimmer than the manoeuvre.
+                b.append('\n');
+                int from = b.length();
+                b.append(r);
+                b.setSpan(new android.text.style.RelativeSizeSpan(0.85f), from, b.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                b.setSpan(new android.text.style.ForegroundColorSpan(0xC8FFFFFF), from, b.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             t.setText(b);
-            t.setContentDescription("Próxima manobra: " + d + " " + s);
+            t.setContentDescription("Próxima manobra: " + d + " " + s + (r.isEmpty() ? "" : ". " + r));
             t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * scale);
             int icon = Math.round(38 * scale);
             TurnGlyph glyph = new TurnGlyph(g, Math.max(2.5f, 2.2f * 38f * scale / 24f));

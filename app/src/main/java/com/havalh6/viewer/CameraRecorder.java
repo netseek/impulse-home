@@ -94,6 +94,7 @@ final class CameraRecorder {
 
     private static final Pattern CLIP = Pattern.compile("cam-\\d{8}-\\d{6}\\.mp4");
     private static final Pattern PART = Pattern.compile("cam-\\d{8}-\\d{6}\\.mp4\\.part");
+    private static final Pattern TLM_PART = Pattern.compile("cam-\\d{8}-\\d{6}\\.tlm\\.part");
 
     private static CameraRecorder instance;
 
@@ -483,14 +484,27 @@ final class CameraRecorder {
 
     private static boolean move(File f, boolean keep) {
         File dir = keep ? new File(clipDir(), KEPT_DIR) : clipDir();
-        return (dir.isDirectory() || dir.mkdirs()) && f.renameTo(new File(dir, f.getName()));
+        if (!dir.isDirectory() && !dir.mkdirs()) return false;
+        File tlm = sidecar(f);
+        if (tlm.isFile()) tlm.renameTo(new File(dir, tlm.getName()));
+        return f.renameTo(new File(dir, f.getName()));
+    }
+
+    /** A clip's telemetry (ClipTelemetry): {@code cam-X.mp4} -> {@code cam-X.tlm}, same folder. */
+    static File sidecar(File clip) {
+        String n = clip.getName();
+        return new File(clip.getParentFile(), (n.endsWith(".mp4") ? n.substring(0, n.length() - 4) : n) + ".tlm");
     }
 
     boolean delete(String id) {
         RecordingGroups.Group g = recording(id);
         if (g == null) return false;
         boolean ok = true;
-        for (RecordingGroups.Clip c : g.clips) ok &= fileOf(c).delete();
+        for (RecordingGroups.Clip c : g.clips) {
+            File f = fileOf(c);
+            sidecar(f).delete();
+            ok &= f.delete();
+        }
         return ok;
     }
 
@@ -501,7 +515,7 @@ final class CameraRecorder {
     // ── files (rec thread) ──────────────────────────────────────────────────
 
     private void removeParts() {
-        File[] parts = clipDir().listFiles((d, n) -> PART.matcher(n).matches());
+        File[] parts = clipDir().listFiles((d, n) -> PART.matcher(n).matches() || TLM_PART.matcher(n).matches());
         if (parts == null) return;
         for (File p : parts) {
             if (p.delete()) Log.w(TAG, "removed unfinished " + p.getName());
@@ -524,6 +538,7 @@ final class CameraRecorder {
             boolean full = dir.getUsableSpace() < floor;
             if (!old && !over && !full) break;
             long len = f.length();
+            sidecar(f).delete();
             if (f.delete()) {
                 total -= len;
                 Log.w(TAG, "pruned " + f.getName() + (old ? " (age)" : over ? " (size)" : " (free space)"));
@@ -591,7 +606,8 @@ final class CameraRecorder {
         }
 
         private void openSegment(long ptsUs) {
-            String name = "cam-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".mp4";
+            Date now = new Date();
+            String name = "cam-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now) + ".mp4";
             File f = new File(clipDir(), name + ".part");
             try {
                 MediaMuxer m = new MediaMuxer(f.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -600,6 +616,8 @@ final class CameraRecorder {
                 muxer = m;
                 part = f;
                 segStartUs = ptsUs;
+                ClipTelemetry.get(app).open(new File(clipDir(), sidecar(new File(name)).getName() + ".part"),
+                        name, now.getTime());
                 syncRequested = false;
                 samples = 0;
             } catch (Exception e) {
@@ -628,9 +646,12 @@ final class CameraRecorder {
             File clip = new File(f.getParentFile(), done);
             if (ok && f.renameTo(clip)) {
                 segments++;
+                File dir = keepSession ? new File(clipDir(), KEPT_DIR) : clipDir();
                 if (keepSession) move(clip, true);
+                ClipTelemetry.get(app).close(new File(dir, sidecar(clip).getName()));
             } else {
                 f.delete();
+                ClipTelemetry.get(app).close(null);
             }
             prune();
         }

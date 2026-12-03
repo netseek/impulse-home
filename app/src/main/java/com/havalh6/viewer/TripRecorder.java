@@ -117,6 +117,9 @@ final class TripRecorder implements TripEngine.Listener {
             String key = intent.getStringExtra("key");
             String value = intent.getStringExtra("value");
             if (key == null || value == null) return;
+            // The camera clips' telemetry takes its own, wider set (TelemetryEncoder.SPECS).
+            ClipTelemetry tlm = ClipTelemetry.peek();
+            if (tlm != null) tlm.signal(key, value);
             if (!KEYS.contains(key) && !TripEngine.RAW_KEYS.contains(key)) return;
             if (KEY_GEAR.equals(key)) {
                 try {
@@ -133,6 +136,8 @@ final class TripRecorder implements TripEngine.Listener {
         @Override
         public void onLocationChanged(Location loc) {
             if (loc != null) lastFix = new Location(loc);
+            ClipTelemetry tlm = ClipTelemetry.peek();
+            if (tlm != null) tlm.fix(loc);
             if (engine == null || loc == null) return;
             engine.onLocation(loc.getLatitude(), loc.getLongitude(),
                     loc.hasAltitude() ? loc.getAltitude() : Double.NaN,
@@ -166,6 +171,8 @@ final class TripRecorder implements TripEngine.Listener {
 
     private TripRecorder(Context appContext) {
         this.app = appContext;
+        // Before the receiver: a clip's telemetry starts with every value heard since launch.
+        ClipTelemetry.get(appContext);
         thread = new HandlerThread("h6-trip");
         thread.start();
         worker = new Handler(thread.getLooper());

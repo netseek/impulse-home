@@ -43841,7 +43841,12 @@ class Component extends DCLogic {
     const d = live.distance || formatNavMeters(live.distanceM) || '';
     const s = live.street || this._navTurnLabel(live.turn) || '';
     if (!d && !s) return null;
-    return { g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s };
+    // Second line: what is left of the trip, the same three numbers as the NAVEGAÇÃO card.
+    const rem = formatNavMeters(live.remainingM);
+    const dur = formatNavDuration(live.remainingS);
+    const eta = resolveNavEta(live.eta || '', live.remainingS, new Date());
+    const r = [rem, dur, eta ? 'chegada ' + eta : ''].filter(Boolean).join('  ·  ');
+    return { g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s, r };
   }
 
   _syncStreamViews() {
