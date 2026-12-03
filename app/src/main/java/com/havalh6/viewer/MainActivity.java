@@ -15058,7 +15058,7 @@ public final class MainActivity extends Activity {
         }
         if ("●".equals(text)) {
             // Recording: only a red dot, breathing slowly. It says "recording" and nothing more.
-            int d = Math.round(14 * scale);
+            int d = Math.round(18 * scale);
             android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
             dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
             dot.setColor(0xFFFF3B30);
@@ -15091,7 +15091,7 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
         // The dot is a fixed square: a wrapped TextView keeps a line's height even with no text,
         // which stretched the circle into an upright oval.
-        int size = "●".equals(text) ? Math.round(14 * scale) : FrameLayout.LayoutParams.WRAP_CONTENT;
+        int size = "●".equals(text) ? Math.round(18 * scale) : FrameLayout.LayoutParams.WRAP_CONTENT;
         // Top right (owner, 2026-12-03): the view buttons and the fps label hold the top left, and
         // the Gravações pill the bottom left.
         int right = Math.max(0, rootLayout.getWidth() - (left + w) + margin);
@@ -15155,8 +15155,8 @@ public final class MainActivity extends Activity {
             t.setText(b);
             t.setContentDescription("Próxima manobra: " + d + " " + s);
             t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * scale);
-            int icon = Math.round(28 * scale);
-            TurnGlyph glyph = new TurnGlyph(g, Math.max(2f, 2.4f * scale * 24f / 28f));
+            int icon = Math.round(38 * scale);
+            TurnGlyph glyph = new TurnGlyph(g, Math.max(2.5f, 2.2f * 38f * scale / 24f));
             glyph.setBounds(0, 0, icon, icon);
             t.setCompoundDrawables(glyph, null, null, null);
             t.setCompoundDrawablePadding(Math.round(8 * scale));
