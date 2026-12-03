@@ -43833,6 +43833,17 @@ class Component extends DCLogic {
     return parts.length < 4 || parseFloat(parts[3]) > 0.02;
   }
 
+  /** The next manoeuvre for the map widget's overlay: {g: glyph path (24 box), d, s}; null when not guiding. */
+  _mapTbt() {
+    const live = this._navLive;
+    if (!live || !live.active) return null;
+    const family = this._navTurnFamily(live.turn);
+    const d = live.distance || formatNavMeters(live.distanceM) || '';
+    const s = live.street || this._navTurnLabel(live.turn) || '';
+    if (!d && !s) return null;
+    return { g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s };
+  }
+
   _syncStreamViews() {
     const bridge = window.AppLauncherBridge;
     if (!bridge || typeof bridge.setStreamViews !== 'function') return;
@@ -43889,6 +43900,8 @@ class Component extends DCLogic {
           // Recording: a slowly blinking red dot, nothing else (MainActivity.applyStreamBadge).
           badge: type === 'camera' && recOn ? '●' : '',
           badgeOn: recOn,
+          // MAPA while guiding: the next turn, drawn natively at the top left (owner, 2026-12-03).
+          tbt: type === 'map' ? this._mapTbt() : null,
         });
       }
     }

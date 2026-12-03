@@ -4676,6 +4676,8 @@ public final class MainActivity extends Activity {
     private final java.util.HashMap<String, android.widget.TextView> streamBadges = new java.util.HashMap<>();
     /** The frame rate a picture really gets, top-left, by widget id (the CAMERA hold menu turns it on). */
     private final java.util.HashMap<String, android.widget.TextView> streamFps = new java.util.HashMap<>();
+    /** MAPA: the next turn over the picture, top left (applyStreamTbt). */
+    private final java.util.HashMap<String, android.widget.TextView> streamTbt = new java.util.HashMap<>();
     /** The CÂMERA tap menu: icon buttons over the picture's top-left corner, by widget id. */
     private final java.util.HashMap<String, android.widget.LinearLayout> streamMenus = new java.util.HashMap<>();
     /** Its "● Gravações" pill, bottom-left of the same picture, by widget id. */
@@ -14708,6 +14710,7 @@ public final class MainActivity extends Activity {
                 applyStreamBadge(v, badge, o.optBoolean("badgeOn", false), left, top, w, h, scale);
                 applyStreamFps(v, o.optBoolean("showFps", false), left, top, scale);
                 applyStreamMenu(v, o.optJSONObject("menu"), left, top, w, h, scale);
+                applyStreamTbt(v, o.optJSONObject("tbt"), left, top, w, scale);
             }
         } catch (org.json.JSONException e) {
             Log.w(TAG, "bad stream view list", e);
@@ -14720,6 +14723,8 @@ public final class MainActivity extends Activity {
     private void removeStreamView(String id) {
         android.widget.TextView hint = streamHints.remove(id);
         if (hint != null) rootLayout.removeView(hint);
+        android.widget.TextView tbt = streamTbt.remove(id);
+        if (tbt != null) rootLayout.removeView(tbt);
         android.widget.TextView badge = streamBadges.remove(id);
         if (badge != null) {
             if (badge.getTag() instanceof android.animation.Animator) ((android.animation.Animator) badge.getTag()).cancel();
@@ -15082,21 +15087,149 @@ public final class MainActivity extends Activity {
             b.setPadding(padH, padV, padH, padV);
         }
         b.setVisibility(View.VISIBLE);
-        int margin = Math.round(8 * scale);
+        int margin = Math.round(12 * scale);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
         // The dot is a fixed square: a wrapped TextView keeps a line's height even with no text,
         // which stretched the circle into an upright oval.
         int size = "●".equals(text) ? Math.round(14 * scale) : FrameLayout.LayoutParams.WRAP_CONTENT;
+        // Top right (owner, 2026-12-03): the view buttons and the fps label hold the top left, and
+        // the Gravações pill the bottom left.
         int right = Math.max(0, rootLayout.getWidth() - (left + w) + margin);
-        int bottom = Math.max(0, rootLayout.getHeight() - (top + h) + margin);
-        if (lp.rightMargin != right || lp.bottomMargin != bottom || lp.width != size || lp.height != size) {
+        int topM = Math.max(0, top + margin);
+        if (lp.rightMargin != right || lp.topMargin != topM || lp.width != size || lp.height != size) {
             lp.width = size;
             lp.height = size;
-            lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.END;
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
             lp.rightMargin = right;
-            lp.bottomMargin = bottom;
+            lp.topMargin = topM;
+            lp.bottomMargin = 0;
             b.setLayoutParams(lp);
         }
+    }
+
+    /**
+     * The next turn over a MAPA widget, top left: arrow, distance in bold, street. Native because
+     * the map picture is a native view above the page, so page text under it cannot show.
+     * {@code tbt} is {g: SVG path in a 24 box (the page's NAV_TURN_GLYPHS), d, s}; null hides it.
+     */
+    private void applyStreamTbt(StreamView v, org.json.JSONObject tbt, int left, int top, int w, float scale) {
+        android.widget.TextView t = streamTbt.get(v.id);
+        if (tbt == null || v.isCovered()) {
+            if (t != null) {
+                streamTbt.remove(v.id);
+                rootLayout.removeView(t);
+            }
+            return;
+        }
+        String g = tbt.optString("g", "");
+        String d = tbt.optString("d", "");
+        String s = tbt.optString("s", "");
+        String key = g + "|" + d + "|" + s + "|" + w + "|" + scale;
+        if (t == null) {
+            t = new android.widget.TextView(this);
+            t.setTextColor(android.graphics.Color.WHITE);
+            t.setClickable(false);
+            t.setFocusable(false);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xD90B1118);
+            bg.setCornerRadius(999f);
+            t.setBackground(bg);
+            streamTbt.put(v.id, t);
+            rootLayout.addView(t, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        if (!key.equals(t.getTag())) {
+            t.setTag(key);
+            android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+            if (!d.isEmpty()) {
+                b.append(d);
+                b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, d.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                b.setSpan(new android.text.style.RelativeSizeSpan(1.25f), 0, d.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (!s.isEmpty()) b.append(d.isEmpty() ? "" : "   ").append(s);
+            t.setText(b);
+            t.setContentDescription("Próxima manobra: " + d + " " + s);
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * scale);
+            int icon = Math.round(28 * scale);
+            TurnGlyph glyph = new TurnGlyph(g, Math.max(2f, 2.4f * scale * 24f / 28f));
+            glyph.setBounds(0, 0, icon, icon);
+            t.setCompoundDrawables(glyph, null, null, null);
+            t.setCompoundDrawablePadding(Math.round(8 * scale));
+            int padH = Math.round(12 * scale);
+            int padV = Math.round(6 * scale);
+            t.setPadding(Math.round(8 * scale), padV, padH, padV);
+            t.setMaxWidth(Math.max(Math.round(80 * scale), w - Math.round(24 * scale)));
+        }
+        t.setVisibility(View.VISIBLE);
+        int margin = Math.round(12 * scale);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            lp.leftMargin = left + margin;
+            lp.topMargin = top + margin;
+            t.setLayoutParams(lp);
+        }
+    }
+
+    /** Strokes one of the page's turn glyphs (absolute M / L / C in a 24 box), white with round ends. */
+    static final class TurnGlyph extends android.graphics.drawable.Drawable {
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Matrix m = new android.graphics.Matrix();
+        private final android.graphics.Path drawn = new android.graphics.Path();
+
+        TurnGlyph(String d, float strokePx) {
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setColor(android.graphics.Color.WHITE);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setStrokeWidth(strokePx);
+            parse(d == null ? "" : d, path);
+        }
+
+        static void parse(String d, android.graphics.Path p) {
+            String[] tk = d.trim().split("[\\s,]+");
+            char cmd = 'M';
+            int i = 0;
+            try {
+                while (i < tk.length) {
+                    String s = tk[i];
+                    if (s.isEmpty()) { i++; continue; }
+                    char c = s.charAt(0);
+                    if (Character.isLetter(c)) { cmd = c; i++; continue; }
+                    if (cmd == 'M') { p.moveTo(f(tk[i]), f(tk[i + 1])); i += 2; cmd = 'L'; }
+                    else if (cmd == 'L') { p.lineTo(f(tk[i]), f(tk[i + 1])); i += 2; }
+                    else if (cmd == 'C') {
+                        p.cubicTo(f(tk[i]), f(tk[i + 1]), f(tk[i + 2]), f(tk[i + 3]), f(tk[i + 4]), f(tk[i + 5]));
+                        i += 6;
+                    } else i++;
+                }
+            } catch (RuntimeException ignored) {
+                // A glyph this parser does not know: draw what it got so far.
+            }
+        }
+
+        private static float f(String s) {
+            return Float.parseFloat(s);
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            m.setScale(b.width() / 24f, b.height() / 24f);
+            m.postTranslate(b.left, b.top);
+            path.transform(m, drawn);
+            c.drawPath(drawn, paint);
+        }
+
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** Window visible or not: a hidden window detaches, so Impulse stops drawing (and the camera idles). */
