@@ -210,17 +210,29 @@ final class CameraRecorder {
         return false;
     }
 
-    /** Trip mode records while a trip is open and the selector is out of P. Before the first
-     *  gear value (none on the bus yet) the trip alone decides, as it did before. */
+    /** Trip mode records while a trip is open and the selector is out of P. */
     private long parkSince = -1;
+    /** Out of P seen since this process started: only then does a P get the grace period. */
+    private boolean sawDrive;
+    private final long bornAt = android.os.SystemClock.elapsedRealtime();
+    /** After a restart the gear comes with Impulse's snapshot; until then nothing is known. */
+    private static final long GEAR_WAIT_MS = 15_000L;
 
     private boolean driving() {
         if (!TripRecorder.tripOpen()) return false;
-        if (TripRecorder.gear() != TripRecorder.GEAR_PARK) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        int g = TripRecorder.gear();
+        if (g < 0) {
+            // No gear yet. Measured 2026-12-03: counting that as "out of P" left a 25 s clip in
+            // P after every restart. Wait for it; if the bus never sends one, the trip decides.
+            return now - bornAt >= GEAR_WAIT_MS;
+        }
+        if (g != TripRecorder.GEAR_PARK) {
+            sawDrive = true;
             parkSince = -1;
             return true;
         }
-        long now = android.os.SystemClock.elapsedRealtime();
+        if (!sawDrive) return false; // in P since before we started: nothing to finish
         if (parkSince < 0) parkSince = now;
         return now - parkSince < PARK_GRACE_MS;
     }

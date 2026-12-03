@@ -3616,6 +3616,14 @@ window.HavalSplash = (function () {
     .hv-cam-menu-views button.on { border-color: var(--hv-accent); color: var(--hv-accent); }
     .hv-cam-menu-rec { display: flex; align-items: center; justify-content: center; gap: 8px; align-self: center; }
     .hv-cam-menu-rec svg { width: 22px; height: 22px; color: var(--hv-accent); }
+    /* Scroll fades (_syncScrollFades): a popup's list fades out at whichever edge has more to
+       scroll to. A mask on the scroller itself, so it stays put while the content moves. */
+    .hv-sf-top { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 32px); mask-image: linear-gradient(to bottom, transparent 0, #000 32px); }
+    .hv-sf-bot { -webkit-mask-image: linear-gradient(to top, transparent 0, #000 32px); mask-image: linear-gradient(to top, transparent 0, #000 32px); }
+    .hv-sf-top.hv-sf-bot {
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 32px, #000 calc(100% - 32px), transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0, #000 32px, #000 calc(100% - 32px), transparent 100%);
+    }
     .hv-studio-columns.hv-rec-tab { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); }
     .hv-rec-list { margin: 10px 0 12px; }
     .hv-rec-row {
@@ -10665,6 +10673,13 @@ const CAMERA_TAP_HINT_KEY = 'h6_cameraTapHintSeen';
 const CAMERA_VARIANT_LABELS = { birdseye: '360°', camera: 'Câmera', full: '360° + câmera' };
 const H6_STUDIO_TABS = ['desktops', 'cards', 'widgets', 'appearance', 'clock', 'data'];
 // Layout manager -> Dados: camera recording (CameraRecorder). Choices match CameraRecorder.*_CHOICES.
+// Popup scrollers that get edge fades (_syncScrollFade). Anything that scrolls is covered on
+// its first scroll anyway; this list is for the ones that open already overflowing.
+const SCROLL_FADE_SEL = '.hv-sf, .hv-studio-body, .hv-studio-columns > div, .hv-rec-list, .hv-card-focus, '
+  + '.hv-config-panel, .hv-config-body, .hv-wheel-catalog, .hv-default-app-grid, .hv-first-run-modal, '
+  + '.hv-stage-options, .hv-graph-editor, .hv-widget-picker, .hv-hs-status-cfg, .hv-energy-list, '
+  + '.hv-energy-datapane, .hv-energy-settings, .hv-energy-histdata, .hv-clock-config-gallery, '
+  + '.hv-wallpaper-pop, .hv-hs-roof-pop, .hv-driving-groups, .hv-driving-focus';
 const REC_MODES = [['off', 'Desligada'], ['manual', 'Manual'], ['trip', 'Durante as viagens']];
 const REC_DAY_CHOICES = [1, 3, 7, 14, 30];
 // CameraRecorder.MB_CHOICES. 0 is Sem limite: the oldest go only when 1 GB of the card is left.
@@ -30402,6 +30417,7 @@ class Component extends DCLogic {
   componentDidUpdate() {
     this._setStateCount = (this._setStateCount || 0) + 1;
     this._syncDockIndicators();
+    this._scrollFadesSoon();
     // A popup that just opened must not wait for the 500 ms stream timer to push the native
     // pictures out of its way.
     this._streamViewsSoon();
@@ -30744,6 +30760,13 @@ class Component extends DCLogic {
     // Stream log (MainActivity.appendStreamLog): one line every 10 s while a camera or map widget
     // is up or a recording runs, so a drive leaves a record of where the frames went.
     this._streamLogTimer = setInterval(() => this._logStreams(), 10000);
+    // Scroll fades on every popup: any vertical scroller updates as it scrolls (capture, so the
+    // event is seen from any element), and a pass after each commit catches one that opens
+    // already overflowing.
+    this._onScrollFade = (ev) => { if (ev.target && ev.target.nodeType === 1) this._syncScrollFade(ev.target); };
+    document.addEventListener('scroll', this._onScrollFade, { capture: true, passive: true });
+    window.addEventListener('resize', () => this._scrollFadesSoon());
+    this._scrollFadesSoon();
     this._streamViewsTimer = setInterval(() => {
       this._pollImpulseStreams();
       this._pollRecorder();
@@ -43676,6 +43699,33 @@ class Component extends DCLogic {
     try { localStorage.setItem('h6_cameraShowFps', on ? '1' : '0'); } catch (e) {}
     this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
     this._syncStreamViews();
+  }
+
+  /** After a commit (debounced): every popup scroller gets its fades. A timer, not rAF: rAF is
+   *  dead while the WebView is hidden, and the pass is a handful of queries. */
+  _scrollFadesSoon() {
+    if (this._scrollFadeTimer) return;
+    this._scrollFadeTimer = setTimeout(() => {
+      this._scrollFadeTimer = 0;
+      const els = document.querySelectorAll(SCROLL_FADE_SEL);
+      for (let i = 0; i < els.length; i++) this._syncScrollFade(els[i]);
+    }, 120);
+  }
+
+  /** Fade the top when there is content above, the bottom when there is more below. */
+  _syncScrollFade(el) {
+    if (!el.classList || el === document.documentElement || el === document.body) return;
+    const max = el.scrollHeight - el.clientHeight;
+    let scrolls = max > 4;
+    if (scrolls && !el.classList.contains('hv-sf')) {
+      const oy = getComputedStyle(el).overflowY;
+      scrolls = oy === 'auto' || oy === 'scroll';
+      if (scrolls) el.classList.add('hv-sf');
+    }
+    const top = scrolls && el.scrollTop > 2;
+    const bot = scrolls && el.scrollTop < max - 2;
+    if (el.classList.contains('hv-sf-top') !== top) el.classList.toggle('hv-sf-top', top);
+    if (el.classList.contains('hv-sf-bot') !== bot) el.classList.toggle('hv-sf-bot', bot);
   }
 
   _logStreams() {
