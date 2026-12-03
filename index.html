@@ -1187,11 +1187,6 @@ window.HavalSplash = (function () {
               <button type="button" class="{{ stageFps15Class }}" onClick="{{ stageFps15 }}">15 fps</button>
               <button type="button" class="{{ stageFps30Class }}" onClick="{{ stageFps30 }}">30 fps</button>
             </div>
-            <p class="hv-stage-kicker"><span>Mostrar FPS</span><small>Todos</small></p>
-            <div class="hv-stage-row">
-              <button type="button" class="{{ stageFpsOffClass }}" onClick="{{ stageFpsOff }}">Não</button>
-              <button type="button" class="{{ stageFpsOnClass }}" onClick="{{ stageFpsOn }}">Sim</button>
-            </div>
           </div>
         </sc-if>
         <sc-if value="{{ stageStatusOpen }}" hint-placeholder-val="{{ false }}">
@@ -14614,7 +14609,7 @@ class Component extends DCLogic {
       || item.type === 'driving' || item.type === 'power' || item.type === 'range';
     const personal = item.type === 'profile' || item.type === 'clock';
     // MAPA: hide while no route is guiding (or show it again). CÂMERA: Layout manager > Dados.
-    // CÂMERA's recordings moved to its tap menu; its hold menu keeps Fluidez / Mostrar FPS.
+    // CÂMERA's recordings moved to its tap menu; its hold menu keeps Fluidez.
     const streamAct = item.type === 'map' ? (this._mapHideIdle() ? 'Mostrar sempre' : 'Ocultar sem rota') : '';
     const themeMode = this.state.widgetThemeMode || 'dark';
     const eff = this._effectiveWidgetTheme(this.state);
@@ -14633,12 +14628,8 @@ class Component extends DCLogic {
       stageCameraOpen: item.type === 'camera' && this._streamWidgetsOffered(),
       stageFps15Class: this._streamFps() === 15 ? 'on' : '',
       stageFps30Class: this._streamFps() === 30 ? 'on' : '',
-      stageFpsOffClass: this._cameraShowFps() ? '' : 'on',
-      stageFpsOnClass: this._cameraShowFps() ? 'on' : '',
       stageFps15: stop(() => this._setStreamFps(15)),
       stageFps30: stop(() => this._setStreamFps(30)),
-      stageFpsOff: stop(() => this._setCameraShowFps(false)),
-      stageFpsOn: stop(() => this._setCameraShowFps(true)),
       stageShowEdit: personal || item.type === 'graphs' || opens || !!streamAct,
       stageShowResize: this._widgetResizeSizes(item).length > 0,
       stageShowMove: this._widgetCanMove(item, side),
@@ -43693,21 +43684,6 @@ class Component extends DCLogic {
     return this._streamFpsValue;
   }
 
-  /** CÂMERA hold menu > Mostrar FPS: the rate each picture really gets, drawn natively over it. */
-  _cameraShowFps() {
-    if (this._cameraShowFpsFlag == null) {
-      try { this._cameraShowFpsFlag = localStorage.getItem('h6_cameraShowFps') === '1'; } catch (e) { this._cameraShowFpsFlag = false; }
-    }
-    return this._cameraShowFpsFlag;
-  }
-
-  _setCameraShowFps(on) {
-    this._cameraShowFpsFlag = !!on;
-    try { localStorage.setItem('h6_cameraShowFps', on ? '1' : '0'); } catch (e) {}
-    this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
-    this._syncStreamViews();
-  }
-
   /** After a commit (debounced): every popup scroller gets its fades. A timer, not rAF: rAF is
    *  dead while the WebView is hidden, and the pass is a handful of queries. */
   _scrollFadesSoon() {
@@ -43841,12 +43817,14 @@ class Component extends DCLogic {
     const d = live.distance || formatNavMeters(live.distanceM) || '';
     const s = live.street || this._navTurnLabel(live.turn) || '';
     if (!d && !s) return null;
-    // Second line: what is left of the trip, the same three numbers as the NAVEGAÇÃO card.
-    const rem = formatNavMeters(live.remainingM);
-    const dur = formatNavDuration(live.remainingS);
-    const eta = resolveNavEta(live.eta || '', live.remainingS, new Date());
-    const r = [rem, dur, eta ? 'chegada ' + eta : ''].filter(Boolean).join('  ·  ');
-    return { g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s, r };
+    // What is left of the trip: the same three numbers as the NAVEGAÇÃO card, which the native
+    // card copies in layout and colour (MainActivity.applyStreamTbt).
+    const rem = formatNavMeters(live.remainingM) || '';
+    const dur = formatNavDuration(live.remainingS) || '';
+    const eta = resolveNavEta(live.eta || '', live.remainingS, new Date()) || '';
+    let acc = '';
+    try { acc = getComputedStyle(document.getElementById('hv-root')).getPropertyValue('--hv-accent').trim(); } catch (e) {}
+    return { g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s, rem, dur, eta, acc };
   }
 
   _syncStreamViews() {
@@ -43891,9 +43869,8 @@ class Component extends DCLogic {
           // SurfaceView picture (StreamView.surfaceMode), camera only: the idle MAPA draws in the
           // page under its picture, and a SurfaceView would punch a hole through it.
           sv: type === 'camera' && this._streamSurface(),
-          // Off while the tap menu holds the same corner.
-          showFps: type === 'camera' && this._streamState('camera') === STREAM_STATE_LIVE && this._cameraShowFps()
-            && this.state.cameraMenuId !== item.id,
+          // No fps label (owner, 2026-12-03): a SurfaceView reports no frames, and counting them
+          // would mean the TextureView this app's CPU was just freed from.
           // Under a popup the view is kept but hidden and detached (StreamView.setCovered), so it
           // comes back without re-creating its surface when the popup closes.
           hidden: this._streamCardCovered(el, r),

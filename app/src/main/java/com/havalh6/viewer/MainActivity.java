@@ -4649,7 +4649,6 @@ public final class MainActivity extends Activity {
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<String> packageIconMiss =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private MotionTrailLayout projectionItem;
     /** OEM settings; its MAIN activity opens on the phone "Conectar" page. */
     private static final String PHONE_CONNECT_PACKAGE = "com.beantechs.settings";
     /** Waiting for Impulse to resolve a projection display task id. */
@@ -4677,7 +4676,7 @@ public final class MainActivity extends Activity {
     /** The frame rate a picture really gets, top-left, by widget id (the CAMERA hold menu turns it on). */
     private final java.util.HashMap<String, android.widget.TextView> streamFps = new java.util.HashMap<>();
     /** MAPA: the next turn over the picture, top left (applyStreamTbt). */
-    private final java.util.HashMap<String, android.widget.TextView> streamTbt = new java.util.HashMap<>();
+    private final java.util.HashMap<String, android.widget.LinearLayout> streamTbt = new java.util.HashMap<>();
     /** The CÂMERA tap menu: icon buttons over the picture's top-left corner, by widget id. */
     private final java.util.HashMap<String, android.widget.LinearLayout> streamMenus = new java.util.HashMap<>();
     /** Its "● Gravações" pill, bottom-left of the same picture, by widget id. */
@@ -8817,11 +8816,8 @@ public final class MainActivity extends Activity {
         }
 
         // Uniform spacing: every dock tile uses makeDockItem's rightMargin.
-        // Order only: projection (AA/CarPlay) → GWM hub → recents → remaining apps.
-        projectionItem = makeDockItem(itemWidthPx, iconSizePx, density);
-        projectionItem.setVisibility(View.GONE);
-        iconsLayout.addView(projectionItem);
-        launcherItems.add(projectionItem);
+        // Order only: GWM hub → recents → remaining apps. No AA/CarPlay tile: the
+        // workspace card already carries its own projection button.
 
         for (int i = 0; i < PINNED_PACKAGES.length; i++) {
             String pkg = PINNED_PACKAGES[i];
@@ -8899,11 +8895,7 @@ public final class MainActivity extends Activity {
         bindRecentSlots(pm, apps);
 
         projectionPresence = new ProjectionPresence(this, mainHandler, mediaNowPlaying);
-        projectionPresence.start(kind -> {
-            bindProjectionSlot(kind);
-            updateWorkspaceProjectionSlot(kind);
-        });
-        bindProjectionSlot(projectionPresence.current());
+        projectionPresence.start(kind -> updateWorkspaceProjectionSlot(kind));
 
         launcherIconsLayout = iconsLayout;
 
@@ -14366,7 +14358,8 @@ public final class MainActivity extends Activity {
         int boardB = Math.max(boardT + 1, left.bottom);
         int gap = Math.round(8f * density);
         GwmHub.Cell cell = GwmHub.cardRect(boardL, boardT, boardR, boardB, gap);
-        int minW = Math.round(280 * density);
+        // Five tiles in one row: "Configurações" needs ~84dp to stay on one line.
+        int minW = Math.round(444 * density);
         int minH = Math.round(140 * density);
         if (cell.width >= minW && cell.height >= minH) return cell;
         int width = Math.max(minW, cell.width);
@@ -14400,13 +14393,12 @@ public final class MainActivity extends Activity {
         box.setPadding(pad, Math.round(8 * d), pad, pad);
         box.addView(makeGwmHubHeader(d));
 
-        android.widget.LinearLayout top = makeGwmHubRow(d);
-        android.widget.LinearLayout bottom = makeGwmHubRow(d);
+        // One row of five, like Impulse's bottom bar v2 app menu.
+        android.widget.LinearLayout row = makeGwmHubRow(d);
         for (GwmHub.Action action : GwmHub.actions()) {
-            (action.row == 0 ? top : bottom).addView(makeGwmHubTile(action, d));
+            row.addView(makeGwmHubTile(action, d));
         }
-        box.addView(top);
-        box.addView(bottom);
+        box.addView(row);
 
         android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 box, cell.width, cell.height, true);
@@ -14479,41 +14471,71 @@ public final class MainActivity extends Activity {
     private View makeGwmHubTile(GwmHub.Action action, float d) {
         boolean ready = action.reboot
                 || (hubPackageBound(action.packageName) && !isUserHidden(action.packageName));
+        // Impulse bottom bar v2 style (AppMenuFixedShortcuts): a borderless tile, the GWM
+        // logo in its own colours for Veículo / Configurações / Início GWM, a theme-tinted
+        // glyph for Energia and Reboot, one short label under it.
         android.widget.LinearLayout tile = new android.widget.LinearLayout(this);
         tile.setOrientation(android.widget.LinearLayout.VERTICAL);
         tile.setGravity(android.view.Gravity.CENTER);
         int pad = Math.round(6 * d);
-        tile.setPadding(pad, pad, pad, pad);
-        tile.setBackground(makeQuickMenuItemBackground(false, false, d));
+        tile.setPadding(Math.round(2 * d), pad, Math.round(2 * d), pad);
+        android.graphics.drawable.GradientDrawable normalBg = new android.graphics.drawable.GradientDrawable();
+        normalBg.setCornerRadius(12f * d);
+        normalBg.setColor(0x00000000);
+        android.graphics.drawable.GradientDrawable pressedBg = new android.graphics.drawable.GradientDrawable();
+        pressedBg.setCornerRadius(12f * d);
+        pressedBg.setColor(0x402196F3);
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_pressed }, pressedBg);
+        states.addState(new int[0], normalBg);
+        tile.setBackground(states);
         tile.setClickable(true);
         tile.setFocusable(true);
         if (!ready) tile.setAlpha(0.4f);
         android.widget.LinearLayout.LayoutParams lp =
                 new android.widget.LinearLayout.LayoutParams(
                         0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-        int gap = Math.round(4 * d);
+        int gap = Math.round(2 * d);
         lp.setMargins(gap, 0, gap, 0);
         tile.setLayoutParams(lp);
 
+        boolean logo = !action.reboot && !GwmHub.ENERGY.equals(action.packageName);
+        FrameLayout iconBox = new FrameLayout(this);
+        int boxPx = Math.round(44 * d);
+        tile.addView(iconBox, new android.widget.LinearLayout.LayoutParams(boxPx, boxPx));
         android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        iv.setImageDrawable(gwmHubIcon(action));
-        int icon = Math.round(28 * d);
-        tile.addView(iv, new android.widget.LinearLayout.LayoutParams(icon, icon));
+        iv.setImageDrawable(gwmHubIcon(action, dockLabelColor()));
+        int iconPx = Math.round((logo ? 40 : 30) * d);
+        iconBox.addView(iv, new FrameLayout.LayoutParams(iconPx, iconPx, android.view.Gravity.CENTER));
 
         android.widget.TextView label = new android.widget.TextView(this);
         label.setText(action.label);
         label.setTextColor(dockLabelColor());
-        label.setTextSize(18f);
+        label.setTextSize(13f);
+        label.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.NORMAL));
         label.setGravity(android.view.Gravity.CENTER);
-        label.setMaxLines(2);
+        label.setSingleLine(true);
         label.setEllipsize(android.text.TextUtils.TruncateAt.END);
         android.widget.LinearLayout.LayoutParams labelLp =
                 new android.widget.LinearLayout.LayoutParams(
                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        labelLp.topMargin = Math.round(4 * d);
+        labelLp.topMargin = Math.round(2 * d);
         tile.addView(label, labelLp);
+
+        // Reboot is one stray tap away in a moving car: the first tap arms it (red,
+        // "Confirmar?"), a second within GwmHub.REBOOT_CONFIRM_MS runs it. Same as Impulse.
+        final boolean[] armed = { false };
+        final int armedColor = 0xFFFF8A80;
+        final Runnable disarm = () -> {
+            armed[0] = false;
+            normalBg.setColor(0x00000000);
+            label.setText(action.label);
+            label.setTextColor(dockLabelColor());
+            iv.setImageDrawable(gwmHubIcon(action, dockLabelColor()));
+        };
 
         tile.setOnClickListener(v -> {
             if (!ready) {
@@ -14523,34 +14545,47 @@ public final class MainActivity extends Activity {
                 }
                 return;
             }
+            if (action.reboot) {
+                if (!armed[0]) {
+                    armed[0] = true;
+                    normalBg.setColor(0x47E05252);
+                    label.setText("Confirmar?");
+                    label.setTextColor(armedColor);
+                    iv.setImageDrawable(gwmHubIcon(action, armedColor));
+                    tile.removeCallbacks(disarm);
+                    tile.postDelayed(disarm, GwmHub.REBOOT_CONFIRM_MS);
+                    return;
+                }
+                tile.removeCallbacks(disarm);
+                dismissGwmHubMenu();
+                rebootViaImpulse();
+                return;
+            }
             dismissGwmHubMenu();
-            if (action.reboot) rebootViaImpulse();
-            else launchAppForPackage(action.packageName, action.label);
+            launchAppForPackage(action.packageName, action.label);
         });
         return tile;
     }
 
-    /** Glyph for a hub tile. Energy keeps its own colour; the rest follow the theme. */
-    private Drawable gwmHubIcon(GwmHub.Action action) {
+    /**
+     * Glyph for a hub tile, as Impulse draws it: the GWM logo (ic_gwm_shortcut, Impulse's
+     * plate-less ic_gwm) for the three OEM apps, a bolt for Energia and a restart arrow for
+     * Reboot. All white in Impulse; here tinted {@code tint} so the light dock theme reads.
+     */
+    private Drawable gwmHubIcon(GwmHub.Action action, int tint) {
         int res;
-        boolean tint = true;
         if (action.reboot) {
             res = R.drawable.ic_hub_reboot;
-        } else if (GwmHub.HOME.equals(action.packageName)) {
-            res = R.drawable.ic_hub_home;
         } else if (GwmHub.ENERGY.equals(action.packageName)) {
-            res = R.drawable.ic_energy_assistant;
-            tint = false;
-        } else if (GwmHub.SYSTEM.equals(action.packageName)) {
-            res = R.drawable.ic_sub_settings;
+            res = R.drawable.ic_sub_bolt;
         } else {
-            res = R.drawable.ic_sub_haval;
+            res = R.drawable.ic_gwm_shortcut;
         }
         Drawable drawn = null;
         try { drawn = getDrawable(res); } catch (Exception ignored) {}
-        if (drawn != null && tint) {
+        if (drawn != null) {
             drawn = drawn.mutate();
-            drawn.setColorFilter(dockLabelColor(), PorterDuff.Mode.SRC_IN);
+            drawn.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
         }
         return drawn;
     }
@@ -14723,7 +14758,7 @@ public final class MainActivity extends Activity {
     private void removeStreamView(String id) {
         android.widget.TextView hint = streamHints.remove(id);
         if (hint != null) rootLayout.removeView(hint);
-        android.widget.TextView tbt = streamTbt.remove(id);
+        android.widget.LinearLayout tbt = streamTbt.remove(id);
         if (tbt != null) rootLayout.removeView(tbt);
         android.widget.TextView badge = streamBadges.remove(id);
         if (badge != null) {
@@ -15108,83 +15143,140 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * The next turn over a MAPA widget, top left: arrow, distance in bold, street. Native because
-     * the map picture is a native view above the page, so page text under it cannot show.
-     * {@code tbt} is {g: SVG path in a 24 box (the page's NAV_TURN_GLYPHS), d, s}; null hides it.
+     * The next turn over a MAPA widget, top left, laid out like the NAVEGAÇÃO card on the bottom
+     * row: the arrow over the distance in the accent colour, then the street and the trip
+     * (Restante / Tempo / Chegada). Native because the map picture is a native view above the
+     * page, so page markup under it cannot show. {@code tbt}: {g: SVG path in a 24 box (the page's
+     * NAV_TURN_GLYPHS), d, s, rem, dur, eta, acc: "#rrggbb"}; null hides it.
      */
     private void applyStreamTbt(StreamView v, org.json.JSONObject tbt, int left, int top, int w, float scale) {
-        android.widget.TextView t = streamTbt.get(v.id);
+        android.widget.LinearLayout card = streamTbt.get(v.id);
         if (tbt == null || v.isCovered()) {
-            if (t != null) {
+            if (card != null) {
                 streamTbt.remove(v.id);
-                rootLayout.removeView(t);
+                rootLayout.removeView(card);
             }
             return;
         }
         String g = tbt.optString("g", "");
         String d = tbt.optString("d", "");
         String s = tbt.optString("s", "");
-        String r = tbt.optString("r", "");
-        String key = g + "|" + d + "|" + s + "|" + r + "|" + w + "|" + scale;
-        if (t == null) {
-            t = new android.widget.TextView(this);
-            t.setTextColor(android.graphics.Color.WHITE);
-            t.setClickable(false);
-            t.setFocusable(false);
-            t.setMaxLines(2);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(0xD90B1118);
-            bg.setCornerRadius(18 * scale);
-            t.setBackground(bg);
-            streamTbt.put(v.id, t);
-            rootLayout.addView(t, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
+        String rem = tbt.optString("rem", "");
+        String dur = tbt.optString("dur", "");
+        String eta = tbt.optString("eta", "");
+        int accent = 0xFF2AA7B7;
+        try {
+            String a = tbt.optString("acc", "");
+            if (a.startsWith("#")) accent = android.graphics.Color.parseColor(a);
+        } catch (IllegalArgumentException ignored) {}
+        String key = g + "|" + d + "|" + s + "|" + rem + "|" + dur + "|" + eta + "|" + accent + "|" + w + "|" + scale;
+        if (card == null) {
+            card = new android.widget.LinearLayout(this);
+            card.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            card.setClickable(false);
+            card.setFocusable(false);
+            streamTbt.put(v.id, card);
+            rootLayout.addView(card, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         }
-        if (!key.equals(t.getTag())) {
-            t.setTag(key);
-            android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+        if (!key.equals(card.getTag())) {
+            card.setTag(key);
+            card.removeAllViews();
+            float u = scale; // CSS px -> device px
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xEB161E28);
+            bg.setCornerRadius(20 * u);
+            bg.setStroke(Math.max(1, Math.round(u)), 0x1FFFFFFF);
+            card.setBackground(bg);
+            int padH = Math.round(20 * u);
+            int padV = Math.round(14 * u);
+            card.setPadding(padH, padV, Math.round(24 * u), padV);
+            card.setContentDescription("Próxima manobra: " + d + " " + s);
+
+            // Left: the arrow over the distance.
+            android.widget.LinearLayout man = new android.widget.LinearLayout(this);
+            man.setOrientation(android.widget.LinearLayout.VERTICAL);
+            man.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            android.widget.ImageView arrow = new android.widget.ImageView(this);
+            int icon = Math.round(52 * u);
+            TurnGlyph glyph = new TurnGlyph(g, 2.2f * icon / 24f);
+            glyph.setColor(accent);
+            arrow.setImageDrawable(glyph);
+            man.addView(arrow, new android.widget.LinearLayout.LayoutParams(icon, icon));
             if (!d.isEmpty()) {
-                b.append(d);
-                b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, d.length(),
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                b.setSpan(new android.text.style.RelativeSizeSpan(1.25f), 0, d.length(),
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                android.widget.TextView dist = tbtText(d, 22 * u, true, 0xFFFFFFFF);
+                android.widget.LinearLayout.LayoutParams dl = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                dl.topMargin = Math.round(4 * u);
+                man.addView(dist, dl);
             }
-            if (!s.isEmpty()) b.append(d.isEmpty() ? "" : "   ").append(s);
-            if (!r.isEmpty()) {
-                // Trip line: remaining, time, arrival. Smaller and dimmer than the manoeuvre.
-                b.append('\n');
-                int from = b.length();
-                b.append(r);
-                b.setSpan(new android.text.style.RelativeSizeSpan(0.85f), from, b.length(),
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                b.setSpan(new android.text.style.ForegroundColorSpan(0xC8FFFFFF), from, b.length(),
-                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            card.addView(man);
+
+            // Right: the street, then the trip.
+            android.widget.LinearLayout text = new android.widget.LinearLayout(this);
+            text.setOrientation(android.widget.LinearLayout.VERTICAL);
+            android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            tl.leftMargin = Math.round(22 * u);
+            int maxText = Math.max(Math.round(120 * u), w - Math.round(24 * u) - padH - Math.round(24 * u)
+                    - icon - Math.round(22 * u));
+            if (!s.isEmpty()) {
+                android.widget.TextView street = tbtText(s, 26 * u, true, 0xFFFFFFFF);
+                // Its own text width, capped: left to WRAP_CONTENT the column took the metric
+                // row's width and cut "Rua Doutor Armando Lopes" at 242 px of ~430 (on the car).
+                int tw = (int) Math.ceil(street.getPaint().measureText(s)) + 2;
+                text.addView(street, new android.widget.LinearLayout.LayoutParams(Math.min(tw, maxText),
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
             }
-            t.setText(b);
-            t.setContentDescription("Próxima manobra: " + d + " " + s + (r.isEmpty() ? "" : ". " + r));
-            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * scale);
-            int icon = Math.round(38 * scale);
-            TurnGlyph glyph = new TurnGlyph(g, Math.max(2.5f, 2.2f * 38f * scale / 24f));
-            glyph.setBounds(0, 0, icon, icon);
-            t.setCompoundDrawables(glyph, null, null, null);
-            t.setCompoundDrawablePadding(Math.round(8 * scale));
-            int padH = Math.round(12 * scale);
-            int padV = Math.round(6 * scale);
-            t.setPadding(Math.round(8 * scale), padV, padH, padV);
-            t.setMaxWidth(Math.max(Math.round(80 * scale), w - Math.round(24 * scale)));
+            android.widget.LinearLayout metrics = new android.widget.LinearLayout(this);
+            metrics.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            String[][] cols = {{rem, "Restante"}, {dur, "Tempo"}, {eta, "Chegada"}};
+            boolean first = true;
+            for (String[] c : cols) {
+                if (c[0].isEmpty()) continue;
+                android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+                col.setOrientation(android.widget.LinearLayout.VERTICAL);
+                boolean isEta = "Chegada".equals(c[1]);
+                col.addView(tbtText(c[0], 22 * u, true, isEta ? accent : 0xFFFFFFFF));
+                col.addView(tbtText(c[1], 13 * u, false, 0xFFC7D1DB));
+                android.widget.LinearLayout.LayoutParams cl = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (!first) cl.leftMargin = Math.round(24 * u);
+                first = false;
+                metrics.addView(col, cl);
+            }
+            if (metrics.getChildCount() > 0) {
+                android.widget.LinearLayout.LayoutParams ml = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                ml.topMargin = Math.round(8 * u);
+                text.addView(metrics, ml);
+            }
+            card.addView(text, tl);
         }
-        t.setVisibility(View.VISIBLE);
+        card.setVisibility(View.VISIBLE);
         int margin = Math.round(12 * scale);
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
         if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
             lp.leftMargin = left + margin;
             lp.topMargin = top + margin;
-            t.setLayoutParams(lp);
+            card.setLayoutParams(lp);
         }
+    }
+
+    private android.widget.TextView tbtText(String s, float px, boolean bold, int color) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
+        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setIncludeFontPadding(false);
+        t.setClickable(false);
+        t.setFocusable(false);
+        return t;
     }
 
     /** Strokes one of the page's turn glyphs (absolute M / L / C in a 24 box), white with round ends. */
@@ -15201,6 +15293,11 @@ public final class MainActivity extends Activity {
             paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
             paint.setStrokeWidth(strokePx);
             parse(d == null ? "" : d, path);
+        }
+
+        void setColor(int c) {
+            paint.setColor(c);
+            invalidateSelf();
         }
 
         static void parse(String d, android.graphics.Path p) {
@@ -15321,17 +15418,6 @@ public final class MainActivity extends Activity {
             item.setTranslationX(0f);
             item.setTrailPx(0f);
         }
-    }
-
-    private void bindProjectionSlot(ProjectionPresence.Kind kind) {
-        if (projectionItem == null) return;
-        if (kind == null || kind == ProjectionPresence.Kind.NONE) {
-            projectionItem.setVisibility(View.GONE);
-            return;
-        }
-        Drawable icon = projectionPresence != null ? projectionPresence.iconFor(kind) : null;
-        String label = projectionPresence != null ? projectionPresence.labelFor(kind) : "";
-        bindDockItem(projectionItem, icon, label, v -> launchProjection(kind));
     }
 
     private void bindRecentSlots(PackageManager pm, List<ResolveInfo> apps) {
