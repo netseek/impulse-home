@@ -61,7 +61,8 @@ H.boot = async function (theme, bounds, bg) {
   document.body.classList.remove('hv-boot', 'hv-splash-up');
   let st = document.getElementById('snap-style');
   if (!st) { st = document.createElement('style'); st.id = 'snap-style'; document.head.appendChild(st); }
-  st.textContent = '.hv-wallpaper,.hv-canvas-host{visibility:hidden!important}'
+  // #hv-splash: a run of one surface shoots before the boot video ends.
+  st.textContent = '.hv-wallpaper,.hv-canvas-host,#hv-splash{visibility:hidden!important}'
     + 'html,body,#hv-root{background:' + bg + '!important}'
     + '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition:none!important}';
   a.applyShellLayout({ mode: 'appCar', splitRatio: '50', right: 'idle', left: false,
@@ -80,7 +81,9 @@ H.theme = function (theme) {
 H.reset = function () {
   const a = window.__app;
   if (a._hsRoofPopOpen) a._setRoofLevelPopup(false);
-  a.setState({ graphEditId: null, focusedCardType: null, desktopStudioOpen: false, widgetPickerStep: null, widgetPlaceType: null,
+  // The first-run vehicle picker would sit over every popup: mark the check done.
+  a._firstRunChecked = true;
+  a.setState({ firstRunSetupOpen: false, graphEditId: null, focusedCardType: null, desktopStudioOpen: false, widgetPickerStep: null, widgetPlaceType: null,
     widgetPlaceW: 0, widgetPlaceH: 0, widgetMenuId: null, panelOpen: false, activeGroup: null,
     wallpaperPopupOpen: false, configExpanded: false, error: null, loading: false });
 };
@@ -238,6 +241,8 @@ function serve() {
 
 // ------------------------------------------------------------------ chrome
 function findChrome() {
+  // An explicit path is trusted: chrome.exe --version on Windows can outlast the 5 s probe.
+  if (process.env.CHROME_BIN && fs.existsSync(process.env.CHROME_BIN)) return process.env.CHROME_BIN;
   const candidates = process.env.CHROME_BIN ? [process.env.CHROME_BIN]
     : ['google-chrome', 'chromium', 'chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
   const found = candidates.find((c) => {
@@ -256,8 +261,9 @@ async function launch(url, width, height) {
   let port;
   for (let i = 0; i < 100 && !port; i++) {
     const f = path.join(dir, 'DevToolsActivePort');
-    if (fs.existsSync(f)) port = fs.readFileSync(f, 'utf8').split('\n')[0];
-    else await sleep(100);
+    // On Windows Chrome can still hold the file open (EBUSY) or have written it half way.
+    try { if (fs.existsSync(f)) port = fs.readFileSync(f, 'utf8').split('\n')[0].trim() || undefined; } catch {}
+    if (!port) await sleep(100);
   }
   if (!port) throw new Error('Chrome did not expose a DevTools port');
   const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
