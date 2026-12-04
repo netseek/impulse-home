@@ -1195,7 +1195,9 @@ window.HavalSplash = (function () {
             <div class="hv-stage-row">
               <button type="button" class="{{ stageTbtOffClass }}" onClick="{{ stageTbtOff }}">Não</button>
               <button type="button" class="{{ stageTbtMinClass }}" onClick="{{ stageTbtMin }}">Mínimo</button>
-              <button type="button" class="{{ stageTbtFullClass }}" onClick="{{ stageTbtFull }}">Completo</button>
+              <sc-if value="{{ stageTbtFullShow }}" hint-placeholder-val="{{ false }}">
+                <button type="button" class="{{ stageTbtFullClass }}" onClick="{{ stageTbtFull }}">Completo</button>
+              </sc-if>
             </div>
           </div>
         </sc-if>
@@ -14672,12 +14674,13 @@ class Component extends DCLogic {
       stageFps15: stop(() => this._setStreamFps(15)),
       stageFps30: stop(() => this._setStreamFps(30)),
       stageMapOpen: item.type === 'map' && this._streamWidgetsOffered(),
-      stageTbtOffClass: this._mapTbtMode() === 'off' ? 'on' : '',
-      stageTbtMinClass: this._mapTbtMode() === 'min' ? 'on' : '',
-      stageTbtFullClass: this._mapTbtMode() === 'full' ? 'on' : '',
-      stageTbtOff: stop(() => this._setMapTbtMode('off')),
-      stageTbtMin: stop(() => this._setMapTbtMode('min')),
-      stageTbtFull: stop(() => this._setMapTbtMode('full')),
+      stageTbtOffClass: this._mapTbtMode(item) === 'off' ? 'on' : '',
+      stageTbtMinClass: this._mapTbtMode(item) === 'min' ? 'on' : '',
+      stageTbtFullClass: this._mapTbtMode(item) === 'full' ? 'on' : '',
+      stageTbtFullShow: !this._mapTbtSmall(item),
+      stageTbtOff: stop(() => this._setMapTbtMode('off', item)),
+      stageTbtMin: stop(() => this._setMapTbtMode('min', item)),
+      stageTbtFull: stop(() => this._setMapTbtMode('full', item)),
       stageShowEdit: personal || item.type === 'graphs' || opens || !!streamAct,
       stageShowResize: this._widgetResizeSizes(item).length > 0,
       stageShowMove: this._widgetCanMove(item, side),
@@ -43272,18 +43275,34 @@ class Component extends DCLogic {
    * MAPA hold menu > Detalhes da navegação: the turn over the map while guiding. 'full' (default):
    * the card laid out like NAVEGAÇÃO; 'min': one small pill; 'off': nothing over the map.
    */
-  _mapTbtMode() {
-    if (this._mapTbtModeValue == null) {
-      let v = 'full';
-      try { v = localStorage.getItem('h6_mapTbtMode') || 'full'; } catch (e) {}
-      this._mapTbtModeValue = ['off', 'min', 'full'].includes(v) ? v : 'full';
-    }
-    return this._mapTbtModeValue;
+  // A 1x1 MAPA has no room for the full card: there it is Não / Mínimo only, default Mínimo, and
+  // it keeps its own choice (h6_mapTbtModeSmall) so picking Mínimo there does not shrink the card
+  // on the bigger maps, which default to Completo.
+  _mapTbtSmall(item) {
+    return !!item && (item.w || 1) <= 1 && (item.h || 1) <= 1;
   }
 
-  _setMapTbtMode(mode) {
-    this._mapTbtModeValue = ['off', 'min', 'full'].includes(mode) ? mode : 'full';
-    try { localStorage.setItem('h6_mapTbtMode', this._mapTbtModeValue); } catch (e) {}
+  _mapTbtMode(item) {
+    const small = this._mapTbtSmall(item);
+    if (!this._mapTbtModeValues) this._mapTbtModeValues = {};
+    const slot = small ? 'small' : 'big';
+    if (this._mapTbtModeValues[slot] == null) {
+      const def = small ? 'min' : 'full';
+      let v = def;
+      try { v = localStorage.getItem(small ? 'h6_mapTbtModeSmall' : 'h6_mapTbtMode') || def; } catch (e) {}
+      const allowed = small ? ['off', 'min'] : ['off', 'min', 'full'];
+      this._mapTbtModeValues[slot] = allowed.includes(v) ? v : def;
+    }
+    return this._mapTbtModeValues[slot];
+  }
+
+  _setMapTbtMode(mode, item) {
+    const small = this._mapTbtSmall(item);
+    const allowed = small ? ['off', 'min'] : ['off', 'min', 'full'];
+    const v = allowed.includes(mode) ? mode : (small ? 'min' : 'full');
+    if (!this._mapTbtModeValues) this._mapTbtModeValues = {};
+    this._mapTbtModeValues[small ? 'small' : 'big'] = v;
+    try { localStorage.setItem(small ? 'h6_mapTbtModeSmall' : 'h6_mapTbtMode', v); } catch (e) {}
     this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
     this._syncStreamViews();
   }
@@ -43878,8 +43897,8 @@ class Component extends DCLogic {
   }
 
   /** The next manoeuvre for the map widget's overlay: {g: glyph path (24 box), d, s}; null when not guiding. */
-  _mapTbt() {
-    const mode = this._mapTbtMode();
+  _mapTbt(item) {
+    const mode = this._mapTbtMode(item);
     if (mode === 'off') return null;
     const live = this._navLive;
     if (!live || !live.active) return null;
@@ -43953,7 +43972,7 @@ class Component extends DCLogic {
           badge: type === 'camera' && recOn ? '●' : '',
           badgeOn: recOn,
           // MAPA while guiding: the next turn, drawn natively at the top left (owner, 2026-12-03).
-          tbt: type === 'map' ? this._mapTbt() : null,
+          tbt: type === 'map' ? this._mapTbt(item) : null,
         });
       }
     }
