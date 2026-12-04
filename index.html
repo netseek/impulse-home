@@ -1199,6 +1199,19 @@ window.HavalSplash = (function () {
                 <button type="button" class="{{ stageTbtFullClass }}" onClick="{{ stageTbtFull }}">Completo</button>
               </sc-if>
             </div>
+            <sc-if value="{{ stageTbtPosShow }}" hint-placeholder-val="{{ false }}">
+            <p class="hv-stage-kicker"><span>Posição</span></p>
+            <div class="hv-stage-row">
+              <button type="button" class="hv-stage-pos {{ stageTbtPosTLClass }}" aria-label="Em cima à esquerda" onClick="{{ stageTbtPosTL }}"><svg viewBox="0 0 36 22" width="36" height="22" aria-hidden="true"><rect x="1" y="1" width="34" height="20" rx="3" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5"/><rect x="3" y="3" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+              <button type="button" class="hv-stage-pos {{ stageTbtPosTCClass }}" aria-label="Em cima ao centro" onClick="{{ stageTbtPosTC }}"><svg viewBox="0 0 36 22" width="36" height="22" aria-hidden="true"><rect x="1" y="1" width="34" height="20" rx="3" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5"/><rect x="12" y="3" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+              <button type="button" class="hv-stage-pos {{ stageTbtPosTRClass }}" aria-label="Em cima à direita" onClick="{{ stageTbtPosTR }}"><svg viewBox="0 0 36 22" width="36" height="22" aria-hidden="true"><rect x="1" y="1" width="34" height="20" rx="3" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5"/><rect x="21" y="3" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+            </div>
+            <div class="hv-stage-row">
+              <button type="button" class="hv-stage-pos {{ stageTbtPosBLClass }}" aria-label="Embaixo à esquerda" onClick="{{ stageTbtPosBL }}"><svg viewBox="0 0 36 22" width="36" height="22" aria-hidden="true"><rect x="1" y="1" width="34" height="20" rx="3" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5"/><rect x="3" y="13" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+              <button type="button" class="hv-stage-pos {{ stageTbtPosBCClass }}" aria-label="Embaixo ao centro" onClick="{{ stageTbtPosBC }}"><svg viewBox="0 0 36 22" width="36" height="22" aria-hidden="true"><rect x="1" y="1" width="34" height="20" rx="3" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5"/><rect x="12" y="13" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+              <button type="button" class="hv-stage-pos {{ stageTbtPosBRClass }}" aria-label="Embaixo à direita" onClick="{{ stageTbtPosBR }}"><svg viewBox="0 0 36 22" width="36" height="22" aria-hidden="true"><rect x="1" y="1" width="34" height="20" rx="3" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5"/><rect x="21" y="13" width="12" height="6" rx="1.5" fill="currentColor"/></svg></button>
+            </div>
+            </sc-if>
           </div>
         </sc-if>
         <sc-if value="{{ stageStatusOpen }}" hint-placeholder-val="{{ false }}">
@@ -4906,6 +4919,8 @@ window.HavalSplash = (function () {
       font-weight: 600;
       cursor: pointer;
     }
+    .hv-stage-row + .hv-stage-row { margin-top: 8px; }
+    .hv-stage-row button.hv-stage-pos { display: flex; align-items: center; justify-content: center; }
     .hv-stage-row button.on {
       border-color: #fff;
       background: #f2f5f8;
@@ -14678,6 +14693,19 @@ class Component extends DCLogic {
       stageTbtMinClass: this._mapTbtMode(item) === 'min' ? 'on' : '',
       stageTbtFullClass: this._mapTbtMode(item) === 'full' ? 'on' : '',
       stageTbtFullShow: !this._mapTbtSmall(item),
+      stageTbtPosShow: this._mapTbtMode(item) !== 'off',
+      stageTbtPosTLClass: this._mapTbtPos() === 'tl' ? 'on' : '',
+      stageTbtPosTL: stop(() => this._setMapTbtPos('tl')),
+      stageTbtPosTCClass: this._mapTbtPos() === 'tc' ? 'on' : '',
+      stageTbtPosTC: stop(() => this._setMapTbtPos('tc')),
+      stageTbtPosTRClass: this._mapTbtPos() === 'tr' ? 'on' : '',
+      stageTbtPosTR: stop(() => this._setMapTbtPos('tr')),
+      stageTbtPosBLClass: this._mapTbtPos() === 'bl' ? 'on' : '',
+      stageTbtPosBL: stop(() => this._setMapTbtPos('bl')),
+      stageTbtPosBCClass: this._mapTbtPos() === 'bc' ? 'on' : '',
+      stageTbtPosBC: stop(() => this._setMapTbtPos('bc')),
+      stageTbtPosBRClass: this._mapTbtPos() === 'br' ? 'on' : '',
+      stageTbtPosBR: stop(() => this._setMapTbtPos('br')),
       stageTbtOff: stop(() => this._setMapTbtMode('off', item)),
       stageTbtMin: stop(() => this._setMapTbtMode('min', item)),
       stageTbtFull: stop(() => this._setMapTbtMode('full', item)),
@@ -43278,6 +43306,23 @@ class Component extends DCLogic {
   // A 1x1 MAPA has no room for the full card: there it is Não / Mínimo only, default Mínimo, and
   // it keeps its own choice (h6_mapTbtModeSmall) so picking Mínimo there does not shrink the card
   // on the bigger maps, which default to Completo.
+  /** Where the turn sits over the map: t/b + l/c/r. One choice for every map size. */
+  _mapTbtPos() {
+    if (this._mapTbtPosValue == null) {
+      let v = 'tl';
+      try { v = localStorage.getItem('h6_mapTbtPos') || 'tl'; } catch (e) {}
+      this._mapTbtPosValue = /^[tb][lcr]$/.test(v) ? v : 'tl';
+    }
+    return this._mapTbtPosValue;
+  }
+
+  _setMapTbtPos(pos) {
+    this._mapTbtPosValue = /^[tb][lcr]$/.test(pos) ? pos : 'tl';
+    try { localStorage.setItem('h6_mapTbtPos', this._mapTbtPosValue); } catch (e) {}
+    this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+    this._syncStreamViews();
+  }
+
   _mapTbtSmall(item) {
     return !!item && (item.w || 1) <= 1 && (item.h || 1) <= 1;
   }
@@ -43913,7 +43958,7 @@ class Component extends DCLogic {
     const eta = resolveNavEta(live.eta || '', live.remainingS, new Date()) || '';
     let acc = '';
     try { acc = getComputedStyle(document.getElementById('hv-root')).getPropertyValue('--hv-accent').trim(); } catch (e) {}
-    return { m: mode, g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s, rem, dur, eta, acc };
+    return { m: mode, p: this._mapTbtPos(), g: NAV_TURN_GLYPHS[family] || NAV_TURN_GLYPHS.turn_right, d, s, rem, dur, eta, acc };
   }
 
   _syncStreamViews() {

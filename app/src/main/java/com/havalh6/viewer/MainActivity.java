@@ -14745,7 +14745,7 @@ public final class MainActivity extends Activity {
                 applyStreamBadge(v, badge, o.optBoolean("badgeOn", false), left, top, w, h, scale);
                 applyStreamFps(v, o.optBoolean("showFps", false), left, top, scale);
                 applyStreamMenu(v, o.optJSONObject("menu"), left, top, w, h, scale);
-                applyStreamTbt(v, o.optJSONObject("tbt"), left, top, w, scale);
+                applyStreamTbt(v, o.optJSONObject("tbt"), left, top, w, h, scale);
             }
         } catch (org.json.JSONException e) {
             Log.w(TAG, "bad stream view list", e);
@@ -15149,7 +15149,7 @@ public final class MainActivity extends Activity {
      * page, so page markup under it cannot show. {@code tbt}: {g: SVG path in a 24 box (the page's
      * NAV_TURN_GLYPHS), d, s, rem, dur, eta, acc: "#rrggbb"}; null hides it.
      */
-    private void applyStreamTbt(StreamView v, org.json.JSONObject tbt, int left, int top, int w, float scale) {
+    private void applyStreamTbt(StreamView v, org.json.JSONObject tbt, int left, int top, int w, int h, float scale) {
         android.widget.LinearLayout card = streamTbt.get(v.id);
         if (tbt == null || v.isCovered()) {
             if (card != null) {
@@ -15261,12 +15261,24 @@ public final class MainActivity extends Activity {
             card.addView(text, tl);
         }
         card.setVisibility(View.VISIBLE);
+        // Position (MAPA hold menu > Posição): t/b + l/c/r inside the map. The card wraps its
+        // content, so it is measured against the map's width to place the centre and right.
         int margin = Math.round(12 * scale);
+        String pos = tbt.optString("p", "tl");
+        card.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, w - 2 * margin), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int cw = card.getMeasuredWidth();
+        int ch = card.getMeasuredHeight();
+        char hz = pos.length() > 1 ? pos.charAt(1) : 'l';
+        int x = hz == 'r' ? left + w - margin - cw : (hz == 'c' ? left + (w - cw) / 2 : left + margin);
+        int y = pos.startsWith("b") ? top + h - margin - ch : top + margin;
+        x = Math.max(left + margin, x);
+        y = Math.max(top + margin, y);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
-        if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
+        if (lp.leftMargin != x || lp.topMargin != y) {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
-            lp.leftMargin = left + margin;
-            lp.topMargin = top + margin;
+            lp.leftMargin = x;
+            lp.topMargin = y;
             card.setLayoutParams(lp);
         }
     }
