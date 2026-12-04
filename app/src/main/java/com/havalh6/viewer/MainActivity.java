@@ -8200,8 +8200,28 @@ public final class MainActivity extends Activity {
             setHorizontalFadingEdgeEnabled(true);
         }
 
+        /**
+         * Fade an edge only while there is more content behind it, easing in over the first
+         * fade-length of scroll, so a card cut by the edge reads as "there is more" and the
+         * fade is gone once the row is at that end. Used by the bottom card rail.
+         */
+        private boolean softEdges;
+
+        void setSoftEdges(boolean on) {
+            softEdges = on;
+            setHorizontalFadingEdgeEnabled(true);
+            invalidate();
+        }
+
+        private float edgeRamp(int hiddenPx) {
+            int len = getHorizontalFadingEdgeLength();
+            if (len <= 0 || hiddenPx <= 0) return 0f;
+            return Math.min(1f, hiddenPx / (float) len);
+        }
+
         @Override
         protected float getLeftFadingEdgeStrength() {
+            if (softEdges) return edgeRamp(getScrollX());
             // Always fade the drawer-adjacent edge for the apps strip.
             if (maskLeftAlways) return 1.0f;
             return getScrollX() > 0 ? 1.0f : 0f;
@@ -8209,6 +8229,7 @@ public final class MainActivity extends Activity {
 
         @Override
         protected float getRightFadingEdgeStrength() {
+            if (softEdges) return edgeRamp(maxScrollX() - getScrollX());
             return 1.0f;
         }
 
@@ -10083,13 +10104,12 @@ public final class MainActivity extends Activity {
     private View buildQuickCardsRow(float density, int iconPx) {
         BounceHorizontalScrollView scroll = new BounceHorizontalScrollView(this, false);
         scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setFadingEdgeLength(Math.round(42 * density));
+        // A short, soft fade on whichever edge cuts a card (owner, 2026-12-04): "algo muito sutil".
+        scroll.setFadingEdgeLength(Math.round(36 * density));
         scroll.setClipChildren(true);
         scroll.setClipToPadding(true);
         scroll.setBackgroundColor(0x00000000);
-        scroll.setHorizontalFadingEdgeEnabled(false);
-        scroll.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) ->
-                scroll.setHorizontalFadingEdgeEnabled(scrollX > 0));
+        scroll.setSoftEdges(true);
 
         android.widget.LinearLayout row = new android.widget.LinearLayout(this);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
