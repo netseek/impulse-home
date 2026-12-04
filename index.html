@@ -10282,6 +10282,9 @@ const CAR_SIGNALS = {
   // Impulse-owned Android Auto telemetry. Not CAN: session is stopped|active,
   // directions is JSON (turn / street / distance). Same EVENT_CHANGED bus.
   aaSession: 'app.androidauto.session',
+  // Same shape for CarPlay (Impulse CarPlayNavigationMonitor). The directions below carry no
+  // source, so this is what tells the NAVEGAÇÃO card which projection is guiding.
+  cpSession: 'app.carplay.session',
   navDirections: 'app.navigation.directions',
   // Best-effort city/street when AA is not guiding. Published by the viewer
   // itself (PlaceGlance), not Impulse; must not keep the CAN bus "live".
@@ -12044,6 +12047,7 @@ class Component extends DCLogic {
     this._powerLive = { soc: '', evRange: '', fuelRange: '', fuelLevel: '',
                         voltage: '', current: '', cycleEv: '', evInst: '', flow: '' };
     this._aaSession = 'stopped';
+    this._cpSession = 'stopped';
     this._navLive = emptyNavLive();
     this._placeLive = { neighborhood: '', city: '', street: '' };
     this._navAppIconByPkg = {};
@@ -12580,7 +12584,7 @@ class Component extends DCLogic {
             CAR_SIGNALS.windows, CAR_SIGNALS.seatBelts, CAR_SIGNALS.mirrorsFold, CAR_SIGNALS.doorLock,
             CAR_SIGNALS.cycleFuel, CAR_SIGNALS.powerFlow,
             CAR_SIGNALS.energyDriveState, CAR_SIGNALS.chargingState,
-            CAR_SIGNALS.aaSession, CAR_SIGNALS.navDirections, CAR_SIGNALS.place,
+            CAR_SIGNALS.aaSession, CAR_SIGNALS.cpSession, CAR_SIGNALS.navDirections, CAR_SIGNALS.place,
             CAR_SIGNALS.autoHold, CAR_SIGNALS.gear,
             CAR_SIGNALS.epb, CAR_SIGNALS.handbrake]
       .concat(Object.keys(lights).map((k) => lights[k]))
@@ -12730,6 +12734,7 @@ class Component extends DCLogic {
     // AA session / TBT are Impulse app keys. They must not keep the CAN bus
     // "live" for doors/tyres/modes while the vehicle itself is silent.
     if (key === CAR_SIGNALS.aaSession) { this._applyAaSession(value); return; }
+    if (key === CAR_SIGNALS.cpSession) { this._applyCpSession(value); return; }
     if (key === CAR_SIGNALS.navDirections) { this._applyNavDirections(value); return; }
     if (key === CAR_SIGNALS.place) { this._applyPlaceGlance(value); return; }
     // Impulse's own settings ride the same bus but are not the car talking:
@@ -12902,10 +12907,35 @@ class Component extends DCLogic {
     const next = raw === 'active' ? 'active' : 'stopped';
     if (this._aaSession === next) return;
     this._aaSession = next;
-    if (next !== 'active' && this._navLive && this._navLive.active) {
+    if (next !== 'active' && this._cpSession !== 'active' && this._navLive && this._navLive.active) {
       this._navLive = emptyNavLive();
     }
     this._queueNavRefresh(true);
+  }
+
+  _applyCpSession(value) {
+    const raw = String(value == null ? '' : value).trim().toLowerCase();
+    const next = raw === 'active' ? 'active' : 'stopped';
+    if (this._cpSession === next) return;
+    this._cpSession = next;
+    if (next !== 'active' && this._aaSession !== 'active' && this._navLive && this._navLive.active) {
+      this._navLive = emptyNavLive();
+    }
+    this._queueNavRefresh(true);
+  }
+
+  /**
+   * Which projection the navigation comes from: 'cp' when only CarPlay is linked, 'aa' when
+   * Android Auto is (Impulse's arbiter gives the route to the first that guides, and with both
+   * linked the directions do not say which; AA was the only source before, so it keeps that
+   * case), '' with neither.
+   */
+  _navProjection() {
+    const aa = this._aaSession === 'active';
+    const cp = this._cpSession === 'active';
+    if (cp && !aa) return 'cp';
+    if (aa) return 'aa';
+    return (this._navLive && this._navLive.active) ? 'aa' : '';
   }
 
   _applyPlaceGlance(value) {
@@ -48264,7 +48294,9 @@ class Component extends DCLogic {
   _navigationWidgetView(item) {
     this._ensureDemoNavTicker();
     const live = this._navLive || emptyNavLive();
-    const session = this._aaSession === 'active';
+    const proj = this._navProjection();
+    const session = this._aaSession === 'active' || this._cpSession === 'active';
+    const projName = proj === 'cp' ? 'CARPLAY' : 'ANDROID AUTO';
     const guiding = !!live.active;
     const demo = !!this._demoPreview && !guiding && !session;
     const demoFrame = DEMO_NAV_SEQUENCE[
@@ -48298,7 +48330,7 @@ class Component extends DCLogic {
       cardState = 'idle';
       showTurn = false;
     } else if (guiding) {
-      source = 'ANDROID AUTO · AO VIVO';
+      source = projName + ' · AO VIVO';
       street = live.street || this._navTurnLabel(live.turn) || 'GUIANDO';
       distance = live.distance || formatNavMeters(live.distanceM);
       remainingM = live.remainingM;
@@ -48307,7 +48339,7 @@ class Component extends DCLogic {
       cardState = family;
       showTurn = true;
     } else if (session) {
-      source = 'ANDROID AUTO · SEM ROTA';
+      source = projName + ' · SEM ROTA';
       street = '';
       distance = '';
       remainingM = null;
@@ -48339,7 +48371,7 @@ class Component extends DCLogic {
     const idleHint = place.street || (session ? 'SEM ROTA' : (demoIdle ? 'NENHUMA ROTA EM ANDAMENTO' : 'ABRIR NAVEGAÇÃO'));
     // 1x1 has room for the place and nothing else; a tap on the card opens the navigation app.
     const idleActionHint = (item.w || 1) >= 2 ? 'Toque para navegar' : '';
-    const appPackage = (session || guiding) ? CAR_AA_PACKAGE : '';
+    const appPackage = (session || guiding) ? (proj === 'cp' ? 'com.ts.carplay' : CAR_AA_PACKAGE) : '';
     const appIcon = appPackage ? this._navAppIcon(appPackage) : '';
     return {
       navigationSizeClass: 'hv-navigation-' + (item.w || 2) + 'x' + (item.h || 1),
@@ -48426,7 +48458,7 @@ class Component extends DCLogic {
     if (this._demoNavTicker || !this._demoPreview || typeof setInterval !== 'function') return;
     this._demoNavTicker = setInterval(() => {
       if (this._unmounted || !this._demoPreview) return;
-      if (this._aaSession === 'active') return;
+      if (this._aaSession === 'active' || this._cpSession === 'active') return;
       if (this._navLive && this._navLive.active) return;
       this._demoNavPhase = (Number(this._demoNavPhase) || 0) + 1;
       this.setState((state) => ({ widgetRev: (state.widgetRev || 0) + 1 }), () => {
@@ -48440,11 +48472,12 @@ class Component extends DCLogic {
     // A live session or a route on screen still raises the projection.
     // The saved default is only for the idle card. Missing the bridge must
     // not swallow that idle path — only the projection launch needs it.
-    if (this._aaSession === 'active' || (this._navLive && this._navLive.active)) {
+    const proj = this._navProjection();
+    if (proj) {
       try {
         const B = window.AppLauncherBridge;
-        if (B && typeof B.launchProjection === 'function') B.launchProjection('AA');
-        else if (B && typeof B.launchAppInPopup === 'function') B.launchAppInPopup(CAR_AA_PACKAGE);
+        if (B && typeof B.launchProjection === 'function') B.launchProjection(proj === 'cp' ? 'CP' : 'AA');
+        else if (B && typeof B.launchAppInPopup === 'function') B.launchAppInPopup(proj === 'cp' ? 'com.ts.carplay.app' : CAR_AA_PACKAGE);
       } catch (e) {}
       return;
     }
