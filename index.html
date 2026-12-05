@@ -43673,7 +43673,465 @@ class Component extends DCLogic {
     const b = window.AppLauncherBridge;
     return b && typeof b.getRecorderState === 'function' ? b : null;
   }
+  // ── Recording player: the telemetry panel and the route map ──────────────
+  //
+  // The player is native (RecordingPlayer) and leaves a hole on the right; native says where with
+  // _recPanel and moves the position with _recPos (4 a second while playing). Everything here is
+  // painted straight into the DOM: no setState, so playback never commits React.
 
+  /** Native: {shown, l, t, w, h} in CSS px. */
+  _recPanel(o) {
+    if (!o || !o.shown) {
+      this._recPanelDrop();
+      return;
+    }
+    let p = this._recP;
+    if (!p) {
+      p = this._recP = { el: null, data: null, at: 0, playing: false, map: null, mapReady: false,
+        follow: true, route: null, lastMapAt: -1, lastMapSec: -1, refs: {} };
+      this._recPanelBuild(p);
+      this._recPanelLoad(p);
+    }
+    const s = p.el.style;
+    s.left = o.l + 'px';
+    s.top = o.t + 'px';
+    s.width = o.w + 'px';
+    s.height = o.h + 'px';
+    if (p.map) p.map.resize();
+    if (p.data) this._recPanelPaint(p);
+  }
+
+  _recPanelDrop() {
+    const p = this._recP;
+    if (!p) return;
+    this._recP = null;
+    clearTimeout(p.loadTimer);
+    try { if (p.map) p.map.remove(); } catch (e) {}
+    if (p.el && p.el.parentNode) p.el.parentNode.removeChild(p.el);
+  }
+
+  /** Native: position on the recording's timeline. */
+  _recPos(ms, playing, speed) {
+    const p = this._recP;
+    if (!p) return;
+    p.at = +ms || 0;
+    p.playing = !!playing;
+    p.speed = +speed || 1;
+    this._recPanelPaint(p);
+  }
+
+  _recPanelLoad(p) {
+    const b = window.AppLauncherBridge;
+    let raw = '';
+    try { raw = b && typeof b.getRecordingTelemetry === 'function' ? b.getRecordingTelemetry() || '' : ''; } catch (e) {}
+    if (!raw) {
+      // Native shows the panel only once the data is read; this is the odd race, so ask again.
+      p.loadTimer = setTimeout(() => { if (this._recP === p) this._recPanelLoad(p); }, 300);
+      return;
+    }
+    try {
+      const d = JSON.parse(raw);
+      p.data = d.series || {};
+      p.total = +d.total || 1;
+    } catch (e) {
+      p.data = {};
+    }
+    // Battery power, kW, one point per current record. The "charge current" key is the pack
+    // current, + out and - in: measured, it follows energy_output_percentage and goes negative
+    // while regenerating.
+    const a = p.data.hvA;
+    if (a && a.t.length && p.data.hvV) {
+      const kw = { t: [], v: [] };
+      for (let i = 0; i < a.t.length; i++) {
+        const v = +this._recAt(p, 'hvV', a.t[i]) * +a.v[i] / 1000;
+        if (isFinite(v)) { kw.t.push(a.t[i]); kw.v.push(Math.round(v * 10) / 10); }
+      }
+      p.data.kw = kw;
+    }
+    p.route = this._recRoute(p.data);
+    p.routeT = p.route.map((q) => q.t);
+    this._recPanelPaint(p);
+    if (p.route.length > 1) this._recMapStart(p);
+    else p.refs.mapNote.textContent = 'Sem GPS nesta gravação';
+  }
+
+  /** The value held at ms: the newest record not after it. Series are {t: [], v: []}, t sorted. */
+  _recAt(p, id, ms) {
+    const s = p.data && p.data[id];
+    if (!s || !s.t || !s.t.length) return null;
+    const i = this._recIdx(s.t, ms);
+    // Before the first record: the first one (each clip opens with a snapshot at its start).
+    return s.v[i < 0 ? 0 : i];
+  }
+
+  /** Index of the last t <= ms, -1 if none. */
+  _recIdx(t, ms) {
+    let lo = 0, hi = t.length - 1, found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (t[mid] <= ms) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found;
+  }
+
+  /** GPS points about 12 m apart: {t, lon, lat}. */
+  _recRoute(d) {
+    const la = d.lat, lo = d.lon;
+    if (!la || !lo || !la.t.length || !lo.t.length) return [];
+    const times = la.t.concat(lo.t).sort((a, b) => a - b);
+    const p = { data: d };
+    const out = [];
+    let prev = null;
+    for (let i = 0; i < times.length; i++) {
+      if (i > 0 && times[i] === times[i - 1]) continue;
+      const lat = +this._recAt(p, 'lat', times[i]);
+      const lon = +this._recAt(p, 'lon', times[i]);
+      if (!isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0)) continue;
+      if (prev) {
+        const dy = (lat - prev.lat) * 111320;
+        const dx = (lon - prev.lon) * 111320 * Math.cos(lat * Math.PI / 180);
+        if (dx * dx + dy * dy < 144) continue;
+      }
+      prev = { t: times[i], lat, lon };
+      out.push(prev);
+    }
+    return out;
+  }
+
+  _recPanelBuild(p) {
+    if (!document.getElementById('hv-rec-style')) {
+      const st = document.createElement('style');
+      st.id = 'hv-rec-style';
+      st.textContent = [
+        '.hv-rec{position:fixed;z-index:2147483000;background:#0f141a;color:#e8edf2;box-sizing:border-box;',
+        'padding:14px 16px;display:flex;gap:16px;font-family:var(--hv-font,inherit);-webkit-user-select:none;user-select:none}',
+        '.hv-rec-l{flex:0 0 38%;min-width:0;display:flex;flex-direction:column;gap:10px}',
+        '.hv-rec-top{display:flex;align-items:center;gap:12px}',
+        '.hv-rec-spd{flex:1;font-size:72px;line-height:.95;font-weight:500;font-variant-numeric:tabular-nums}',
+        '.hv-rec-spd small{font-size:20px;color:#8b97a3;font-weight:400;margin-left:6px}',
+        '.hv-rec-gear{width:58px;height:58px;border-radius:12px;background:#e8edf2;color:#0a0d11;font-size:34px;font-weight:500;display:flex;align-items:center;justify-content:center}',
+        '.hv-rec-gear:empty{visibility:hidden}',
+        '.hv-rec-ch{position:relative;flex:1;min-height:54px;border-radius:10px;background:#141b23;overflow:hidden}',
+        '.hv-rec-ch canvas{position:absolute;inset:0;width:100%;height:100%}',
+        '.hv-rec-ch span{position:absolute;left:10px;top:6px;font-size:15px;color:#b8c2cc;z-index:1}',
+        '.hv-rec-g{display:flex;align-items:center;gap:10px;font-size:18px;font-variant-numeric:tabular-nums}',
+        '.hv-rec-g svg{width:24px;height:24px;flex:0 0 24px}',
+        '.hv-rec-g div{flex:1;height:12px;border-radius:6px;background:#1e262e;overflow:hidden}',
+        '.hv-rec-g i{display:block;height:100%;border-radius:6px;width:0}',
+        '.hv-rec-g span{width:52px;text-align:right}',
+        '.hv-rec-ic{display:flex;align-items:center;gap:6px}',
+        '.hv-rec-ic span{flex:1;max-width:44px;height:34px;border-radius:8px;background:#161e27;display:flex;align-items:center;justify-content:center;opacity:.3}',
+        '.hv-rec-ic span.on{opacity:1}',
+        '.hv-rec-ic svg{width:22px;height:22px}',
+        '.hv-rec-ic b{margin-left:auto;font-weight:400;font-size:18px;color:#b8c2cc;white-space:nowrap}',
+        '.hv-rec-map{position:relative;flex:1;min-width:0;border-radius:12px;overflow:hidden;background:#151d26}',
+        '.hv-rec-map>.hv-rec-gl{position:absolute;inset:0}',
+        '.hv-rec-note{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#8b97a3;font-size:16px}',
+        '.hv-rec-btns{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;z-index:2}',
+        '.hv-rec-btns button{width:48px;height:48px;border-radius:12px;border:0;background:rgba(15,20,26,.85);color:#e8edf2;font-size:24px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}',
+        '.hv-rec-btns button.on{background:#e8edf2;color:#0a0d11}',
+      ].join('');
+      document.head.appendChild(st);
+    }
+    const el = p.el = document.createElement('div');
+    el.className = 'hv-rec';
+    const lamp = (ref, path, color) => '<span data-r="' + ref + '"><svg viewBox="0 0 24 24" fill="none" stroke="'
+      + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></span>';
+    const gauge = (ref, path, label) => '<div class="hv-rec-g" aria-label="' + label + '"><svg viewBox="0 0 24 24" fill="none" stroke="#b8c2cc" '
+      + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg><div><i data-r="' + ref + 'Bar"></i></div>'
+      + '<span data-r="' + ref + '">–</span></div>';
+    el.innerHTML = '<div class="hv-rec-l">'
+      + '<div class="hv-rec-top"><div class="hv-rec-spd"><span data-r="spd">–</span><small>km/h</small></div>'
+      + '<div class="hv-rec-gear" data-r="gear" aria-label="Marcha"></div></div>'
+      + '<div class="hv-rec-ch"><span>Velocidade</span><canvas data-r="spdCh"></canvas></div>'
+      + '<div class="hv-rec-ch"><span data-r="mode"></span><canvas data-r="kwCh"></canvas></div>'
+      + gauge('soc', '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M7 10v4M11 10v4"/>', 'Bateria')
+      + gauge('fuel', '<path d="M4 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M3 20h12M4 10h10M14 8h2l3 3v6a1.5 1.5 0 0 1-3 0v-3h-2"/>', 'Combustível')
+      + '<div class="hv-rec-ic">'
+      + lamp('turnL', '<path d="M10 6 4 12l6 6M4 12h16"/>', '#5DCAA5')
+      + lamp('lowB', '<path d="M9 7h3a5 5 0 0 1 0 10H9zM3 9h3M3 12h3M3 15h3"/>', '#5DCAA5')
+      + lamp('highB', '<path d="M9 7h3a5 5 0 0 1 0 10H9zM2 8h4M2 12h4M2 16h4"/>', '#378ADD')
+      + lamp('hazard', '<path d="M12 4 21 19H3zM12 10v4M12 17v.5"/>', '#E24B4A')
+      + lamp('doors', '<path d="M5 3h10l4 6v12H5zM15 13h-2"/>', '#EF9F27')
+      + lamp('turnR', '<path d="M14 6l6 6-6 6M20 12H4"/>', '#5DCAA5')
+      + '<b data-r="temp"></b></div></div>'
+      + '<div class="hv-rec-map"><div class="hv-rec-gl" data-r="gl"></div><div class="hv-rec-note" data-r="mapNote">Carregando…</div>'
+      + '<div class="hv-rec-btns"><button data-r="zin" aria-label="Aproximar">+</button><button data-r="zout" aria-label="Afastar">−</button>'
+      + '<button data-r="follow" class="on" aria-label="Seguir o carro"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2">'
+      + '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div></div>';
+    el.querySelectorAll('[data-r]').forEach((n) => { p.refs[n.getAttribute('data-r')] = n; });
+    p.refs.zin.onclick = () => { if (p.map) p.map.zoomIn(); };
+    p.refs.zout.onclick = () => { if (p.map) p.map.zoomOut(); };
+    p.refs.follow.onclick = () => {
+      p.follow = true;
+      p.refs.follow.classList.add('on');
+      p.lastMapAt = -1;
+      this._recPanelPaint(p);
+    };
+    document.body.appendChild(el);
+  }
+
+  _recPanelPaint(p) {
+    if (!p.data) return;
+    const ms = p.at;
+    const r = p.refs;
+    const at = (id) => this._recAt(p, id, ms);
+    const num = (id) => { const v = at(id); return v == null || v === '' ? NaN : +v; };
+    const set = (n, text) => { if (n && n.textContent !== text) n.textContent = text; };
+    const spd = num('spd');
+    set(r.spd, isFinite(spd) ? String(Math.round(spd)) : '–');
+    // gear_status: 2 D, 3 P, 4 R, anything else N (Impulse's InstrumentProjector2.getGearLabel).
+    const g = num('gear');
+    set(r.gear, g === 2 ? 'D' : g === 3 ? 'P' : g === 4 ? 'R' : isFinite(g) ? 'N' : '');
+    const kw = num('kw');
+    const flow = String(at('flow') || '').split('|')[1] || '';
+    const rpm = num('rpm');
+    let mode = { ev: 'Elétrico', regen: 'Regenerando', ice: 'Motor', hev: 'Híbrido', hybrid: 'Híbrido' }[flow] || 'Potência';
+    if (isFinite(kw)) mode += ' · ' + (kw < 0 ? '−' : '') + Math.abs(kw).toFixed(Math.abs(kw) < 10 ? 1 : 0).replace('.', ',') + ' kW';
+    if (rpm > 0) mode += ' · ' + Math.round(rpm).toLocaleString('pt-BR') + ' rpm';
+    set(r.mode, mode);
+    this._recChart(p, r.spdCh, 'spd', { minTop: 60, step: 20, line: '#e8edf2', fill: 'rgba(232,237,242,.16)' });
+    this._recChart(p, r.kwCh, 'kw', { minTop: 30, minBottom: -15, step: 10, line: '#e8edf2', fill: 'rgba(232,237,242,.16)',
+      negLine: '#5DCAA5', negFill: 'rgba(93,202,165,.28)' });
+    const gaugeSet = (ref, v, color) => {
+      set(r[ref], isFinite(v) ? Math.round(v) + '%' : '–');
+      const b = r[ref + 'Bar'].style;
+      const w = isFinite(v) ? Math.max(0, Math.min(100, v)) + '%' : '0%';
+      if (b.width !== w) b.width = w;
+      const c = isFinite(v) && v < 15 ? '#E24B4A' : color;
+      if (b.background !== c) b.background = c;
+    };
+    gaugeSet('soc', num('soc'), '#5DCAA5');
+    gaugeSet('fuel', num('fuel'), '#EF9F27');
+    const tout = num('tOut');
+    set(r.temp, isFinite(tout) ? String(Math.round(tout * 10) / 10).replace('.', ',') + ' °C' : '');
+    const on = (id) => { const v = at(id); return v != null && v !== '' && +v !== 0 && v !== '0'; };
+    r.turnL.classList.toggle('on', on('turnL'));
+    r.turnR.classList.toggle('on', on('turnR'));
+    r.lowB.classList.toggle('on', on('lowB'));
+    r.highB.classList.toggle('on', on('highB'));
+    r.hazard.classList.toggle('on', on('hazard'));
+    r.doors.classList.toggle('on', /[1-9]/.test(String(at('doors') || '')));
+    this._recMapPaint(p);
+  }
+
+  /**
+   * A rolling graph of one series: the last minute up to now, and the next 20 s fainter. The
+   * scale grows with what is in the window and never shrinks below the floor given.
+   */
+  _recChart(p, cv, id, o) {
+    const s = p.data[id];
+    if (!cv || !s || !s.t.length) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(cv.clientWidth * dpr);
+    const H = Math.round(cv.clientHeight * dpr);
+    if (W < 4 || H < 4) return;
+    if (cv.width !== W) cv.width = W;
+    if (cv.height !== H) cv.height = H;
+    const ms = p.at;
+    const from = ms - 60000;
+    const to = ms + 20000;
+    const pts = [];
+    let i = Math.max(0, this._recIdx(s.t, from));
+    pts.push([from, +s.v[i]]);
+    for (i = i + 1; i < s.t.length && s.t[i] <= to; i++) pts.push([s.t[i], +s.v[i]]);
+    pts.push([to, pts[pts.length - 1][1]]);
+    let lo = o.minBottom != null ? o.minBottom : 0;
+    let hi = o.minTop;
+    pts.forEach((q) => { if (q[1] > hi) hi = q[1]; if (q[1] < lo) lo = q[1]; });
+    hi = Math.ceil(hi / o.step) * o.step;
+    lo = Math.floor(lo / o.step) * o.step;
+    const top = 30 * dpr; // under the label
+    const bot = H - 4 * dpr;
+    const x = (t) => (t - from) / (to - from) * W;
+    const y = (v) => bot - (v - lo) / (hi - lo) * (bot - top);
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, W, H);
+    const now = x(ms);
+    const path = () => {
+      c.beginPath();
+      c.moveTo(x(pts[0][0]), y(pts[0][1]));
+      for (let k = 1; k < pts.length; k++) {
+        c.lineTo(x(pts[k][0]), y(pts[k - 1][1])); // a held value: step, not slope
+        c.lineTo(x(pts[k][0]), y(pts[k][1]));
+      }
+    };
+    const zero = y(Math.max(lo, Math.min(hi, 0)));
+    const draw = (clipTop, clipBot, line, fill) => {
+      c.save();
+      c.beginPath();
+      c.rect(0, clipTop, W, clipBot - clipTop);
+      c.clip();
+      path();
+      c.lineTo(W, zero);
+      c.lineTo(0, zero);
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+      path();
+      c.strokeStyle = line;
+      c.lineWidth = 2 * dpr;
+      c.lineJoin = 'round';
+      c.stroke();
+      c.restore();
+    };
+    draw(0, zero, o.line, o.fill);
+    if (lo < 0) {
+      draw(zero, H, o.negLine || o.line, o.negFill || o.fill);
+      c.fillStyle = 'rgba(255,255,255,.18)';
+      c.fillRect(0, zero, W, dpr);
+    }
+    // The future is dimmed, the present is a line.
+    c.fillStyle = 'rgba(20,27,35,.6)';
+    c.fillRect(now, 0, W - now, H);
+    c.fillStyle = '#e8edf2';
+    c.fillRect(now - dpr, top - 6 * dpr, 2 * dpr, bot - top + 6 * dpr);
+  }
+
+  _recMapStart(p) {
+    this._ensureMapLibre().then((gl) => {
+      if (this._recP !== p) return;
+      const pts = p.route;
+      let w = 180, s = 90, e = -180, n = -90;
+      pts.forEach((q) => { w = Math.min(w, q.lon); e = Math.max(e, q.lon); s = Math.min(s, q.lat); n = Math.max(n, q.lat); });
+      let map;
+      try {
+        map = new gl.Map({
+          container: p.refs.gl,
+          // A plain style first: the route draws at once, offline too. The streets go under it
+          // when (if) they load: _recMapBase.
+          style: { version: 8, sources: {}, layers: [{ id: 'rec-bg', type: 'background', paint: { 'background-color': '#151d26' } }] },
+          bounds: [[w, s], [e, n]],
+          fitBoundsOptions: { padding: 40, maxZoom: 16 },
+          pitch: 0, maxPitch: 0, bearing: 0, dragRotate: false, touchPitch: false,
+          attributionControl: false, fadeDuration: 0, pixelRatio: 1, antialias: false,
+          refreshExpiredTiles: false, maxTileCacheSize: 48,
+        });
+      } catch (err) {
+        p.refs.mapNote.textContent = 'Mapa indisponível';
+        return;
+      }
+      map.touchZoomRotate.disableRotation();
+      p.map = map;
+      const stop = () => {
+        if (!p.follow) return;
+        p.follow = false;
+        p.refs.follow.classList.remove('on');
+      };
+      map.on('dragstart', stop);
+      map.on('zoomstart', (ev) => { if (ev.originalEvent) stop(); });
+      map.on('load', () => {
+        this._recMapLayers(p, gl);
+        this._recMapBase(p);
+      });
+      map.on('click', (ev) => this._recMapClick(p, ev));
+    }).catch(() => { if (this._recP === p) p.refs.mapNote.textContent = 'Mapa indisponível'; });
+  }
+
+  /** The streets, under the route. Offline it fails quietly and the plain map stays. */
+  _recMapBase(p) {
+    fetch(this._idleMapStyle()).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((style) => {
+      if (this._recP !== p || !p.map) return;
+      const keep = (l) => /^rec-/.test(l.id) && l.id !== 'rec-bg';
+      p.map.setStyle(style, {
+        transformStyle: (prev, next) => Object.assign({}, next, {
+          sources: Object.assign({}, next.sources, { 'rec-route': prev.sources['rec-route'] }),
+          layers: next.layers.concat(prev.layers.filter(keep)),
+        }),
+      });
+      // Our recolour of stock dark (unreadable on the panel otherwise), once the style is in.
+      const recolour = (tries) => {
+        if (this._recP !== p || !p.map) return;
+        if (!p.map.isStyleLoaded()) {
+          if (tries > 0) setTimeout(() => recolour(tries - 1), 150);
+          return;
+        }
+        if (typeof this._addIdleMapBuildings === 'function') {
+          try { this._addIdleMapBuildings(p.map); } catch (e) {}
+        }
+      };
+      recolour(60);
+    }).catch(() => {});
+  }
+
+  _recMapLayers(p, gl) {
+    const map = p.map;
+    if (!map || this._recP !== p || map.getSource('rec-route')) return;
+    map.addSource('rec-route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    const line = (id, part, color, width, opacity) => map.addLayer({
+      id, type: 'line', source: 'rec-route', filter: ['==', ['get', 'part'], part],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity },
+    });
+    // A dark casing under each line: it reads over the streets in both themes.
+    line('rec-ahead-case', 'ahead', '#0a0d11', 8, 0.7);
+    line('rec-ahead', 'ahead', '#c8d1da', 4, 0.75);
+    line('rec-done-case', 'done', '#0a0d11', 10, 0.85);
+    line('rec-done', 'done', '#3fe0a8', 6, 1);
+    const el = document.createElement('div');
+    el.innerHTML = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="rgba(63,224,168,.25)"/>'
+      + '<path d="M24 6 38 39 24 32 10 39Z" fill="#fff" stroke="#0a0d11" stroke-width="3" stroke-linejoin="round"/></svg>';
+    p.marker = new gl.Marker({ element: el, rotationAlignment: 'map' }).setLngLat([p.route[0].lon, p.route[0].lat]).addTo(map);
+    p.mapReady = true;
+    p.refs.mapNote.textContent = '';
+    p.lastMapAt = -1;
+    p.lastMapSec = -1;
+    this._recMapPaint(p);
+    // The route set while the map is still starting up can be dropped (measured in headless
+    // Chrome: an empty source every run, even after 'idle'; a repaint seconds later always took).
+    // A paused player sends no positions, so send it again a few times.
+    [500, 1500, 4000].forEach((d) => setTimeout(() => {
+      if (this._recP !== p) return;
+      p.lastMapAt = -1;
+      p.lastMapSec = -1;
+      this._recMapPaint(p);
+    }, d));
+  }
+
+  /** The car on the map, the driven part bright; the camera follows until the map is panned. */
+  _recMapPaint(p) {
+    if (!p.mapReady || !p.map) return;
+    const ms = p.at;
+    if (ms === p.lastMapAt) return;
+    p.lastMapAt = ms;
+    const lat = +this._recAt(p, 'lat', ms);
+    const lon = +this._recAt(p, 'lon', ms);
+    const here = isFinite(lat) && isFinite(lon) && !(lat === 0 && lon === 0) ? [lon, lat] : null;
+    if (here) {
+      p.marker.setLngLat(here);
+      const hdg = +this._recAt(p, 'hdg', ms);
+      if (isFinite(hdg)) p.marker.setRotation(hdg);
+      if (p.follow) p.map.easeTo({ center: here, duration: p.playing ? 240 : 0, essential: true });
+    }
+    // The two lines are re-cut once a second of recording: setData re-tiles the source.
+    const sec = Math.floor(ms / 1000);
+    if (sec === p.lastMapSec) return;
+    p.lastMapSec = sec;
+    const k = this._recIdx(p.routeT, ms);
+    const done = p.route.slice(0, k + 1).map((q) => [q.lon, q.lat]);
+    const ahead = p.route.slice(Math.max(0, k + 1)).map((q) => [q.lon, q.lat]);
+    if (here) { done.push(here); ahead.unshift(here); } else if (done.length) ahead.unshift(done[done.length - 1]);
+    const feat = (part, c) => (c.length > 1
+      ? [{ type: 'Feature', properties: { part }, geometry: { type: 'LineString', coordinates: c } }] : []);
+    const src = p.map.getSource('rec-route');
+    if (src) src.setData({ type: 'FeatureCollection', features: feat('done', done).concat(feat('ahead', ahead)) });
+  }
+
+  /** A tap near the route plays from there. */
+  _recMapClick(p, ev) {
+    if (!p.mapReady || !p.route.length) return;
+    let best = null, bestD = 30 * 30;
+    p.route.forEach((q) => {
+      const pt = p.map.project([q.lon, q.lat]);
+      const d = (pt.x - ev.point.x) ** 2 + (pt.y - ev.point.y) ** 2;
+      if (d < bestD) { bestD = d; best = q; }
+    });
+    if (!best) return;
+    const b = window.AppLauncherBridge;
+    if (b && typeof b.seekRecording === 'function') { try { b.seekRecording(best.t); } catch (e) {} }
+    p.follow = true;
+    p.refs.follow.classList.add('on');
+  }
   _recorderState() {
     return this._recorder || { mode: 'off', state: 'idle', error: '', since: 0, segments: 0, maxDays: 7, maxMb: 2048 };
   }

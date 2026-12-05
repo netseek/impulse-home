@@ -908,6 +908,20 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> openRecordingPlayer(id));
         }
 
+        /** The open recording's telemetry series (RecordingTelemetry.toJson), "" if none yet. */
+        @JavascriptInterface
+        public String getRecordingTelemetry() {
+            return recordingTelemetryJson;
+        }
+
+        /** The panel's map: play the recording from this point (ms on its timeline). */
+        @JavascriptInterface
+        public void seekRecording(double ms) {
+            mainHandler.post(() -> {
+                if (recordingPlayer != null) recordingPlayer.seekTo((long) ms);
+            });
+        }
+
         /** Open (true) or close the OEM surround view, through Impulse. */
         @JavascriptInterface
         public void setSurroundView(boolean open) {
@@ -14713,6 +14727,7 @@ public final class MainActivity extends Activity {
 
     /** Page -> native: every stream widget on screen, as a JSON list in CSS px. Replaces the set. */
     private void applyStreamViews(String json) {
+        if (json != null) lastStreamViewsJson = json;
         if (webView == null || rootLayout == null || impulseHub == null) return;
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         try {
@@ -14758,7 +14773,8 @@ public final class MainActivity extends Activity {
                 v.setVariant(variant);
                 v.setMaxFps(fps);
                 v.setCornerRadius((float) o.optDouble("rad", 12) * scale);
-                v.setCovered(o.optBoolean("hidden", false));
+                // The recording player's panel is a hole over the page: nothing of ours may show in it.
+                v.setCovered(o.optBoolean("hidden", false) || recordingPlayer != null);
                 String badge = o.optString("badge", "");
                 applyStreamHint(v, o.optString("hint", ""), left, top, w, h, scale,
                         (float) o.optDouble("rad", 12) * scale, !badge.isEmpty());
@@ -15069,15 +15085,120 @@ public final class MainActivity extends Activity {
             starts[i] = c.start;
             lengths[i] = Math.max(1, c.end - c.start);
         }
-        recordingPlayer = new RecordingPlayer(this, files, starts, lengths,
-                pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), () -> {
+        recordingTelemetryJson = "";
+        final RecordingPlayer[] self = new RecordingPlayer[1];
+        recordingPlayer = self[0] = new RecordingPlayer(this, files, starts, lengths,
+                pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), new RecordingPlayer.Host() {
+            @Override
+            public void onPanel(boolean shown, int left, int top, int width, int height) {
+                pushRecordingPanel(shown, left, top, width, height);
+            }
+
+            @Override
+            public int panelBottomLimit() {
+                return recordingPanelBottomLimit();
+            }
+
+            @Override
+            public void onPosition(long ms, boolean playing, float speed) {
+                if (webView == null) return;
+                webView.evaluateJavascript("window.__app&&__app._recPos&&__app._recPos(" + ms + ","
+                        + playing + "," + speed + ")", null);
+            }
+        }, () -> {
             RecordingPlayer p = recordingPlayer;
             recordingPlayer = null;
+            recordingTelemetryJson = "";
             if (p != null) rootLayout.removeView(p);
+            // The camera / map widgets come back as the page last placed them.
+            applyStreamViews(lastStreamViewsJson);
         });
         recordingPlayer.setElevation(64 * getResources().getDisplayMetrics().density);
         rootLayout.addView(recordingPlayer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // Those widgets sit above the page, so they would show through the panel's hole: cover them.
+        applyStreamViews(lastStreamViewsJson);
+        loadRecordingTelemetry(self[0], g, files, starts, lengths);
+    }
+
+    /** The open recording's telemetry for the page (getRecordingTelemetry); "" until read. */
+    private volatile String recordingTelemetryJson = "";
+    /** The page's last stream widget list, re-applied when the player opens and closes. */
+    private String lastStreamViewsJson = "[]";
+
+    /**
+     * Reads the clips' .tlm sidecars off the main thread (~40 KB a minute), then hands the scrubber
+     * its profile and the page its series. A recording with none plays as before, without a panel.
+     */
+    private void loadRecordingTelemetry(RecordingPlayer p, RecordingGroups.Group g,
+                                        java.util.List<java.io.File> files, long[] starts, long[] lengths) {
+        long total = 0;
+        for (long l : lengths) total += l;
+        final long sum = total;
+        new Thread(() -> {
+            long t0 = android.os.SystemClock.uptimeMillis();
+            RecordingTelemetry t = new RecordingTelemetry(sum);
+            long off = 0;
+            for (int i = 0; i < files.size(); i++) {
+                java.io.File tlm = CameraRecorder.sidecar(files.get(i));
+                if (tlm.isFile()) {
+                    try (java.io.Reader r = new java.io.InputStreamReader(
+                            new java.io.FileInputStream(tlm), java.nio.charset.StandardCharsets.UTF_8)) {
+                        t.addClip(r, off, starts[i], lengths[i]);
+                    } catch (Exception e) {
+                        Log.w(TAG, "cannot read " + tlm.getName(), e);
+                    }
+                }
+                off += lengths[i];
+            }
+            final boolean any = !t.isEmpty();
+            final float[] profile = any ? t.speedProfile(600) : null;
+            final java.util.List<long[]> events = any ? t.events() : null;
+            final String json = any ? t.toJson() : "";
+            Log.i(TAG, "recording " + files.size() + " clips: telemetry " + json.length() + " chars, "
+                    + (events == null ? 0 : events.size()) + " marks, "
+                    + (android.os.SystemClock.uptimeMillis() - t0) + " ms");
+            mainHandler.post(() -> {
+                if (recordingPlayer != p) return;
+                recordingTelemetryJson = json;
+                p.setTelemetry(profile, events);
+            });
+        }, "rec-telemetry").start();
+    }
+
+    /**
+     * The top of the quick-card rail when it is on screen, in root px; 0 when it is not. It is a
+     * native view above the page, so the panel must end above it or the cards show through.
+     */
+    private int recordingPanelBottomLimit() {
+        View rail = cardsScrollView != null && cardsScrollView.isShown() ? cardsScrollView
+                : stripContainer != null && stripContainer.isShown() ? stripContainer : null;
+        if (rail == null || rootLayout == null || rail.getHeight() <= 0) return 0;
+        int[] r = new int[2];
+        int[] root = new int[2];
+        rail.getLocationInWindow(r);
+        rootLayout.getLocationInWindow(root);
+        return r[1] - root[1];
+    }
+
+    /** Where the page draws the telemetry panel: the player's hole, in the page's CSS px. */
+    private void pushRecordingPanel(boolean shown, int left, int top, int width, int height) {
+        if (webView == null) return;
+        float scale = webView.getScale();
+        if (scale <= 0f) scale = 1f;
+        String js;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject()
+                    .put("shown", shown)
+                    .put("l", (left - webView.getLeft()) / scale)
+                    .put("t", (top - webView.getTop()) / scale)
+                    .put("w", width / scale)
+                    .put("h", height / scale);
+            js = "window.__app&&__app._recPanel&&__app._recPanel(" + o + ")";
+        } catch (org.json.JSONException e) {
+            return;
+        }
+        webView.evaluateJavascript(js, null);
     }
 
     /**
