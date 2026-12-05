@@ -766,6 +766,18 @@ window.HavalSplash = (function () {
                       <span class="hv-range-total-lbl">{{ wg.rangeTotalLabel }}</span>
                       <div class="hv-range-num-wrap"><strong>{{ wg.rangeTotal }}</strong><small>{{ wg.rangeUnit }}</small></div>
                     </div>
+                    <div class="hv-range-12v-pill is-compact {{ wg.range12vPillTone }}" title="Bateria 12V {{ wg.range12vPctLabel }}">
+                      <span class="hv-12v-glyph">
+                        <svg viewBox="0 0 40 26" class="hv-12v-icon" aria-hidden="true">
+                          <rect x="1" y="8" width="38" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
+                          <rect x="6" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                          <rect x="28" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                          <rect class="hv-12v-fill" x="3" y="10" width="{{ wg.range12vPillFillW }}" height="13" rx="1.6" fill="currentColor"></rect>
+                        </svg>
+                        <span class="hv-12v-lbl-in {{ wg.range12vInClass }}">12V</span>
+                      </span>
+                      <strong class="hv-12v-pct-side">{{ wg.range12vPctLabel }}</strong>
+                    </div>
                   </div>
                   <div class="hv-range-split" aria-hidden="true"><i class="ev" style="width:{{ wg.rangeEvPct }}%;"></i><i class="fuel" style="width:{{ wg.rangeFuelPct }}%;"></i></div>
                   <div class="hv-range-legend is-visual is-bigger">
@@ -793,6 +805,20 @@ window.HavalSplash = (function () {
                   <div class="hv-range-total">
                     <span>{{ wg.rangeTotalLabel }}</span>
                     <div class="hv-range-num-wrap"><strong>{{ wg.rangeTotal }}</strong><small>{{ wg.rangeUnit }}</small></div>
+                    <sc-if value="{{ wg.range12vWidgetPill }}" hint-placeholder-val="{{ true }}">
+                      <div class="hv-range-12v-pill is-widget {{ wg.range12vPillTone }}" title="Bateria 12V {{ wg.range12vPctLabel }}">
+                        <span class="hv-12v-glyph">
+                          <svg viewBox="0 0 40 26" class="hv-12v-icon" aria-hidden="true">
+                            <rect x="1" y="8" width="38" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
+                            <rect x="6" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                            <rect x="28" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                            <rect class="hv-12v-fill" x="3" y="10" width="{{ wg.range12vPillFillW }}" height="13" rx="1.6" fill="currentColor"></rect>
+                          </svg>
+                          <span class="hv-12v-lbl-in {{ wg.range12vInClass }}">12V</span>
+                        </span>
+                        <strong class="hv-12v-pct-side">{{ wg.range12vPctLabel }}</strong>
+                      </div>
+                    </sc-if>
                   </div>
                   <div class="hv-range-detail">
                     <div class="hv-range-split" aria-hidden="true"><i class="ev" style="width:{{ wg.rangeEvPct }}%;"></i><i class="fuel" style="width:{{ wg.rangeFuelPct }}%;"></i></div>
@@ -2276,22 +2302,20 @@ window.HavalSplash = (function () {
               <span class="hv-range-total-lbl">{{ focusedRangeTotalLabel }}</span>
               <div class="hv-range-num-wrap"><strong>{{ focusedRangeTotal }}</strong><small>{{ focusedRangeUnit }}</small></div>
             </div>
-            <sc-if value="{{ focusedRange12vAlert }}" hint-placeholder-val="{{ false }}">
-              <div class="hv-range-top-right">
-                <div class="hv-range-12v-pill is-compact alert" title="Bateria 12V {{ focusedRange12vPct }}%">
-                  <span class="hv-12v-glyph">
-                    <svg viewBox="0 0 40 26" class="hv-12v-icon" aria-hidden="true">
-                      <rect x="1" y="8" width="38" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
-                      <rect x="6" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
-                      <rect x="28" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
-                      <rect class="hv-12v-fill" x="3" y="10" width="{{ focusedRange12vFillW }}" height="13" rx="1.6" fill="currentColor"></rect>
-                    </svg>
-                    <span class="hv-12v-lbl-in {{ focusedRange12vInClass }}">12V</span>
-                  </span>
-                  <strong class="hv-12v-pct-side">{{ focusedRange12vPct }}%</strong>
-                </div>
+            <div class="hv-range-top-right">
+              <div class="hv-range-12v-pill is-compact {{ focusedRange12vPillTone }}" title="Bateria 12V {{ focusedRange12vPctLabel }}">
+                <span class="hv-12v-glyph">
+                  <svg viewBox="0 0 40 26" class="hv-12v-icon" aria-hidden="true">
+                    <rect x="1" y="8" width="38" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect>
+                    <rect x="6" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                    <rect x="28" y="5" width="5" height="3.2" rx="0.8" fill="currentColor"></rect>
+                    <rect class="hv-12v-fill" x="3" y="10" width="{{ focusedRange12vPillFillW }}" height="13" rx="1.6" fill="currentColor"></rect>
+                  </svg>
+                  <span class="hv-12v-lbl-in {{ focusedRange12vInClass }}">12V</span>
+                </span>
+                <strong class="hv-12v-pct-side">{{ focusedRange12vPctLabel }}</strong>
               </div>
-            </sc-if>
+            </div>
           </div>
           <div class="hv-range-split hv-range-split-focus" aria-hidden="true"><i class="ev" style="width:{{ focusedRangeEvPct }}%;"></i><i class="fuel" style="width:{{ focusedRangeFuelPct }}%;"></i></div>
           <div class="hv-range-legend is-visual is-bigger hv-range-legend-focus">
@@ -8812,11 +8836,18 @@ window.HavalSplash = (function () {
     .hv-range-2x2-top .hv-range-total strong * { font-size:inherit !important; line-height:inherit !important; font-weight:inherit !important; color:inherit !important; text-shadow:inherit !important; }
     .hv-range-2x2-top .hv-range-total small { font-size:18px; font-weight:700; color:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); margin-left:5px; }
     .hv-range-2x2-top .hv-range-total small * { font-size:inherit !important; line-height:inherit !important; font-weight:inherit !important; color:inherit !important; }
+    .hv-range-12v-pill.is-widget { align-self:flex-start; gap:6px; margin-top:4px; }
+    .hv-range-12v-pill.is-widget .hv-12v-glyph { width:42px; height:24px; }
+    .hv-range-12v-pill.is-widget .hv-12v-lbl-in { top:10px; font-size:9px; }
+    .hv-range-12v-pill.is-widget .hv-12v-pct-side { font-size:16px; }
+    .hv-range-card-1x1 .hv-range-total { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:8px; }
+    .hv-range-card-1x1 .hv-range-12v-pill.is-widget { align-self:center; margin:0; }
     .hv-range-top-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
-    /* 12V matches the rail card: compact glyph + % beside; only green or red. */
+    /* 12V matches the rail card: compact glyph + % beside; green or red, muted without a reading. */
     .hv-range-12v-pill { display:inline-flex; flex-direction:row; align-items:center; gap:8px; padding:0; border:0; background:transparent; font:700 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em; }
     .hv-range-12v-pill.ok { color:#178a3d; }
     .hv-range-12v-pill.alert { color:#d92d20; }
+    .hv-range-12v-pill.na { color:var(--hv-text-secondary); }
     .hv-12v-glyph { position:relative; display:block; width:54px; height:30px; flex:0 0 auto; }
     .hv-12v-icon { width:100%; height:100%; display:block; overflow:visible; }
     .hv-12v-lbl-in { position:absolute; left:4px; right:6px; top:12px; bottom:2px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; line-height:1; letter-spacing:.04em; pointer-events:none; }
@@ -50156,7 +50187,7 @@ class Component extends DCLogic {
       rangeIsNot2x2: !is2x2 && !widgetChart,
       rangeHeaderTitle: '',
       rangeLegShowSub: showEnergy || showAvg,
-      rangeLegShow12v: !is2x2 && !item.popup && show12v,
+      rangeLegShow12v: !is2x2 && !item.popup && show12v && range.v12Pct >= 0,
       rangeLegShow12vMeter: !is2x2 && !item.popup && legendMock === 6,
       rangeLegShowFill: showFill,
       rangeLegBiggerClass: legendMock === 4 || is2x2 ? 'is-bigger' : '',
@@ -50205,7 +50236,11 @@ class Component extends DCLogic {
       range12vPct: range.v12Pct,
       range12vFillW: range.v12FillW,
       range12vClass: String(range.v12Tone || 'ok') + (range.v12Charging ? ' charging' : ''),
-      range12vAlert: Number(range.v12Pct) >= 0 && Number(range.v12Pct) < 90,
+      // Popup pill is always on: green or red with a reading, muted dash without one.
+      range12vPillTone: range.v12Pct < 0 ? 'na' : range.v12Tone,
+      range12vWidgetPill: !(!item.popup && show12v && range.v12Pct >= 0),
+      range12vPctLabel: range.v12Pct < 0 ? '—' : range.v12Pct + '%',
+      range12vPillFillW: range.v12Pct < 0 ? 0 : range.v12FillW,
       range12vInClass: range.v12Pct >= 50 ? 'on-fill' : 'on-empty',
       rangeUnitKmClass: range.unit === 'KM' ? 'on' : '',
       rangeUnitMiClass: range.unit === 'MI' ? 'on' : '',
@@ -50329,16 +50364,18 @@ class Component extends DCLogic {
 
     // 12V auxiliary battery
     const v12Known = isFinite(this._car12vVoltage) && (this._car12vAt && (busLive || now - this._car12vAt <= 120000));
-    const v12Val = v12Known ? this._car12vVoltage : (demo ? 14.4 : (this._carReady ? 14.2 : 12.6));
-    const v12Str = v12Val.toFixed(1) + 'V';
+    // No reading stays unknown (pct -1): a placeholder voltage would raise the low-battery warning.
+    const v12Val = v12Known ? this._car12vVoltage : (demo ? 14.4 : NaN);
+    const v12VoltKnown = isFinite(v12Val);
+    const v12Str = v12VoltKnown ? v12Val.toFixed(1) + 'V' : '—';
     const v12Charging = v12Val >= 13.4;
-    const v12State = v12Charging ? 'charging' : (v12Val >= 12.3 ? 'healthy' : (v12Val >= 11.8 ? 'low' : 'critical'));
+    const v12State = !v12VoltKnown ? 'unknown' : (v12Charging ? 'charging' : (v12Val >= 12.3 ? 'healthy' : (v12Val >= 11.8 ? 'low' : 'critical')));
     const v12SocKnown = isFinite(this._car12vSoc) && (this._car12vSocAt && (busLive || now - this._car12vSocAt <= 120000));
     const v12Pct = v12SocKnown
       ? this._car12vSoc
-      : Math.round(Math.max(0, Math.min(100, (v12Val - 11.5) / (12.8 - 11.5) * 100)));
+      : (v12VoltKnown ? Math.round(Math.max(0, Math.min(100, (v12Val - 11.5) / (12.8 - 11.5) * 100))) : -1);
     const v12FillW = Math.max(2, Math.min(34, Math.round(340 * Math.max(0.08, Math.min(1, v12Pct / 100))) / 10));
-    const v12Tone = v12Pct >= 90 ? 'ok' : 'alert';
+    const v12Tone = v12Pct < 0 || v12Pct >= 90 ? 'ok' : 'alert';
     let source = 'INDISPONÍVEL · SEM SINAL DE AUTONOMIA'; if (demo) source = 'DEMO · SIMULADO · NÃO É DO VEÍCULO'; else if (!available.length && known.length) source = 'INDISPONÍVEL · DADOS DE AUTONOMIA INVÁLIDOS'; else if (available.length < valid.length) source = freshAvailable.length ? 'PARCIAL · AUTONOMIA DO VEÍCULO' : 'PARCIAL · AUTONOMIA DESATUALIZADA'; else if (freshAvailable.length === available.length) source = 'VEÍCULO · AUTONOMIA AO VIVO'; else if (!freshAvailable.length) source = 'DESATUALIZADO · AUTONOMIA DO VEÍCULO'; else source = 'PARCIAL · AUTONOMIA DO VEÍCULO';
     const cardStyle = this._rangeCardStyle || 'linear';
     return {
