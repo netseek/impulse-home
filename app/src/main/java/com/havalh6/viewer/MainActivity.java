@@ -3703,7 +3703,15 @@ public final class MainActivity extends Activity {
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                         android.graphics.Typeface.NORMAL));
                 if (!street.isEmpty()) {
-                    paint.setTextSize(Math.max(readableTextPx, h * .26f));
+                    // A long street steps down in size before it is cut: "Av. Brigadeiro
+                    // Faria Lima" read as "Av. Brigadeiro F…" at full size.
+                    float streetSize = Math.max(readableTextPx, h * .26f);
+                    paint.setTextSize(streetSize);
+                    float streetW = paint.measureText(street);
+                    if (streetW > textMax) {
+                        paint.setTextSize(Math.max(Math.max(readableTextPx, h * .18f),
+                                streetSize * textMax / streetW));
+                    }
                     fill(strong);
                     c.drawText(ellipsizeNav(street, textMax), textX, showTurn ? h * .36f : h * .32f, paint);
                 }
