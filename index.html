@@ -9715,8 +9715,9 @@ window.HavalSplash = (function () {
     .hv-clim-tq:first-child { margin-left: 0; }
     .hv-clim-tq svg { width: 1.05em; height: 1.05em; fill: currentColor; }
     .hv-status-actions button svg.si { width: 27px; height: 27px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; opacity: .85; }
-    .hv-status-2x1 .hv-status-actions button, .hv-status-3x1 .hv-status-actions button { flex-direction: row; gap: 8px; }
-    .hv-status-2x2 .hv-status-actions button svg.si, .hv-status-3x2 .hv-status-actions button svg.si { width: 32px; height: 32px; }
+    /* Short, wide buttons: the icon goes beside the verb, not over it. */
+    .hv-status-actions button { flex-direction: row; gap: 9px; }
+    .hv-status-2x2 .hv-status-actions button svg.si, .hv-status-3x2 .hv-status-actions button svg.si { width: 28px; height: 28px; }
     /* MÍDIA offline, cover: a muted disc stands in for the "Recurso da central" headline. */
     .hv-media.cover.offline .hv-media-title { display: none; }
     .hv-media.cover.offline .hv-media-source { text-align: center; color: var(--hv-text-tertiary); }
@@ -9836,21 +9837,46 @@ window.HavalSplash = (function () {
     .hv-media-2x1.split .hv-media-progress { margin:4px 0 0; }
     .hv-media-2x1.split .hv-media-times { margin:2px 0 0; }
     .hv-media-2x1.split > .hv-media-body > .hv-media-transport { margin:0; }
-    .hv-driving-chip { min-width:44px !important; min-height:44px !important; }
-    .hv-driving-row-chips { grid-auto-rows:minmax(44px,1fr); }
-    .hv-driving-row { grid-template-rows:max-content max-content; grid-row:auto !important; }
-    .hv-driving-groups .hv-driving-row:first-child { grid-row:auto !important; }
-    .hv-driving-groups { overflow:auto; grid-auto-rows:max-content; grid-template-rows:none !important; align-content:start; }
-    .hv-driving-chip > span { white-space:normal; overflow:visible; text-overflow:clip; line-height:1.1; }
-    .hv-driving-1x1 .hv-driving-row:not(.is-drive),.hv-driving-2x1 .hv-driving-row:not(.is-drive) { display:none; }
-    .hv-driving-1x1 .hv-driving-row-chips { grid-template-columns:repeat(3,minmax(0,1fr)); }
-    .hv-driving-2x1 .hv-driving-groups { grid-template-rows:auto; }
-    .hv-driving-row-head { padding:3px 0; }
-    .hv-driving-2x2 .hv-driving-groups,.hv-driving-3x2 .hv-driving-groups { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; }
+    /* CONDUÇÃO widget: every size fills its card. The rows share the height (no empty band
+       under the chips, nothing cut off at 3x1) and each chip has its glyph left of the word. */
+    .hv-driving-groups { overflow:hidden; grid-auto-rows:minmax(0,1fr); align-content:stretch; gap:8px 12px; }
+    .hv-driving-row { grid-template-rows:auto minmax(0,1fr); grid-row:auto !important; gap:4px; }
+    .hv-driving-row-head { padding:0; }
+    .hv-driving-row-chips { grid-row:2; grid-auto-rows:minmax(0,1fr); gap:6px; }
+    .hv-driving-chip { min-width:0 !important; min-height:44px !important; height:100%; box-sizing:border-box; gap:5px; padding:0 5px; }
+    .hv-driving-chip > span { white-space:normal; overflow:hidden; text-overflow:clip; line-height:1.1; text-align:center; }
+    .hv-driving-chip-icon,
+    .hv-driving-1x1 .hv-driving-chip-icon, .hv-driving-1x2 .hv-driving-chip-icon,
+    .hv-driving-2x1 .hv-driving-chip-icon, .hv-driving-3x1 .hv-driving-chip-icon { display:block; width:16px; height:16px; }
+    /* 1x1: the road modes over the energy mode, two full-height rows. */
+    .hv-driving-1x1 { padding:10px; }
+    .hv-driving-1x1 .hv-driving-row:nth-child(n+3) { display:none; }
+    .hv-driving-1x1 .hv-driving-chip { padding:0 4px; gap:5px; }
+    /* 2x1: all seven drive modes across the top; energy and recovery side by side below,
+       each told apart by its own chips (HEV/EVP/EV, the recovery bars). */
+    .hv-driving-2x1 .hv-driving-row-head { display:none; }
+    .hv-driving-2x1 .hv-driving-chip { padding:0 6px; gap:5px; }
+    /* 3x1: drive modes and the assists on top, energy / recovery / steering below. */
+    .hv-driving-3x1 { padding:8px 12px; }
+    .hv-driving-3x1 .hv-driving-groups { row-gap:8px; }
+    /* 2x2, 3x2: drive modes full width, then two columns of groups. */
+    .hv-driving-2x2 .hv-driving-groups,.hv-driving-3x2 .hv-driving-groups { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; }
     .hv-driving-2x2 .hv-driving-row:first-child,.hv-driving-3x2 .hv-driving-row:first-child { grid-column:1 / -1; }
-    .hv-driving-3x1 { padding:6px 10px; }
-    .hv-driving-1x1 .hv-driving-row-chips { grid-template-columns:repeat(3,minmax(0,1fr)); }
-    .hv-driving-1x1 .hv-driving-chip { padding:4px 2px; }
+    .hv-driving-2x2 .hv-driving-groups { grid-template-rows:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr); }
+    .hv-driving-3x2 .hv-driving-row:first-child .hv-driving-row-chips { grid-template-columns:repeat(7,minmax(0,1fr)); }
+    .hv-driving-2x2 .hv-driving-chip,.hv-driving-3x2 .hv-driving-chip { font-size:var(--hv-fp-body); }
+    .hv-driving-2x2 .hv-driving-chip-icon,.hv-driving-3x2 .hv-driving-chip-icon { width:19px; height:19px; }
+    .hv-driving-1x1 .hv-driving-chip-icon,.hv-driving-2x1 .hv-driving-chip-icon,.hv-driving-3x1 .hv-driving-chip-icon { width:14px; height:14px; }
+    /* Narrow, tall chips (1x2, and the seven drive modes at 2x1 / 3x1) stack the glyph over
+       the word; side by side it cut "Normal" and "Esporte" short. */
+    .hv-driving-1x2 .hv-driving-chip,
+    .hv-driving-2x1 .hv-driving-row.is-drive .hv-driving-chip,
+    .hv-driving-3x1 .hv-driving-row.is-drive .hv-driving-chip { flex-direction:column; gap:4px; }
+    /* 2x2: the groups under the drive modes keep the label size, so "Conforto" fits. */
+    .hv-driving-2x2 .hv-driving-row:not(.is-drive) .hv-driving-chip { font-size:var(--hv-fp-label); padding:0 3px; gap:4px; letter-spacing:0; }
+    .hv-driving-1x2 .hv-driving-chip-icon { width:22px; height:22px; }
+    .hv-driving-2x1 .hv-driving-row.is-drive .hv-driving-chip-icon,
+    .hv-driving-3x1 .hv-driving-row.is-drive .hv-driving-chip-icon { width:18px; height:18px; }
 
     .hv-driving-option strong,.hv-driving-toggle-copy > strong { white-space:normal; overflow:visible; line-height:1.15; }
     .hv-card-focus .hv-driving-focus { max-height:calc(100% - 48px); overflow:auto; }
