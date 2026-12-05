@@ -785,7 +785,7 @@ window.HavalSplash = (function () {
                       <div class="leg-body">
                         <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-14h-7l0-6z"></path></svg><span>ELÉTRICO</span></div>
                         <strong>{{ wg.rangeEv }}<small>{{ wg.rangeUnit }}</small></strong>
-                        <span class="leg-sub">{{ wg.rangeEvSub }}</span>
+                        <span class="leg-use">{{ wg.rangeEvUse }}<small>{{ wg.rangeEvUseUnit }}</small></span>
                         <span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeSocVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeSoc }}</span></span>
                       </div>
                     </div>
@@ -793,7 +793,7 @@ window.HavalSplash = (function () {
                       <div class="leg-body">
                         <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h8a2 2 0 0 1 2 2v14H4V3zm10 4h1.5A2.5 2.5 0 0 1 18 9.5V14a2 2 0 1 0 4 0V8.8l-2.4-2.4.9-.9L23 8.1V14a4 4 0 0 1-8 0V7H14v12H2V3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2z"></path></svg><span>COMBUSTÍVEL</span></div>
                         <strong>{{ wg.rangeFuel }}<small>{{ wg.rangeUnit }}</small></strong>
-                        <span class="leg-sub">{{ wg.rangeFuelSub }}</span>
+                        <span class="leg-use">{{ wg.rangeFuelUse }}<small>{{ wg.rangeFuelUseUnit }}</small></span>
                         <span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeFuelLvlVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeFuelLvl }}</span></span>
                       </div>
                     </div>
@@ -827,7 +827,7 @@ window.HavalSplash = (function () {
                         <div class="leg-body">
                           <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-14h-7l0-6z"></path></svg><span>ELÉTRICO</span></div>
                           <strong>{{ wg.rangeEv }}<small>{{ wg.rangeUnit }}</small></strong>
-                          <sc-if value="{{ wg.rangeLegShowSub }}" hint-placeholder-val="{{ false }}"><span class="leg-sub">{{ wg.rangeEvSub }}</span></sc-if>
+                          <span class="leg-use">{{ wg.rangeEvUse }}<small>{{ wg.rangeEvUseUnit }}</small></span>
                           <sc-if value="{{ wg.rangeLegShowFill }}" hint-placeholder-val="{{ false }}"><span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeSocVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeSoc }}</span></span></sc-if>
                         </div>
                       </div>
@@ -835,7 +835,7 @@ window.HavalSplash = (function () {
                         <div class="leg-body">
                           <div class="leg-head"><svg class="leg-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h8a2 2 0 0 1 2 2v14H4V3zm10 4h1.5A2.5 2.5 0 0 1 18 9.5V14a2 2 0 1 0 4 0V8.8l-2.4-2.4.9-.9L23 8.1V14a4 4 0 0 1-8 0V7H14v12H2V3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2z"></path></svg><span>COMB.</span></div>
                           <strong>{{ wg.rangeFuel }}<small>{{ wg.rangeUnit }}</small></strong>
-                          <sc-if value="{{ wg.rangeLegShowSub }}" hint-placeholder-val="{{ false }}"><span class="leg-sub">{{ wg.rangeFuelSub }}</span></sc-if>
+                          <span class="leg-use">{{ wg.rangeFuelUse }}<small>{{ wg.rangeFuelUseUnit }}</small></span>
                           <sc-if value="{{ wg.rangeLegShowFill }}" hint-placeholder-val="{{ false }}"><span class="leg-level-row"><span class="leg-level" aria-hidden="true"><i class="leg-fill" style="width:{{ wg.rangeFuelLvlVal }}%;"></i></span><span class="leg-pct">{{ wg.rangeFuelLvl }}</span></span></sc-if>
                         </div>
                       </div>
@@ -8930,6 +8930,22 @@ window.HavalSplash = (function () {
     .hv-range-2x2-simple .hv-range-legend { flex:1; min-height:0; align-content:center; }
     .hv-range-2x2-simple .hv-range-legend > div { padding:12px 14px; }
     .hv-range-2x2-simple .hv-range-legend strong { font-size:30px; }
+    /* 2x2 widget: the EV and fuel blocks take all the height left, in large lettering only. */
+    .hv-range-card.hv-range-card-2x2:not(.face-chart), .hv-range-card.hv-range-card-3x2:not(.face-chart) { display:flex; flex-direction:column; }
+    .hv-range-card .hv-range-2x2-simple { flex:1; min-height:0; height:auto; gap:16px; }
+    .hv-range-card .hv-range-2x2-simple .hv-range-legend { align-content:stretch; align-items:stretch; grid-template-rows:minmax(0,1fr); margin:0; padding-top:0; }
+    .hv-range-card .hv-range-2x2-simple .hv-range-legend > div { display:flex; flex-direction:column; height:100%; box-sizing:border-box; padding:14px; }
+    .hv-range-card .hv-range-2x2-simple .leg-body { flex:1; width:100%; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:4px; }
+    .hv-range-card .hv-range-2x2-simple .leg-head { display:flex; align-items:center; gap:8px; }
+    .hv-range-card .hv-range-2x2-simple .leg-head .leg-ico { width:26px; height:26px; flex:0 0 auto; }
+    .hv-range-card .hv-range-2x2-simple .hv-range-legend .leg-head > span { display:block; font:700 23px/1.1 var(--hv-font); color:var(--hv-text-primary); }
+    .hv-range-card .hv-range-2x2-simple .hv-range-legend .leg-body > strong { font-size:68px; line-height:.95; }
+    .hv-range-card .hv-range-2x2-simple .hv-range-legend .leg-body > strong small { font-size:24px; }
+    .hv-range-card .hv-range-2x2-simple .leg-use { font:700 32px/1.2 var(--hv-font); color:var(--hv-text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .hv-range-card .hv-range-2x2-simple .leg-use small { font-size:23px; margin-left:6px; color:var(--hv-text-secondary); }
+    .hv-range-card .hv-range-2x2-simple .leg-level-row { margin:0; align-items:center; }
+    .hv-range-card .hv-range-2x2-simple .leg-level { height:12px; }
+    .hv-range-card .hv-range-2x2-simple .leg-pct { font-size:30px; }
     .hv-range-2x2-foot-simple { justify-content:flex-end; border-top:0; padding-top:4px; }
     /*
      * Wide Autonomia: original gauges stay on the left (compact frame width);
@@ -9778,6 +9794,40 @@ window.HavalSplash = (function () {
     .hv-range-card-1x1 .hv-range-legend > div { padding:4px 6px; gap:2px; }
     .hv-range-card-1x1 .hv-range-total > span { display:none; }
     .hv-range-card-1x1 .hv-range-head { margin:0; }
+    /* One-row widgets follow the 2x2: blocks fill the height, large lettering only. */
+    .hv-range-card.hv-range-card-1x1 .hv-range-legend, .hv-range-card.hv-range-card-2x1 .hv-range-legend, .hv-range-card.hv-range-card-3x1 .hv-range-legend { flex:1; min-height:0; align-items:stretch; align-content:stretch; grid-template-rows:minmax(0,1fr); margin:0; }
+    .hv-range-card.hv-range-card-1x1 .hv-range-legend > div, .hv-range-card.hv-range-card-2x1 .hv-range-legend > div, .hv-range-card.hv-range-card-3x1 .hv-range-legend > div { display:flex; flex-direction:column; min-height:0; box-sizing:border-box; padding:8px 10px; }
+    .hv-range-card.hv-range-card-1x1 .leg-body, .hv-range-card.hv-range-card-2x1 .leg-body, .hv-range-card.hv-range-card-3x1 .leg-body { flex:1; width:100%; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:2px; }
+    .hv-range-card.hv-range-card-1x1 .leg-level-row, .hv-range-card.hv-range-card-2x1 .leg-level-row, .hv-range-card.hv-range-card-3x1 .leg-level-row { margin:0; align-items:center; gap:8px; }
+    .hv-range-card.hv-range-card-1x1 .leg-level, .hv-range-card.hv-range-card-2x1 .leg-level, .hv-range-card.hv-range-card-3x1 .leg-level { height:9px; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-legend .leg-head, .hv-range-card.hv-range-card-3x1 .hv-range-legend .leg-head { display:flex; align-items:center; gap:6px; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-legend .leg-head .leg-ico, .hv-range-card.hv-range-card-3x1 .hv-range-legend .leg-head .leg-ico { width:20px; height:20px; flex:0 0 auto; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-legend .leg-head > span, .hv-range-card.hv-range-card-3x1 .hv-range-legend .leg-head > span { display:block; font:700 17px/1.15 var(--hv-font); color:var(--hv-text-primary); }
+    .hv-range-card.hv-range-card-2x1 .hv-range-legend .leg-body > strong, .hv-range-card.hv-range-card-3x1 .hv-range-legend .leg-body > strong { font-size:40px; line-height:1; margin:0; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-legend .leg-body > strong small, .hv-range-card.hv-range-card-3x1 .hv-range-legend .leg-body > strong small { font-size:18px; }
+    .hv-range-card.hv-range-card-2x1 .leg-use, .hv-range-card.hv-range-card-3x1 .leg-use { font:700 22px/1.2 var(--hv-font); color:var(--hv-text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .hv-range-card.hv-range-card-2x1 .leg-use small, .hv-range-card.hv-range-card-3x1 .leg-use small { font-size:16px; margin-left:4px; color:var(--hv-text-secondary); }
+    .hv-range-card.hv-range-card-2x1 .leg-pct, .hv-range-card.hv-range-card-3x1 .leg-pct { font-size:22px; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-body { height:auto; flex:1; min-height:0; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-detail { justify-content:stretch; gap:8px; min-height:0; }
+    .hv-range-card.hv-range-card-2x1:not(.face-chart), .hv-range-card.hv-range-card-3x1:not(.face-chart), .hv-range-card.hv-range-card-1x1:not(.face-chart) { display:flex; flex-direction:column; }
+    .hv-range-card.hv-range-card-1x1 .hv-range-body, .hv-range-card.hv-range-card-3x1 .hv-range-body { flex:1; height:auto; min-height:0; display:flex; flex-direction:column; justify-content:flex-start; gap:8px; }
+    .hv-range-card.hv-range-card-1x1 .hv-range-detail, .hv-range-card.hv-range-card-3x1 .hv-range-detail { flex:1; min-height:0; display:flex; flex-direction:column; gap:8px; }
+    .hv-range-card.hv-range-card-1x1 .leg-use { display:none; }
+    .hv-range-card.hv-range-card-1x1 .hv-range-legend .leg-head .leg-ico { width:20px; height:20px; }
+    .hv-range-card.hv-range-card-1x1 .hv-range-legend .leg-body > strong { font-size:30px; line-height:1; }
+    .hv-range-card.hv-range-card-1x1 .hv-range-legend .leg-body > strong small { font-size:14px; }
+    .hv-range-card.hv-range-card-1x1 .leg-level-row { flex-direction:column; align-items:stretch; gap:4px; }
+    .hv-range-card.hv-range-card-1x1 .leg-level { flex:0 0 8px; width:100%; height:8px; }
+    .hv-range-card.hv-range-card-1x1 .leg-pct { font-size:20px; text-align:left; }
+    /* 3x1 is short and wide: consumption shares the km line instead of taking its own. */
+    .hv-range-card.hv-range-card-3x1 .leg-body { display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto auto auto; align-content:space-between; column-gap:10px; }
+    .hv-range-card.hv-range-card-3x1 .leg-body > .leg-head, .hv-range-card.hv-range-card-3x1 .leg-body > .leg-level-row { grid-column:1 / -1; }
+    .hv-range-card.hv-range-card-3x1 .leg-body > .leg-use { align-self:end; justify-self:end; max-width:100%; }
+    .hv-range-card.hv-range-card-3x1 .hv-range-legend .leg-body > strong { font-size:36px; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-body { grid-template-columns:150px 1fr; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-num-wrap strong { font-size:40px; }
+    .hv-range-card.hv-range-card-2x1 .hv-range-12v-pill .hv-12v-pct-side { font-size:18px; }
     .hv-media { --hv-media-btn:44px; }
     .hv-media-1x1,.hv-media-1x2,.hv-media-2x1 { --hv-media-btn:44px; }
     .hv-media-transport button { min-width:44px; min-height:44px; flex-shrink:0; }
@@ -50215,6 +50265,8 @@ class Component extends DCLogic {
       rangeLegBiggerClass: legendMock === 4 || is2x2 ? 'is-bigger' : '',
       rangeLegVisualClass: showFill || is2x2 || item.popup ? 'is-visual' : '',
       rangeLeg12vMeterClass: !is2x2 && !item.popup && legendMock === 6 ? 'is-meter' : '',
+      rangeEvUse: range.evUse, rangeEvUseUnit: range.evUseUnit,
+      rangeFuelUse: range.fuelUse, rangeFuelUseUnit: range.fuelUseUnit,
       rangeEvSub: energySub,
       rangeFuelSub: fuelSub,
       rangeShowAvg: false,
@@ -50342,6 +50394,10 @@ class Component extends DCLogic {
     const evText = this._energyEvText(evPer100, units);
     const fuelText = this._energyFuelText(fuelKmPerL, units);
     const evConsume = evText === '—' ? '—' : evText + ' ' + this._energyEvUnitLabel(units);
+    // 2x2 widget consumption line: "~" marks a reference figure, not the driver's own average.
+    const useText = (text, own) => text === '—' ? '—' : (own ? '' : '~') + text.replace('.', ',');
+    const evUse = useText(evText, hasHistEv), evUseUnit = evText === '—' ? '' : this._energyEvUnitLabel(units);
+    const fuelUse = useText(fuelText, hasHistFuel), fuelUseUnit = fuelText === '—' ? '' : this._energyFuelUnitLabel(units);
     const fuelAvg = fuelText === '—' ? '—' : fuelText + ' ' + this._energyFuelUnitLabel(units);
 
     // Source selection: oem | hist | alt (alternating every 5 seconds)
@@ -50408,6 +50464,7 @@ class Component extends DCLogic {
       cardStyle, sourceMode, activeMode, isAlt: sourceMode === 'alt',
       batteryPack, fuelTank, evEnergy, fuelVolume, evConsume, fuelAvg, travelTime, powertrainMode,
       v12Str, v12Val, v12Charging, v12State, v12Pct, v12FillW, v12Tone,
+      evUse, evUseUnit, fuelUse, fuelUseUnit,
       // Raw, for the native range-forecast check (_startRangeForecastReporter):
       // only a real history estimate for a real SOC, never the OEM fallback.
       histEvKmNum: !demo && hasHistEv && isFinite(socValue) ? histEvKm : NaN,
