@@ -857,7 +857,7 @@ window.HavalSplash = (function () {
             </div>
           </sc-if>
           <sc-if value="{{ wg.isDriving }}" hint-placeholder-val="{{ false }}">
-            <div class="hv-driving {{ wg.drivingSizeClass }}"><div class="hv-glance-head"><span>CONDUÇÃO</span><small>{{ wg.drivingSource }}</small></div><div class="hv-driving-groups"><sc-for list="{{ wg.drivingRows }}" as="dr" hint-placeholder-count="4"><div class="hv-driving-row {{ dr.linesClass }}"><div class="hv-driving-row-head"><span>{{ dr.label }}</span></div><div class="hv-driving-row-chips {{ dr.colsClass }}"><sc-for list="{{ dr.chips }}" as="dc" hint-placeholder-count="3"><button type="button" class="hv-driving-chip {{ dc.cls }}" onClick="{{ dc.onClick }}" disabled="{{ wg.drivingControlsDisabled }}" aria-disabled="{{ wg.drivingControlsDisabled }}" title="{{ dc.title }}" aria-pressed="{{ dc.pressed }}"><sc-if value="{{ dc.hasIcon }}" hint-placeholder-val="{{ false }}"><svg class="hv-driving-chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ dc.icon }}"></path></svg></sc-if><span>{{ dc.label }}</span><sc-if value="{{ dc.hasState }}" hint-placeholder-val="{{ false }}"><em>{{ dc.state }}</em></sc-if></button></sc-for></div></div></sc-for></div></div>
+            <div class="hv-driving {{ wg.drivingSizeClass }}"><div class="hv-glance-head"><small>{{ wg.drivingSource }}</small></div><div class="hv-driving-groups"><sc-for list="{{ wg.drivingRows }}" as="dr" hint-placeholder-count="4"><div class="hv-driving-row {{ dr.linesClass }}"><div class="hv-driving-row-head"><span>{{ dr.label }}</span></div><div class="hv-driving-row-chips {{ dr.colsClass }}"><sc-for list="{{ dr.chips }}" as="dc" hint-placeholder-count="3"><button type="button" class="hv-driving-chip {{ dc.cls }}" onClick="{{ dc.onClick }}" disabled="{{ wg.drivingControlsDisabled }}" aria-disabled="{{ wg.drivingControlsDisabled }}" title="{{ dc.title }}" aria-pressed="{{ dc.pressed }}"><sc-if value="{{ dc.hasIcon }}" hint-placeholder-val="{{ false }}"><svg class="hv-driving-chip-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ dc.icon }}"></path></svg></sc-if><span>{{ dc.label }}</span><sc-if value="{{ dc.hasState }}" hint-placeholder-val="{{ false }}"><em>{{ dc.state }}</em></sc-if></button></sc-for></div></div></sc-for></div></div>
           </sc-if>
           <sc-if value="{{ wg.isGraphs }}" hint-placeholder-val="{{ false }}">
             <div class="hv-graphs {{ wg.graphSizeClass }}" style="{{ wg.graphGridStyle }}">
@@ -922,7 +922,6 @@ window.HavalSplash = (function () {
                     </ul>
                   </section>
                   <section class="hv-energy-zone hv-energy-g-chart">
-                    <p class="hv-energy-zlabel"><span>ÚLTIMOS 10 MIN</span></p>
                     <div class="hv-energy-tenmin" data-fixed="10m" aria-hidden="true"><svg viewBox="0 0 600 160" preserveAspectRatio="none"><path class="grid" d="M0 0"></path><path class="drive" d="M0 0"></path><path class="regen" d="M0 0"></path><path class="zero" d="M0 0"></path><path class="fuel" d="M0 0"></path><path class="avgdrive" d="M0 0"></path><path class="avgfuel" d="M0 0"></path></svg><span class="lpk"></span><span class="ltr"></span><span class="lfk"></span></div>
                   </section>
                   <section class="hv-energy-zone hv-energy-z-levels hv-energy-g-levels">
@@ -1012,7 +1011,6 @@ window.HavalSplash = (function () {
                       </ul>
                     </section>
                     <section class="hv-energy-zone hv-energy-z-levels">
-                      <p class="hv-energy-zlabel">NÍVEIS</p>
                       <div class="hv-energy-level">
                         <div class="hv-energy-lrow"><b class="fuel" data-en="fuelText">{{ wg.consumptionFuelText }}</b><span data-en="fuelDelta">{{ wg.consumptionFuelDelta }}</span></div>
                         <div class="hv-energy-ltrack"><i class="base fuel" data-en-w="fuelBaseW" style="width:{{ wg.consumptionFuelBaseW }}"></i><i class="delta fuel {{ wg.consumptionFuelDeltaClass }}" data-en-cls="fuelDeltaClass" data-en-base="delta fuel" data-en-l="fuelDeltaL" data-en-w="fuelDeltaW" style="left:{{ wg.consumptionFuelDeltaL }};width:{{ wg.consumptionFuelDeltaW }}"></i><i class="mark {{ wg.consumptionFuelMarkClass }}" data-en-cls="fuelMarkClass" data-en-base="mark" data-en-l="fuelMarkL" style="left:{{ wg.consumptionFuelMarkL }}"></i></div>
@@ -2177,7 +2175,6 @@ window.HavalSplash = (function () {
               </ul>
             </section>
             <section class="hv-energy-zone hv-energy-z-levels">
-              <p class="hv-energy-zlabel">NÍVEIS</p>
               <div class="hv-energy-level">
                 <div class="hv-energy-lrow"><b class="fuel" data-en="fuelText">{{ focusedConsumptionFuelText }}</b><span data-en="fuelDelta">{{ focusedConsumptionFuelDelta }}</span></div>
                 <div class="hv-energy-ltrack"><i class="base fuel" data-en-w="fuelBaseW" style="width:{{ focusedConsumptionFuelBaseW }}"></i><i class="delta fuel {{ focusedConsumptionFuelDeltaClass }}" data-en-cls="fuelDeltaClass" data-en-base="delta fuel" data-en-l="fuelDeltaL" data-en-w="fuelDeltaW" style="left:{{ focusedConsumptionFuelDeltaL }};width:{{ focusedConsumptionFuelDeltaW }}"></i><i class="mark {{ focusedConsumptionFuelMarkClass }}" data-en-cls="fuelMarkClass" data-en-base="mark" data-en-l="fuelMarkL" style="left:{{ focusedConsumptionFuelMarkL }}"></i></div>
@@ -9684,6 +9681,13 @@ window.HavalSplash = (function () {
     .hv-card-focus .hv-energy-faixa-trip b { font-size: 26px; }
     .hv-card-focus .hv-energy-faixa-trip b > u { font-size: 15px; }
     .hv-card-focus-head.no-title > .hv-card-focus-title { display: none; }
+    /* Chart span ("ÚLTIMOS 10 MIN") is not repeated over the curve; the legend stays. */
+    .hv-energy-zlabel > .hv-energy-charttitle { display: none; }
+    .hv-range-total > span:empty, .hv-range-total-lbl:empty { display: none; }
+    /* 3x1: the 12V pill sits beside the km figure, so the legs below are not cut off. */
+    .hv-range-card-3x1 .hv-range-total { display: flex; align-items: center; justify-content: space-between; column-gap: 10px; }
+    .hv-range-card-3x1 .hv-range-12v-pill.is-widget { align-self: center; margin: 0; }
+    .hv-range-card-3x1 .hv-range-num-wrap { margin-right: auto; }
     /* Quiet icons in place of captions: NAV metrics, CLIMA temperatures, STATUS actions. */
     .hv-navigation.is-live > .hv-glance-head > span:first-child { display: none; }
     .hv-navigation-metric, .hv-navigation-1x1 .hv-navigation-metric { flex-direction: row; align-items: center; gap: 7px; }
@@ -50225,10 +50229,9 @@ class Component extends DCLogic {
         this._showRangeToggle();
       },
       rangeSource: this._widgetSourceLabel(range.source),
-      // Popup title is already AUTONOMIA — avoid "AUTONOMIA TOTAL" echo.
-      rangeTotalLabel: item.popup
-        ? (String(range.totalLabel || '').indexOf('PARCIAL') >= 0 ? 'TOTAL · PARCIAL' : 'TOTAL')
-        : range.totalLabel,
+      // The km figure speaks for itself: no "AUTONOMIA TOTAL" / "TOTAL" caption,
+      // only a partial reading is flagged.
+      rangeTotalLabel: String(range.totalLabel || '').indexOf('PARCIAL') >= 0 ? 'PARCIAL' : '',
       rangeTotal: range.total,
       rangeUnit: range.unit,
       rangeSoc: range.soc,
