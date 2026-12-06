@@ -9666,7 +9666,9 @@ window.HavalSplash = (function () {
     .hv-fp-3x2 .hv-hs-roof-state { display: none; }
     .hv-fp-3x2 .hv-hs-roof-track { height: 46px; }
     .hv-status-actions button { white-space: nowrap; }
-    .hv-clim-lbl { font: 600 var(--hv-fp-label)/1 var(--hv-font); margin-top: -6px; }
+    /* AUTO / SYNC are part of their glyph, like the "A/C" drawn in its icon: an exception to the
+       18px floor, sized to sit under the icon instead of dwarfing it. */
+    .hv-clim-lbl { font: 700 13px/1 var(--hv-font); letter-spacing: .06em; margin-top: -9px; }
     .hv-clim-w .hv-clim-ib, .hv-clim-w .hv-clim-togs .hv-clim-ib { height: auto; min-height: 44px; }
     .hv-clim-w .hv-clim-togs { height: auto; }
     .hv-hs-vehicle-tire { width: 100%; }
