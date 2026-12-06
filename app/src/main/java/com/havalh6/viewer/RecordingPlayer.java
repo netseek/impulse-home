@@ -41,7 +41,7 @@ import java.util.Locale;
  */
 final class RecordingPlayer extends FrameLayout implements TextureView.SurfaceTextureListener {
     private static final String TAG = "H6Play";
-    private static final float[] SPEEDS = {1f, 2f, 4f, 8f};
+    private static final float[] SPEEDS = {1f, 2f, 4f}; // 8x was too much for the decoder and the eye
     /** Share of the width the telemetry panel takes. */
     private static final float PANEL_SHARE = 0.42f;
     private static final long SEEK_STEP_MS = 10_000;
