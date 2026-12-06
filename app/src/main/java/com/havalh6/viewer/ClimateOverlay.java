@@ -226,13 +226,15 @@ final class ClimateOverlay {
     /** Design units; everything below is scaled by the display density. */
     private static final float W = 760f;
     private static final float H = 216f;
-    private static final float[] BTN_X = {235f, 330f, 425f, 520f};
-    private static final float SEG_X0 = 76f;
-    private static final float SEG_W = 64f;
-    private static final float SEG_GAP = 8f;
+    /** Temperature wheels run the full height at both edges; the controls sit between them. */
+    private static final float ZONE_W = 170f;
+    private static final float LEFT_X = 85f;
+    private static final float RIGHT_X = 675f;
+    private static final float[] BTN_X = {212f, 296f, 380f, 464f, 548f};
+    private static final float SEG_X0 = 238f;
+    private static final float SEG_W = 36f;
+    private static final float SEG_GAP = 6f;
     private static final float FAN_Y = 174f;
-    private static final float LEFT_X = 95f;
-    private static final float RIGHT_X = 665f;
 
     private static final int BG = 0xF20E161C;
     private static final int EDGE = 0xFF3B8F7A;
@@ -253,6 +255,7 @@ final class ClimateOverlay {
         private final android.graphics.drawable.Drawable icAc;
         private final android.graphics.drawable.Drawable icFan;
         private final android.graphics.drawable.Drawable icLink;
+        private final android.graphics.drawable.Drawable icGear;
 
         Panel(Context c) {
             super(c);
@@ -275,6 +278,7 @@ final class ClimateOverlay {
             icAc = c.getDrawable(R.drawable.ic_clim_ac).mutate();
             icFan = c.getDrawable(R.drawable.ic_clim_fan).mutate();
             icLink = c.getDrawable(R.drawable.ic_clim_link).mutate();
+            icGear = c.getDrawable(R.drawable.ic_clim_gear).mutate();
         }
 
         @Override
@@ -296,6 +300,13 @@ final class ClimateOverlay {
             d.draw(c);
         }
 
+        private void line(Canvas c, float x1, float y1, float x2, float y2) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(u(1f));
+            p.setColor(LINE);
+            c.drawLine(u(x1), u(y1), u(x2), u(y2), p);
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             p.setStyle(Paint.Style.FILL);
@@ -311,8 +322,11 @@ final class ClimateOverlay {
             boolean power = flag(POWER);
             zone(c, LEFT_X, number(DRIVER, 22f));
             zone(c, RIGHT_X, number(PASS, 22f));
+            line(c, ZONE_W, 22, ZONE_W, H - 22);
+            line(c, W - ZONE_W, 22, W - ZONE_W, H - 22);
 
-            // Power, A/C, AUTO, SYNC: the page's glyphs, a bar under the ones that are on.
+            // Power, A/C, AUTO, SYNC and the car's own app: the page's glyphs, a bar under the
+            // ones that are on.
             boolean ac = power && flag(AC);
             boolean auto = power && flag(AUTO);
             boolean sync = power && flag(SYNC);
@@ -326,14 +340,13 @@ final class ClimateOverlay {
             icon(c, icLink, u(BTN_X[3]), u(38), 26, sync ? COOL : DIM);
             label(c, "SYNC", BTN_X[3], 67, sync ? COOL : DIM);
             bar(c, BTN_X[3], sync ? COOL : 0);
+            icon(c, icGear, u(BTN_X[4]), u(38), 28, DIM);
+            label(c, "OEM", BTN_X[4], 67, DIM);
 
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(1f));
-            p.setColor(LINE);
-            c.drawLine(u(24), u(132), u(W - 24), u(132), p);
+            line(c, ZONE_W + 20, 112, W - ZONE_W - 20, 112);
 
-            // Fan level.
-            icon(c, icFan, u(40), u(FAN_Y), 22, DIM);
+            // Fan level: the page's small and large fan, 19 and 30 px there.
+            icon(c, icFan, u(ZONE_W + 36), u(FAN_Y), 26, DIM);
             int level = power ? Math.round(number(FAN, 0)) : 0;
             p.setStyle(Paint.Style.FILL);
             for (int i = 0; i < FAN_STEPS; i++) {
@@ -342,13 +355,7 @@ final class ClimateOverlay {
                 r.set(u(x), u(FAN_Y - 7), u(x + SEG_W), u(FAN_Y + 7));
                 c.drawRoundRect(r, u(4), u(4), p);
             }
-            float bigX = SEG_X0 + FAN_STEPS * (SEG_W + SEG_GAP) - SEG_GAP + 40;
-            icon(c, icFan, u(bigX), u(FAN_Y), 36, TEXT);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(1f));
-            p.setColor(LINE);
-            c.drawLine(u(bigX + 48), u(FAN_Y - 24), u(bigX + 48), u(FAN_Y + 24), p);
-            drawGear(c, u(bigX + 98), u(FAN_Y), u(17), DIM);
+            icon(c, icFan, u(W - ZONE_W - 36), u(FAN_Y), 40, DIM);
         }
 
         private void bar(Canvas c, float cx, int color) {
@@ -374,42 +381,27 @@ final class ClimateOverlay {
                     : String.format(java.util.Locale.US, "%.1f\u00B0", t);
         }
 
-        /** The page's wheel: the value large, its neighbours above and below with chevrons. */
+        /** The page's wheel at an edge, full height: neighbours above and below the value. */
         private void zone(Canvas c, float cx, float t) {
             p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTypeface(semibold);
             p.setColor(DIM);
-            p.setTextSize(u(22));
-            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.min(T_MAX, t + 0.5f)), u(cx - 8), u(30), p);
-            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.max(T_MIN, t - 0.5f)), u(cx - 8), u(126), p);
+            p.setTextSize(u(24));
+            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.min(T_MAX, t + 0.5f)), u(cx - 8), u(52), p);
+            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.max(T_MIN, t - 0.5f)), u(cx - 8), u(196), p);
             p.setColor(TEXT);
             p.setTypeface(bold);
-            p.setTextSize(u(58));
-            c.drawText(shown(t), u(cx), u(92), p);
+            p.setTextSize(u(64));
+            c.drawText(shown(t), u(cx), u(130), p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(u(2.5f));
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setColor(DIM);
-            c.drawLine(u(cx + 42), u(27), u(cx + 49), u(21), p);
-            c.drawLine(u(cx + 49), u(21), u(cx + 56), u(27), p);
-            c.drawLine(u(cx + 42), u(117), u(cx + 49), u(123), p);
-            c.drawLine(u(cx + 49), u(123), u(cx + 56), u(117), p);
-        }
-
-        private void drawGear(Canvas c, float cx, float cy, float radius, int color) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(3f));
-            p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(color);
-            c.drawCircle(cx, cy, radius * 0.58f, p);
-            for (int i = 0; i < 8; i++) {
-                double a = Math.toRadians(i * 45);
-                float cs = (float) Math.cos(a);
-                float sn = (float) Math.sin(a);
-                c.drawLine(cx + cs * radius * 0.78f, cy + sn * radius * 0.78f,
-                        cx + cs * radius, cy + sn * radius, p);
-            }
+            c.drawLine(u(cx + 44), u(48), u(cx + 51), u(42), p);
+            c.drawLine(u(cx + 51), u(42), u(cx + 58), u(48), p);
+            c.drawLine(u(cx + 44), u(188), u(cx + 51), u(194), p);
+            c.drawLine(u(cx + 51), u(194), u(cx + 58), u(188), p);
         }
 
         @Override
@@ -418,27 +410,23 @@ final class ClimateOverlay {
             float x = e.getX() / scale;
             float y = e.getY() / scale;
             extend();
-            if (y < 132f) {
-                boolean up = y < 62f;
-                if (Math.abs(x - LEFT_X) < 62f) {
-                    onTemp(false, up ? 0.5f : -0.5f);
-                } else if (Math.abs(x - RIGHT_X) < 62f) {
-                    onTemp(true, up ? 0.5f : -0.5f);
-                } else if (Math.abs(x - BTN_X[0]) < 45f) {
-                    onPower();
-                } else if (Math.abs(x - BTN_X[1]) < 45f) {
-                    onAc();
-                } else if (Math.abs(x - BTN_X[2]) < 45f) {
-                    writeFlag(AUTO, !flag(AUTO));
-                } else if (Math.abs(x - BTN_X[3]) < 45f) {
-                    writeFlag(SYNC, !flag(SYNC));
-                }
+            if (x < ZONE_W || x > W - ZONE_W) {
+                onTemp(x > W / 2f, y < H / 2f ? 0.5f : -0.5f);
                 return true;
             }
-            float bigX = SEG_X0 + FAN_STEPS * (SEG_W + SEG_GAP) - SEG_GAP + 40;
-            if (x > bigX + 70f) {
-                hide();
-                host.openNativeApp();
+            if (y < 112f) {
+                int best = -1;
+                for (int i = 0; i < BTN_X.length; i++) {
+                    if (Math.abs(x - BTN_X[i]) < 42f) best = i;
+                }
+                if (best == 0) onPower();
+                else if (best == 1) onAc();
+                else if (best == 2) writeFlag(AUTO, !flag(AUTO));
+                else if (best == 3) writeFlag(SYNC, !flag(SYNC));
+                else if (best == 4) {
+                    hide();
+                    host.openNativeApp();
+                }
                 return true;
             }
             if (x >= SEG_X0 - 4f && x <= SEG_X0 + FAN_STEPS * (SEG_W + SEG_GAP)) {
