@@ -775,7 +775,7 @@ window.HavalSplash = (function () {
                         </svg>
                         <span class="hv-12v-lbl-in {{ wg.range12vInClass }}">12V</span>
                       </span>
-                      <strong class="hv-12v-pct-side">{{ wg.range12vPctLabel }}</strong>
+                      <strong class="hv-12v-pct-side {{ wg.range12vAltClass }}"><span class="a">{{ wg.range12vPctLabel }}</span><span class="b">{{ wg.range12vVoltage }}</span></strong>
                     </div>
                   </div>
                   <div class="hv-range-split" aria-hidden="true"><i class="ev" style="width:{{ wg.rangeEvPct }}%;"></i><i class="fuel" style="width:{{ wg.rangeFuelPct }}%;"></i></div>
@@ -815,7 +815,7 @@ window.HavalSplash = (function () {
                           </svg>
                           <span class="hv-12v-lbl-in {{ wg.range12vInClass }}">12V</span>
                         </span>
-                        <strong class="hv-12v-pct-side">{{ wg.range12vPctLabel }}</strong>
+                        <strong class="hv-12v-pct-side {{ wg.range12vAltClass }}"><span class="a">{{ wg.range12vPctLabel }}</span><span class="b">{{ wg.range12vVoltage }}</span></strong>
                       </div>
                     </sc-if>
                   </div>
@@ -2309,7 +2309,7 @@ window.HavalSplash = (function () {
                   </svg>
                   <span class="hv-12v-lbl-in {{ focusedRange12vInClass }}">12V</span>
                 </span>
-                <strong class="hv-12v-pct-side">{{ focusedRange12vPctLabel }}</strong>
+                <strong class="hv-12v-pct-side {{ focusedRange12vAltClass }}"><span class="a">{{ focusedRange12vPctLabel }}</span><span class="b">{{ focusedRange12vVoltage }}</span></strong>
               </div>
             </div>
           </div>
@@ -8884,6 +8884,14 @@ window.HavalSplash = (function () {
     .hv-12v-lbl-in.on-fill { color:#fff; }
     .hv-12v-lbl-in.on-empty { color:currentColor; }
     .hv-12v-pct-side { font-size:22px; font-weight:700; line-height:1; letter-spacing:-.02em; color:currentColor; font-variant-numeric:tabular-nums; }
+    /* The % sits on the battery's bottom edge: baseline alignment, the glyph having no text of its own. */
+    .hv-range-12v-pill { align-items:baseline; }
+    .hv-range-12v-pill .hv-12v-pct-side { display:inline-grid; justify-items:start; margin:0; }
+    .hv-12v-pct-side > span { grid-area:1/1; }
+    .hv-12v-pct-side:not(.alt) > .b { display:none; }
+    .hv-12v-pct-side.alt > span { transition:opacity .4s ease; }
+    .hv-12v-pct-side.alt > .b, .hv-12v-alt .hv-12v-pct-side.alt > .a { opacity:0; }
+    .hv-12v-alt .hv-12v-pct-side.alt > .b { opacity:1; }
     #hv-root:not(.hv-widgets-light) .hv-range-12v-pill.ok { color:#3dbe6a; }
     #hv-root:not(.hv-widgets-light) .hv-range-12v-pill.alert { color:#ff6b6b; }
     .hv-range-2x2-trackers { display:flex; flex-direction:column; gap:12px; margin:12px 0; }
@@ -31091,6 +31099,8 @@ class Component extends DCLogic {
     // Stream log (MainActivity.appendStreamLog): one line every 10 s while a camera or map widget
     // is up or a recording runs, so a drive leaves a record of where the frames went.
     this._streamLogTimer = setInterval(() => this._logStreams(), 10000);
+    // 12V label: percentage and voltage take turns, 5 s each. One class on the root, so no component re-render.
+    this._v12AltTimer = setInterval(() => { if (!this._unmounted) document.documentElement.classList.toggle('hv-12v-alt'); }, 5000);
     // Scroll fades on every popup: any vertical scroller updates as it scrolls (capture, so the
     // event is seen from any element), and a pass after each commit catches one that opens
     // already overflowing.
@@ -50490,6 +50500,8 @@ class Component extends DCLogic {
       range12vPillTone: range.v12Pct < 0 ? 'na' : range.v12Tone,
       range12vWidgetPill: !(!item.popup && show12v && range.v12Pct >= 0),
       range12vPctLabel: range.v12Pct < 0 ? '—' : range.v12Pct + '%',
+      // Both a voltage and a level: the label alternates between them (root class hv-12v-alt, flipped every 5 s).
+      range12vAltClass: range.v12Pct >= 0 && range.v12Str && range.v12Str !== '—' ? 'alt' : '',
       range12vPillFillW: range.v12Pct < 0 ? 0 : range.v12FillW,
       range12vInClass: range.v12Pct >= 50 ? 'on-fill' : 'on-empty',
       rangeUnitKmClass: range.unit === 'KM' ? 'on' : '',
