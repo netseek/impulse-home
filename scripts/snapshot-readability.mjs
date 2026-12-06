@@ -254,6 +254,12 @@ function findChrome() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function launch(url, width, height) {
+  // Profiles left by crashed or killed runs: sweep the ones older than an hour.
+  for (const n of fs.readdirSync(os.tmpdir())) {
+    if (!n.startsWith('impulse-snap-')) continue;
+    const q = path.join(os.tmpdir(), n);
+    try { if (Date.now() - fs.statSync(q).mtimeMs > 3600e3) fs.rmSync(q, { recursive: true, force: true }); } catch {}
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'impulse-snap-'));
   const proc = spawn(findChrome(), ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--hide-scrollbars', '--no-first-run', '--disable-background-networking', '--no-default-browser-check',
