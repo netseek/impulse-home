@@ -320,11 +320,11 @@ final class ClimateOverlay {
             bar(c, BTN_X[0], power ? GOOD : 0);
             icon(c, icAc, u(BTN_X[1]), u(50), 38, ac ? COOL : DIM);
             bar(c, BTN_X[1], ac ? COOL : 0);
-            icon(c, icFan, u(BTN_X[2]), u(40), 26, auto ? COOL : DIM);
-            label(c, "AUTO", BTN_X[2], 86, auto ? COOL : DIM);
+            icon(c, icFan, u(BTN_X[2]), u(38), 26, auto ? COOL : DIM);
+            label(c, "AUTO", BTN_X[2], 67, auto ? COOL : DIM);
             bar(c, BTN_X[2], auto ? COOL : 0);
-            icon(c, icLink, u(BTN_X[3]), u(40), 26, sync ? COOL : DIM);
-            label(c, "SYNC", BTN_X[3], 86, sync ? COOL : DIM);
+            icon(c, icLink, u(BTN_X[3]), u(38), 26, sync ? COOL : DIM);
+            label(c, "SYNC", BTN_X[3], 67, sync ? COOL : DIM);
             bar(c, BTN_X[3], sync ? COOL : 0);
 
             p.setStyle(Paint.Style.STROKE);
@@ -355,7 +355,7 @@ final class ClimateOverlay {
             if (color == 0) return;
             p.setStyle(Paint.Style.FILL);
             p.setColor(color);
-            r.set(u(cx - 9), u(112), u(cx + 9), u(115));
+            r.set(u(cx - 9), u(84), u(cx + 9), u(87));
             c.drawRoundRect(r, u(2), u(2), p);
         }
 
