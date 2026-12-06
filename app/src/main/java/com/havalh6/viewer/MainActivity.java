@@ -420,6 +420,13 @@ public final class MainActivity extends Activity {
             });
         }
 
+        /** The CLIMA popup's "replace the car's A/C panel" switch; on by default. */
+        @JavascriptInterface
+        public void setClimateReplace(boolean on) {
+            getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).edit().putBoolean("climate_replace", on).apply();
+            mainHandler.post(() -> { if (climateHandoff != null) climateHandoff.setEnabled(on); });
+        }
+
         @JavascriptInterface
         public void invokeVehicleCommand(String command, String value) {
             if (command == null || (!VEHICLE_COMMANDS_WITHOUT_VALUE.contains(command)
@@ -7980,6 +7987,7 @@ public final class MainActivity extends Activity {
                             CLIMATE_HANDOFF_KEY, active ? "1" : "0"),
                     null);
         });
+        climateHandoff.setEnabled(getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("climate_replace", true));
         climateHandoff.start();
 
         webView.setWebViewClient(new WebViewClient() {

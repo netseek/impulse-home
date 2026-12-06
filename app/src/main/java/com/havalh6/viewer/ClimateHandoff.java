@@ -80,6 +80,8 @@ final class ClimateHandoff {
     private boolean active;
     private boolean stopped;
     private boolean ready;
+    /** The owner's choice (CLIMA popup switch): off keeps the car's own A/C panel. */
+    private boolean enabled = true;
     /** Whether this activity is in front. Starts true: onResume follows onCreate. */
     private boolean foreground = true;
     private long retryDelayMs = FIRST_RETRY_MS;
@@ -237,6 +239,14 @@ final class ClimateHandoff {
         }
     }
 
+    void setEnabled(boolean value) {
+        if (enabled == value) return;
+        enabled = value;
+        handler.removeCallbacks(releaseForBackground);
+        if (value) requestControl();
+        else releaseControl();
+    }
+
     void onViewerReady() {
         if (ready) return;
         ready = true;
@@ -246,7 +256,7 @@ final class ClimateHandoff {
     private void requestControl() {
         // Bound but not ready yet: the lease is taken at onViewerReady instead, so the car keeps
         // its own popup until we can actually show ours.
-        if (impulse == null || !ready || !foreground) return;
+        if (impulse == null || !ready || !foreground || !enabled) return;
         Message message = Message.obtain(null, MSG_TAKE_CLIMATE_CONTROL);
         Bundle data = new Bundle();
         data.putParcelable(EXTRA_CALLER, callerToken);
