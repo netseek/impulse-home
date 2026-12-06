@@ -314,8 +314,14 @@ final class ProjectionPresence {
     }
 
     private Kind detect() {
-        boolean carPlay = carPlayLinked() || (media != null && media.hasCarPlayTrack());
-        boolean androidAuto = androidAutoLinked() || (media != null && media.hasAndroidAutoTrack());
+        boolean cpLink = carPlayLinked();
+        boolean aaLink = androidAutoLinked();
+        // A live link beats a leftover track: after Android Auto drops, its last track can linger
+        // in the media state, and CarPlay connecting next (no track yet) used to lose to it.
+        if (cpLink && !aaLink) return Kind.CARPLAY;
+        if (aaLink && !cpLink) return Kind.ANDROID_AUTO;
+        boolean carPlay = cpLink || (media != null && media.hasCarPlayTrack());
+        boolean androidAuto = aaLink || (media != null && media.hasAndroidAutoTrack());
         if (carPlay && androidAuto) {
             if (media != null && media.hasCarPlayTrack() && !media.hasAndroidAutoTrack()) {
                 return Kind.CARPLAY;
