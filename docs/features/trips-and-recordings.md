@@ -1,0 +1,155 @@
+# Trips and recordings
+
+Status: **planned, layout approved by the owner on 2026-12-06.** Nothing here is built yet.
+The trip is the shared unit: camera recordings and trip consumption are two views of one trip,
+and both lead to one place, the **trip player**, which grows out of today's
+`RecordingPlayer`. The phone web app follows the same model, with the trip manager as its home.
+
+Related: [energy-workspace](energy-workspace.md) (ENERGIA, trips.db), the recording player
+(commits `d7a079f`, `5c11cc7`), and the phone access direction (local only, QR over Wi-Fi, one
+MP4 per trip) recorded in the session notes that started this plan.
+
+## Decisions taken
+
+| # | Decision |
+|---|---|
+| 1 | **The trip is the unit.** Recordings are joined to trips by time overlap; both entry points (Gravações, ENERGIA › Viagens) stay and link to the trip. |
+| 2 | **The trip player is today's `RecordingPlayer`, enhanced**, not a new screen. Same video, same page-drawn panel, same map. |
+| 3 | **ENERGIA stays light.** It only gains a camera icon on rows with video and an "ABRIR ›" shortcut into the trip player. No timeline or video inside the popup. |
+| 4 | **One wide chart, not stacked lanes.** The bottom scrubber becomes a full-width chart with toggle chips: Velocidade, Potência, RPM, Consumo, Tanque, Bateria. Up to 3 lines at once, each on its own scale; the cursor is shared with the video. |
+| 5 | **Burndown in two forms:** Tanque and Bateria lines on the chart, with a dashed forecast; and the range left (EV km, fuel km) beside the panel's battery and fuel bars. The full cycle burndown stays in the range popup and the phone's Ciclos tab. |
+| 6 | **YouTube-style controls.** Play/pause, ±10 s, speed, Fechar, Viagens and Dados float on the video and fade after 3 s. A fullscreen icon sits at the video's bottom right. |
+| 7 | **Fullscreen video** across 1920×720, with floating controls, a thin scrubber with video bands and brake marks, and exit via the icon or "←". A small speed / gear / kW readout stays on, and can be turned off. |
+| 8 | **Playback spans the trip.** Recordings play back to back; stretches without video keep playing the telemetry while the video area says "sem vídeo neste trecho". |
+| 9 | **Video's history is remembered.** trips.db records when video existed, so a pruned trip says "vídeo apagado em DD/MM" instead of looking unrecorded. |
+| 10 | **0 km "trips" are shown as "Parado"** and folded away in lists. |
+
+## What exists today (surveyed 2026-12-06)
+
+- **Gravações**: camera tap menu › Gravações, Studio "Dados" tab. A flat list (`_recorderStudioFields`,
+  `recItems`): date, time span, length, size, star, delete. `CameraRecorder.listRecordings()` gives
+  `{id, start, end, bytes, kept, live}` per `RecordingGroups.Group` (one-minute clips, gaps of
+  15 s or less merged). Clip names are local time: `cam-YYYYMMDD-HHMMSS.mp4`, with a `.tlm` sidecar.
+- **RecordingPlayer**: native video at 58% on the left; the page draws the panel in the other 42%
+  (`_recPanelBuild`): big speed and gear, rolling speed and power charts (last minute + next
+  20 s), battery and fuel bars, lamps, outside temperature, and a MapLibre map with + − and follow.
+  A bottom row (84 dp): Fechar, ❚❚, 1×/2×/4×, Dados, a speed-profile scrubber with brake and
+  turn marks, and the clock.
+- **ENERGIA**: tabs Agora / Viagens / Histórico. Viagens already has the trip detail: map,
+  speed/power graph, stats, cost, insights, export and QR. A jump to a trip exists
+  (`energyTab: 'trips', energyTripStart`).
+- **trips.db v6** (`TripStore`): `trips` (summaries forever, incl. a `route` column with
+  timestamped points for every trip), `trip_points` (about 1 Hz with `kw`, `fuel_rate`, `kmh`,
+  `ice`; last 30 trips only), `trip_stops` (charges, refuels), `trip_settings`,
+  `range_cycles` / `range_samples` (burndown).
+
+### Data per chart line
+
+| Line | With video (`.tlm`, sub-second) | Without video, last 30 trips (`trip_points`, ~1 Hz) | Older trips (`route`) |
+|---|---|---|---|
+| Velocidade | `spd` | `kmh` | coarse |
+| Potência | `hvV` × `hvA2`, `flow` | `kw` | coarse |
+| RPM | `rpm` | — (chip dashed) | — |
+| Consumo | `fuelI`, `evI` | `fuel_rate`, `kw` | — |
+| Tanque | `fuel` % | start / end % only (straight line) | start / end % |
+| Bateria | `soc`, `evR` | `range_samples` of the cycle | `range_samples` if kept |
+
+A chip with no data for the trip is drawn dashed and can't be turned on.
+
+### The join, checked on the car's data
+
+Recording groups and trips were matched by time overlap (8 groups, 185 trips, 2026-12-05/06):
+
+- 7 of 8 groups fell 95–100% inside one trip; clip and trip clocks agree within seconds.
+- A trip can hold several recordings (16:34 and 08:54 had two each).
+- Video can start late: the 142 km trip began at 11:20, its video at 13:18.
+- One clip (06/12 11:56) overlapped no trip: it goes in "Fora de viagem".
+- Video lasts days (7 days / 2 GB by default), trips forever: most trips in a list have no video.
+- A 0 km, 3-hour "trip" (06/12 08:54–11:53) was really parked time (decision 10).
+
+Rule: a recording group belongs to the trip it overlaps most; none → "Fora de viagem". Clip
+names are parsed in the car's own time zone.
+
+## Screens: car (1920×720)
+
+### Gravações
+The list is grouped under trip headers: date, time, route, km, EV %, consumption, and a
+**"VIAGEM ›"** shortcut that opens the trip player on that trip. Recording rows below keep play,
+star and delete. When video covers only part of a trip, the header says so ("vídeo cobre 27 de
+146 min"). A last group, "Fora de viagem", holds clips outside any trip. The recorder settings
+stay in the left column as today.
+
+### ENERGIA › Viagens
+Unchanged, plus a camera icon on rows whose trip has video, and **"ABRIR ›"** in the detail,
+which opens the trip player.
+
+### Trip player, compact
+- **Video (left)** with the floating controls: Fechar and Viagens top left, Dados top right,
+  −10 / play-pause / +10 in the centre, speed and the trip summary along the bottom, fullscreen
+  icon bottom right. Double-tap ±10 s stays.
+- **Panel (right)**, as today, plus a "Consumo agora" line and the range left beside the battery
+  and fuel bars. The map shows the whole trip's route coloured EV / fuel.
+- **Bottom strip**, full width, about a third of the height: the chips, the chart with the
+  shared cursor, purple bands where video exists, brake / turn / stop marks, and the clock with
+  "3,2 de 7 km". Tapping or dragging the chart seeks the video.
+- **Viagens drawer** over the video: trip list with a week / month filter.
+- A trip with no video opens the same screen with the panel and chart only.
+
+### Trip player, fullscreen
+Video across the whole screen. Floating: "←" plus the trip title (exits), the speed / gear / kW
+readout, −10 / play-pause / +10, a thin scrubber with video bands and brake marks, play-pause,
+clock and km, speed, and the exit-fullscreen icon. Controls fade after 3 s; a tap shows them.
+
+## Screens: phone web app
+
+Bottom tabs: **Viagens · Gravações · Ciclos · Carro**.
+
+- **Viagens (home)**: week / month / year selector; totals (km, L/100, kWh/100, EV share, cost,
+  hours recorded); consumption per trip as a bar chart; filters (Todas, Com vídeo, Só EV); the
+  trip list with a camera icon.
+- **Trip detail**: the same model as the car's trip player. Video on top (with fullscreen), the
+  wide chart with the same chips, map, and numbers, plus a link to the trip's charge cycle.
+- **Gravações**: grouped by trip, with what is still on the car and a "Baixar do carro" entry.
+- **Ciclos**: charge to charge; each cycle lists its trips.
+- **Carro**: pairing, download over Wi-Fi + QR, storage.
+
+## Build order
+
+Car side goes on its own branch off `feat/release-1.0.3`, behind a setting that is off by
+default, so it can be rolled back.
+
+1. **Join**: pure Java `TripMedia` (trip ↔ recording groups by overlap, "Fora de viagem",
+   parked trips) with a JVM test built from the car's real times above.
+2. **trips.db v7**: a `trip_video` table (trip `start_ms`, recording start / end, `deleted_ms`),
+   written when a clip closes and when it is pruned. A migration, never a drop.
+3. **Gravações grouped** with "VIAGEM ›"; **ENERGIA** camera icon and "ABRIR ›".
+4. **Trip scope in the player**: one timeline for the trip, recordings back to back, gaps
+   playing telemetry from `trip_points` / `route`.
+5. **Floating controls and fullscreen**: the native bottom row moves onto the video; fullscreen
+   hides the panel and the chart strip, as Dados does today.
+6. **Wide chart with toggle chips**: series from the sources in the table, per-line scale,
+   availability, the last selection remembered.
+7. **Panel additions**: Consumo agora, range left.
+8. **Viagens drawer** with the period filter.
+
+Each step is tested on the car with someone there, never while driving.
+
+Phone, after the car:
+
+9. **Trip export over Wi-Fi**: extend `TripExportLink` (token, Wi-Fi only, expiry, Range
+   requests, concurrent connections); one MP4 per trip, joined while sending, with the telemetry
+   in a trailing box. Test in iPhone Photos, an Android gallery and the car's player.
+10. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
+    opens the car's page, "Importar" brings the file into the app's library.
+11. **Viagens home and trip detail**, then **Gravações**, then **Ciclos**.
+12. Later: native wrappers (Capacitor) for iPhone / Android.
+
+## Open questions
+
+- A "Viagens" dock icon so the trip player can be opened on its own?
+- Fuel line unit: follow the ENERGIA setting (km/L or L/100) while driving and show L/h when
+  idle (suggested), or always L/h?
+- The fullscreen speed / gear / kW readout: on by default (suggested) or off?
+- Phone app: its own repository or a folder in impulse-home?
+- Is a public static page with no data on it acceptable?
+- An H.264 recording option, since HEVC may not play in Android Chrome?
