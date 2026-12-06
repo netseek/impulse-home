@@ -5163,6 +5163,9 @@ window.HavalSplash = (function () {
       -webkit-backdrop-filter: blur(22px) saturate(1.25);
       box-sizing: border-box;
     }
+    /* The thumbnails are as tall as their picture plus two caption lines; the list scrolls
+       instead of squeezing them until the caption lands on the picture. */
+    .hv-widget-picker.on-board .hv-widget-picker-grid { flex: none; grid-auto-rows: max-content; }
     .hv-widget-picker.on-board {
       top: auto;
       left: auto;
@@ -51295,7 +51298,7 @@ class Component extends DCLogic {
       configDockTop: leftRect.top,
       configDockWidth: '0px',
       configDockHeight: '0px',
-      wheelCatalogCols: 'repeat(' + (cols * 3) + ', 1fr)',
+      wheelCatalogCols: 'repeat(' + (cols * 2) + ', 1fr)',
     };
     if (!open) return empty;
     const boardW = parseFloat(leftRect.width) || 0;
@@ -51311,7 +51314,7 @@ class Component extends DCLogic {
       configDockTop: workspace.top + 'px',
       configDockWidth: Math.max(0, spec.w * cellW + Math.max(0, spec.w - 1) * gap) + 'px',
       configDockHeight: workspace.height + 'px',
-      wheelCatalogCols: 'repeat(' + (spec.w * 3) + ', 1fr)',
+      wheelCatalogCols: 'repeat(' + (spec.w * 2) + ', 1fr)',
     };
   }
 
