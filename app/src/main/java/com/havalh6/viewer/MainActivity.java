@@ -301,6 +301,7 @@ public final class MainActivity extends Activity {
             if (key == null || value == null) return;
 
             telemetryCache.put(key, value);
+            if (climateOverlay != null) climateOverlay.onSignal(key, value);
             if (webView != null) {
                 // One evaluateJavascript per broadcast was one UI-thread message, one
                 // renderer IPC, one V8 compile (every string differs) and one renderer
@@ -346,6 +347,29 @@ public final class MainActivity extends Activity {
      * indistinguishable from one with them off. Retried a couple of times
      * because havalshisuku may still be coming up when we first ask.
      */
+    /**
+     * The gear in the A/C overlay: give the car's own A/C app back and open it. Impulse re-enables
+     * the package a moment after the lease is released, so the launch is retried briefly.
+     */
+    private void openOemClimateApp(int attempt) {
+        if (attempt == 0 && climateHandoff != null) climateHandoff.handBack(60000L);
+        mainHandler.postDelayed(() -> {
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage("com.beantechs.hvac");
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                } else if (attempt < 4) {
+                    openOemClimateApp(attempt + 1);
+                } else {
+                    Log.w(TAG, "The car's A/C app could not be opened");
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Opening the car's A/C app failed (" + e.getClass().getSimpleName() + ")");
+            }
+        }, 900);
+    }
+
     private void requestTelemetrySnapshot(String reason) {
         try {
             Intent request = new Intent(ACTION_REQUEST_SNAPSHOT);
@@ -4671,6 +4695,8 @@ public final class MainActivity extends Activity {
     private ProjectionPresence projectionPresence;
     private PlaceGlance placeGlance;
     private ClimateHandoff climateHandoff;
+    private ClimateOverlay climateOverlay;
+    private volatile boolean viewerResumed = true;
     /** Synthetic key pushed to the page: 1 while WE own the A/C popup, 0 while the car does. */
     private static final String CLIMATE_HANDOFF_KEY = "app.viewer.climate_handoff";
     private TripRecorder tripRecorder;
@@ -7988,6 +8014,30 @@ public final class MainActivity extends Activity {
                     null);
         });
         climateHandoff.setEnabled(getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("climate_replace", true));
+        climateOverlay = new ClimateOverlay(this, new ClimateOverlay.Host() {
+            @Override public String get(String key) { return telemetryCache.get(key); }
+
+            @Override public void set(String key, String value) {
+                if (key == null || !WRITABLE_CAR_KEYS.contains(key)) return;
+                try {
+                    Intent request = new Intent(ACTION_UPDATE_CAR_DATA);
+                    request.setPackage(IMPULSE_PACKAGE);
+                    request.putExtra(ImpulseApi.EXTRA_CALLER, apiCallerToken());
+                    request.putExtra("key", key);
+                    request.putExtra("value", value == null ? "" : value);
+                    sendBroadcast(request);
+                } catch (Exception e) {
+                    Log.w(TAG, "A/C overlay write failed for " + key);
+                }
+            }
+
+            @Override public boolean canShow() {
+                return !viewerResumed && climateHandoff != null && climateHandoff.isActive()
+                        && android.provider.Settings.canDrawOverlays(MainActivity.this);
+            }
+
+            @Override public void openNativeApp() { openOemClimateApp(0); }
+        });
         climateHandoff.start();
 
         webView.setWebViewClient(new WebViewClient() {
@@ -16761,7 +16811,11 @@ public final class MainActivity extends Activity {
         // Hand the A/C popup back to the car while we are not in front. A hidden WebView is not
         // serviced by Chromium, so our popup could not be drawn - and the car's is suppressed
         // while we hold the lease, which would leave a button press with NO panel at all.
-        if (climateHandoff != null) climateHandoff.setForeground(false);
+        viewerResumed = false;
+        if (climateHandoff != null) {
+            climateHandoff.setHoldInBackground(android.provider.Settings.canDrawOverlays(this));
+            climateHandoff.setForeground(false);
+        }
         super.onPause();
     }
 
@@ -16771,6 +16825,8 @@ public final class MainActivity extends Activity {
         webView.onResume();
         enterImmersiveMode();
         // Back in front: take the popup over again (no-op until the page has revealed).
+        viewerResumed = true;
+        if (climateOverlay != null) climateOverlay.hide();
         if (climateHandoff != null) climateHandoff.setForeground(true);
         mediaNowPlaying.start();
         mediaNowPlaying.pushNow();
@@ -16806,6 +16862,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (climateOverlay != null) climateOverlay.hide();
         clearPendingProjection();
         stopOverlayWatchdog();
         unregisterOverlayTaskListener();

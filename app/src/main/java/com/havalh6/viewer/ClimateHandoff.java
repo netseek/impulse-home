@@ -82,6 +82,8 @@ final class ClimateHandoff {
     private boolean ready;
     /** The owner's choice (CLIMA popup switch): off keeps the car's own A/C panel. */
     private boolean enabled = true;
+    /** The overlay can show our panel while we are not in front, so the lease stays held. */
+    private boolean holdInBackground;
     /** Whether this activity is in front. Starts true: onResume follows onCreate. */
     private boolean foreground = true;
     private long retryDelayMs = FIRST_RETRY_MS;
@@ -219,9 +221,28 @@ final class ClimateHandoff {
         handler.removeCallbacks(releaseForBackground);
         if (value) {
             requestControl();
-        } else {
+        } else if (!holdInBackground) {
             handler.postDelayed(releaseForBackground, BACKGROUND_RELEASE_DELAY_MS);
         }
+    }
+
+    /** True while an overlay can draw our panel with the viewer hidden. */
+    void setHoldInBackground(boolean value) {
+        if (holdInBackground == value) return;
+        holdInBackground = value;
+        if (foreground) return;
+        handler.removeCallbacks(releaseForBackground);
+        if (value) requestControl();
+        else handler.postDelayed(releaseForBackground, BACKGROUND_RELEASE_DELAY_MS);
+    }
+
+    private final Runnable retake = this::requestControl;
+
+    /** Gives the car its own A/C app for a while (the gear in our panel), then asks again. */
+    void handBack(long retakeMs) {
+        releaseControl();
+        handler.removeCallbacks(retake);
+        handler.postDelayed(retake, retakeMs);
     }
 
     private final Runnable releaseForBackground = () -> {
@@ -256,7 +277,8 @@ final class ClimateHandoff {
     private void requestControl() {
         // Bound but not ready yet: the lease is taken at onViewerReady instead, so the car keeps
         // its own popup until we can actually show ours.
-        if (impulse == null || !ready || !foreground || !enabled) return;
+        if (impulse == null || !ready || !enabled) return;
+        if (!foreground && !holdInBackground) return;
         Message message = Message.obtain(null, MSG_TAKE_CLIMATE_CONTROL);
         Bundle data = new Bundle();
         data.putParcelable(EXTRA_CALLER, callerToken);
