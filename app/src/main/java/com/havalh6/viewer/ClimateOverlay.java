@@ -247,11 +247,34 @@ final class ClimateOverlay {
         final float scale;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
+        private final Typeface semibold;
+        private final Typeface bold;
+        private final android.graphics.drawable.Drawable icPower;
+        private final android.graphics.drawable.Drawable icAc;
+        private final android.graphics.drawable.Drawable icFan;
+        private final android.graphics.drawable.Drawable icLink;
 
         Panel(Context c) {
             super(c);
             DisplayMetrics dm = c.getResources().getDisplayMetrics();
             scale = Math.max(1f, dm.density);
+            // The same DM Sans and the same icon paths as the page's A/C popup.
+            Typeface sb = Typeface.DEFAULT_BOLD;
+            Typeface b = Typeface.DEFAULT_BOLD;
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                try {
+                    sb = c.getResources().getFont(R.font.dm_sans_semibold);
+                    b = c.getResources().getFont(R.font.dm_sans_bold);
+                } catch (Exception e) {
+                    Log.w(TAG, "DM Sans not available, using the system font");
+                }
+            }
+            semibold = sb;
+            bold = b;
+            icPower = c.getDrawable(R.drawable.ic_clim_power).mutate();
+            icAc = c.getDrawable(R.drawable.ic_clim_ac).mutate();
+            icFan = c.getDrawable(R.drawable.ic_clim_fan).mutate();
+            icLink = c.getDrawable(R.drawable.ic_clim_link).mutate();
         }
 
         @Override
@@ -261,6 +284,16 @@ final class ClimateOverlay {
 
         private float u(float v) {
             return v * scale;
+        }
+
+        private void icon(Canvas c, android.graphics.drawable.Drawable d, float cx, float cy,
+                float size, int color) {
+            d.setTint(color);
+            int s = Math.round(u(size));
+            int x = Math.round(cx - s / 2f);
+            int y = Math.round(cy - s / 2f);
+            d.setBounds(x, y, x + s, y + s);
+            d.draw(c);
         }
 
         @Override
@@ -276,18 +309,23 @@ final class ClimateOverlay {
             c.drawRoundRect(r, u(18), u(18), p);
 
             boolean power = flag(POWER);
-            temperature(c, LEFT_X, number(DRIVER, 22f), "MOTORISTA");
-            temperature(c, RIGHT_X, number(PASS, 22f), "PASSAGEIRO");
+            zone(c, LEFT_X, number(DRIVER, 22f));
+            zone(c, RIGHT_X, number(PASS, 22f));
 
-            // Power, A/C, AUTO, SYNC.
-            int on = power ? GOOD : DIM;
-            drawPower(c, u(BTN_X[0]), u(46), on);
-            drawSnow(c, u(BTN_X[1]), u(46), power && flag(AC) ? COOL : DIM);
-            label(c, "A/C", BTN_X[1], 100, power && flag(AC) ? COOL : DIM);
-            drawFan(c, u(BTN_X[2]), u(46), u(15), power && flag(AUTO) ? COOL : DIM, 0f);
-            label(c, "AUTO", BTN_X[2], 100, power && flag(AUTO) ? COOL : DIM);
-            drawLink(c, u(BTN_X[3]), u(46), power && flag(SYNC) ? COOL : DIM);
-            label(c, "SYNC", BTN_X[3], 100, power && flag(SYNC) ? COOL : DIM);
+            // Power, A/C, AUTO, SYNC: the page's glyphs, a bar under the ones that are on.
+            boolean ac = power && flag(AC);
+            boolean auto = power && flag(AUTO);
+            boolean sync = power && flag(SYNC);
+            icon(c, icPower, u(BTN_X[0]), u(50), 38, power ? GOOD : DIM);
+            bar(c, BTN_X[0], power ? GOOD : 0);
+            icon(c, icAc, u(BTN_X[1]), u(50), 38, ac ? COOL : DIM);
+            bar(c, BTN_X[1], ac ? COOL : 0);
+            icon(c, icFan, u(BTN_X[2]), u(40), 26, auto ? COOL : DIM);
+            label(c, "AUTO", BTN_X[2], 86, auto ? COOL : DIM);
+            bar(c, BTN_X[2], auto ? COOL : 0);
+            icon(c, icLink, u(BTN_X[3]), u(40), 26, sync ? COOL : DIM);
+            label(c, "SYNC", BTN_X[3], 86, sync ? COOL : DIM);
+            bar(c, BTN_X[3], sync ? COOL : 0);
 
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(u(1f));
@@ -295,7 +333,7 @@ final class ClimateOverlay {
             c.drawLine(u(24), u(132), u(W - 24), u(132), p);
 
             // Fan level.
-            drawFan(c, u(40), u(FAN_Y), u(11), DIM, 0f);
+            icon(c, icFan, u(40), u(FAN_Y), 22, DIM);
             int level = power ? Math.round(number(FAN, 0)) : 0;
             p.setStyle(Paint.Style.FILL);
             for (int i = 0; i < FAN_STEPS; i++) {
@@ -305,7 +343,7 @@ final class ClimateOverlay {
                 c.drawRoundRect(r, u(4), u(4), p);
             }
             float bigX = SEG_X0 + FAN_STEPS * (SEG_W + SEG_GAP) - SEG_GAP + 40;
-            drawFan(c, u(bigX), u(FAN_Y), u(18), TEXT, 0f);
+            icon(c, icFan, u(bigX), u(FAN_Y), 36, TEXT);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(u(1f));
             p.setColor(LINE);
@@ -313,81 +351,50 @@ final class ClimateOverlay {
             drawGear(c, u(bigX + 98), u(FAN_Y), u(17), DIM);
         }
 
+        private void bar(Canvas c, float cx, int color) {
+            if (color == 0) return;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(color);
+            r.set(u(cx - 9), u(112), u(cx + 9), u(115));
+            c.drawRoundRect(r, u(2), u(2), p);
+        }
+
         private void label(Canvas c, String text, float cx, float y, int color) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(color);
-            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTypeface(bold);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(u(15));
             c.drawText(text, u(cx), u(y), p);
         }
 
-        private void temperature(Canvas c, float cx, float t, String caption) {
+        private String shown(float t) {
+            return Math.abs(t - Math.round(t)) < 0.05f
+                    ? String.valueOf(Math.round(t)) + "\u00B0"
+                    : String.format(java.util.Locale.US, "%.1f\u00B0", t);
+        }
+
+        /** The page's wheel: the value large, its neighbours above and below with chevrons. */
+        private void zone(Canvas c, float cx, float t) {
             p.setStyle(Paint.Style.FILL);
-            p.setTypeface(Typeface.DEFAULT_BOLD);
             p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(semibold);
             p.setColor(DIM);
-            p.setTextSize(u(13));
-            c.drawText(caption, u(cx), u(22), p);
+            p.setTextSize(u(22));
+            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.min(T_MAX, t + 0.5f)), u(cx - 8), u(30), p);
+            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.max(T_MIN, t - 0.5f)), u(cx - 8), u(126), p);
             p.setColor(TEXT);
-            p.setTextSize(u(46));
-            c.drawText(String.format(java.util.Locale.US, "%.1f°", t), u(cx), u(86), p);
+            p.setTypeface(bold);
+            p.setTextSize(u(58));
+            c.drawText(shown(t), u(cx), u(92), p);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(3f));
+            p.setStrokeWidth(u(2.5f));
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setColor(DIM);
-            // Chevrons.
-            c.drawLine(u(cx - 14), u(34), u(cx), u(26), p);
-            c.drawLine(u(cx), u(26), u(cx + 14), u(34), p);
-            c.drawLine(u(cx - 14), u(102), u(cx), u(110), p);
-            c.drawLine(u(cx), u(110), u(cx + 14), u(102), p);
-        }
-
-        private void drawPower(Canvas c, float cx, float cy, int color) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(3f));
-            p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(color);
-            r.set(cx - u(13), cy - u(11), cx + u(13), cy + u(15));
-            c.drawArc(r, -60, 300, false, p);
-            c.drawLine(cx, cy - u(16), cx, cy + u(2), p);
-        }
-
-        private void drawSnow(Canvas c, float cx, float cy, int color) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(3f));
-            p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(color);
-            for (int i = 0; i < 3; i++) {
-                double a = Math.toRadians(90 + i * 60);
-                float dx = (float) Math.cos(a) * u(15);
-                float dy = (float) Math.sin(a) * u(15);
-                c.drawLine(cx - dx, cy - dy, cx + dx, cy + dy, p);
-            }
-        }
-
-        private void drawLink(Canvas c, float cx, float cy, int color) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(3f));
-            p.setColor(color);
-            r.set(cx - u(17), cy - u(8), cx + u(3), cy + u(8));
-            c.drawRoundRect(r, u(8), u(8), p);
-            r.set(cx - u(3), cy - u(8), cx + u(17), cy + u(8));
-            c.drawRoundRect(r, u(8), u(8), p);
-        }
-
-        private void drawFan(Canvas c, float cx, float cy, float radius, int color, float angle) {
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(color);
-            for (int i = 0; i < 3; i++) {
-                c.save();
-                c.rotate(angle + i * 120f, cx, cy);
-                r.set(cx - radius * 0.32f, cy - radius, cx + radius * 0.32f, cy - radius * 0.05f);
-                c.drawOval(r, p);
-                c.restore();
-            }
-            p.setColor(BG);
-            c.drawCircle(cx, cy, radius * 0.16f, p);
+            c.drawLine(u(cx + 42), u(27), u(cx + 49), u(21), p);
+            c.drawLine(u(cx + 49), u(21), u(cx + 56), u(27), p);
+            c.drawLine(u(cx + 42), u(117), u(cx + 49), u(123), p);
+            c.drawLine(u(cx + 49), u(123), u(cx + 56), u(117), p);
         }
 
         private void drawGear(Canvas c, float cx, float cy, float radius, int color) {
@@ -413,9 +420,9 @@ final class ClimateOverlay {
             extend();
             if (y < 132f) {
                 boolean up = y < 62f;
-                if (Math.abs(x - LEFT_X) < 50f) {
+                if (Math.abs(x - LEFT_X) < 62f) {
                     onTemp(false, up ? 0.5f : -0.5f);
-                } else if (Math.abs(x - RIGHT_X) < 50f) {
+                } else if (Math.abs(x - RIGHT_X) < 62f) {
                     onTemp(true, up ? 0.5f : -0.5f);
                 } else if (Math.abs(x - BTN_X[0]) < 45f) {
                     onPower();
