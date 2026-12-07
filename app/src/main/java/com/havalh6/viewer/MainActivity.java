@@ -4727,13 +4727,13 @@ public final class MainActivity extends Activity {
     private PlaceGlance placeGlance;
     private ClimateHandoff climateHandoff;
     private ClimateOverlay climateOverlay;
-    /** Layout manager → Aparência → Fonte: "Fina" steps every native card face down one weight. */
+    /** Layout manager → Aparência → Fonte: "Fina" draws every native card face light. */
     static volatile boolean thinFont;
 
     static android.graphics.Typeface tf(String family, int style) {
         if (thinFont) {
-            boolean heavy = style == android.graphics.Typeface.BOLD || "sans-serif-medium".equals(family);
-            family = heavy ? "sans-serif" : "sans-serif-light";
+            // The car's regular weight draws like its medium, so only light reads as thinner.
+            family = "sans-serif-light";
             style = android.graphics.Typeface.NORMAL;
         }
         return android.graphics.Typeface.create(family, style);
