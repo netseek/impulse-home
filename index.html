@@ -45808,11 +45808,11 @@ class Component extends DCLogic {
     const wx = this._weatherModel();
     const isOffTemp = (x) => (x == null || !isFinite(x) || x < 0 || x === -1);
     const climOff = src !== 'nosignal' && (!v.power || isOffTemp(v.driver));
-    const t = (x) => (x == null || !isFinite(x) ? '—' : String(Math.round(x * 2) / 2)) + '°';
-    // Driver setpoint always shows one decimal (22.0° / 22.5°).
+    const t = (x) => (x == null || !isFinite(x) ? '—' : String(Math.round(x))) + '°';
+    // The card shows whole degrees; the popup keeps the half steps.
     const driverT = (x) => {
       if (isOffTemp(x)) return '—';
-      return (Math.round(Number(x) * 2) / 2).toFixed(1) + '°';
+      return String(Math.round(Number(x))) + '°';
     };
     const cols = [];
     // Today lives in the forecast strip: car outside + current sky, flagged |1.
@@ -45830,7 +45830,6 @@ class Component extends DCLogic {
       weatherIcon: '',
       forecast: forecast,
       inside: src === 'nosignal' ? '' : t(v.inside),
-      outside: src === 'nosignal' ? '' : t(v.outside),
       hint: '',
     };
     if (src === 'nosignal') {
@@ -51954,7 +51953,6 @@ class Component extends DCLogic {
         weatherIcon: climRail.weatherIcon,
         forecast: climRail.forecast,
         inside: climRail.inside,
-        outside: climRail.outside,
         hint: climRail.hint,
       },
       consumption: {

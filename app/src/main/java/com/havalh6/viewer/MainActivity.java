@@ -1567,7 +1567,6 @@ public final class MainActivity extends Activity {
         String weatherIcon = "";
         String forecast = "";
         String insideText = "";
-        String outsideText = "";
         String hintText = "";
         String navIdleCity = "";
         String navIdleAction = "";
@@ -1630,7 +1629,6 @@ public final class MainActivity extends Activity {
                     && java.util.Objects.equals(weatherIcon, other.weatherIcon)
                     && java.util.Objects.equals(forecast, other.forecast)
                     && java.util.Objects.equals(insideText, other.insideText)
-                    && java.util.Objects.equals(outsideText, other.outsideText)
                     && java.util.Objects.equals(hintText, other.hintText)
                     && java.util.Objects.equals(navIdleCity, other.navIdleCity)
                     && java.util.Objects.equals(navIdleAction, other.navIdleAction)
@@ -3261,27 +3259,20 @@ public final class MainActivity extends Activity {
                 right -= colW;
             }
 
-            // Bottom right: car + cabin temperature, and cloud + outside when it fits.
+            // Bottom right: the cabin temperature. Outside is already the HOJE column.
             String inside = descriptor.insideText == null ? "" : descriptor.insideText;
             if (!inside.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(readableTextPx, h * .18f));
                 float size = paint.getTextSize();
-                float x = drawIconReading(c, R.drawable.ic_clim_car, inside, w - pad, bottomY,
+                drawIconReading(c, R.drawable.ic_clim_car, inside, w - pad, bottomY,
                         size, unknown ? muted : strong, muted);
-                String outside = descriptor.outsideText == null ? "" : descriptor.outsideText;
-                float next = x - size * .6f;
-                if (!outside.isEmpty()
-                        && next - paint.measureText(outside) - size * 1.2f >= forecastLeft) {
-                    drawIconReading(c, R.drawable.ic_clim_cloud, outside, next, bottomY,
-                            size, unknown ? muted : strong, muted);
-                }
             }
         }
 
-        /** Draws "icon value" ending at {@code right}; returns the icon's left edge. */
-        private float drawIconReading(android.graphics.Canvas c, int iconRes, String value,
+        /** Draws "icon value" ending at {@code right}. */
+        private void drawIconReading(android.graphics.Canvas c, int iconRes, String value,
                 float right, float baseline, float size, int color, int iconColor) {
             fill(color);
             c.drawText(value, right, baseline, paint);
@@ -3296,7 +3287,6 @@ public final class MainActivity extends Activity {
                         top + Math.round(iconSize));
                 icon.draw(c);
             }
-            return left;
         }
 
         /** Big climate setpoint: integer full size, ".0" at half, ° full; OFF/— unchanged. */
@@ -12842,7 +12832,6 @@ public final class MainActivity extends Activity {
             descriptor.weatherIcon = cleanBottomCardText(raw.optString("weatherIcon", ""), 20);
             descriptor.forecast = cleanBottomCardText(raw.optString("forecast", ""), 96);
             descriptor.insideText = cleanBottomCardText(raw.optString("inside", ""), 10);
-            descriptor.outsideText = cleanBottomCardText(raw.optString("outside", ""), 10);
             // Climate hint is two short lines joined by '|'; keep room for both.
             descriptor.hintText = cleanBottomCardText(raw.optString("hint", ""), 80);
             descriptor.navIdleCity = cleanBottomCardText(raw.optString("navIdleCity", ""), 32);
