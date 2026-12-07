@@ -7796,7 +7796,7 @@ window.HavalSplash = (function () {
 
     /* wide side: AR across the top, AUTOMÁTICO across the bottom */
     .hv-clim-side { display: none; min-width: 0; grid-template-rows: auto 1fr auto; row-gap: 10px; padding-left: 22px; border-left: 1px solid var(--clim-edge); }
-    .hv-clim-pop.wide .hv-clim-side { display: grid; grid-template-rows: auto repeat(3, minmax(0, 1fr)); row-gap: 0; }
+    .hv-clim-pop.wide .hv-clim-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto repeat(3, minmax(0, 1fr)); row-gap: 0; }
     /* The three rows under the days (hours, switches, ÍONS/AQS/intensity) share the height equally. */
     .hv-clim-pop.wide .hv-clim-side > .hv-clim-hourly, .hv-clim-pop.wide .hv-clim-side > .hv-clim-sec { align-self: stretch; display: flex; align-items: center; width: 100%; box-sizing: border-box; }
     /* Dividers sit on the cell edges, so each row is centred between two lines. */
@@ -7850,13 +7850,13 @@ window.HavalSplash = (function () {
     .hv-clim-airtoggles .hv-clim-ib::after { display: none; }
     .hv-clim-comfort { display: flex; align-items: center; gap: 18px; min-height: 60px; padding-top: 6px; border-top: 1px solid var(--clim-edge); }
     /* ÍONS and AQS share the line with CONFORTO, in front of it. */
-    .hv-clim-bottom { display: flex; align-items: center; gap: 26px; padding-left: 150px; }
-    .hv-clim-bottom .hv-clim-airtoggles { flex: none; gap: 34px; min-height: 0; }
+    .hv-clim-bottom { display: flex; align-items: center; gap: 18px; padding-left: 96px; }
+    .hv-clim-bottom .hv-clim-airtoggles { flex: none; gap: 22px; min-height: 0; }
     .hv-clim-bottom .hv-clim-comfort { flex: 1; min-width: 0; border-top: 0; padding-top: 0; }
     .hv-clim-comfort .k { flex: none; }
-    .hv-clim-bottom .hv-clim-comfort { gap: 14px; justify-content: flex-end; }
+    .hv-clim-bottom .hv-clim-comfort { gap: 12px; justify-content: flex-end; }
     .hv-clim-bottom .hv-clim-comfort .k { flex: none; }
-    .hv-clim-bottom .hv-clim-comfort .hv-clim-seg { flex: 0 0 390px;  }
+    .hv-clim-bottom .hv-clim-comfort .hv-clim-seg { flex: 0 0 340px; }
     .hv-clim-comfort .hv-clim-seg { flex: 1; }
     .hv-clim-comfort .hv-clim-seg button { flex: 1; min-width: 0; }
     .hv-clim-comfort .k { flex: 1; min-width: 0; font: 600 var(--hv-fp-body)/1.2 var(--hv-font); letter-spacing: .02em; }

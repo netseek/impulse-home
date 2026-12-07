@@ -225,7 +225,7 @@ final class ClimateOverlay {
 
     /** Design units; everything below is scaled by the display density. */
     private static final float W = 760f;
-    private static final float H = 216f;
+    private static final float H = 168f;
     /** Temperature wheels run the full height at both edges; the controls sit between them. */
     private static final float ZONE_W = 170f;
     private static final float LEFT_X = 85f;
@@ -234,7 +234,7 @@ final class ClimateOverlay {
     private static final float SEG_X0 = 238f;
     private static final float SEG_W = 36f;
     private static final float SEG_GAP = 6f;
-    private static final float FAN_Y = 174f;
+    private static final float FAN_Y = 130f;
 
     private static final int BG = 0xF20E161C;
     private static final int EDGE = 0xFF3B8F7A;
@@ -322,28 +322,28 @@ final class ClimateOverlay {
             boolean power = flag(POWER);
             zone(c, LEFT_X, number(DRIVER, 22f));
             zone(c, RIGHT_X, number(PASS, 22f));
-            line(c, ZONE_W, 22, ZONE_W, H - 22);
-            line(c, W - ZONE_W, 22, W - ZONE_W, H - 22);
+            line(c, ZONE_W, 18, ZONE_W, H - 18);
+            line(c, W - ZONE_W, 18, W - ZONE_W, H - 18);
 
             // Power, A/C, AUTO, SYNC and the car's own app: the page's glyphs, a bar under the
             // ones that are on.
             boolean ac = power && flag(AC);
             boolean auto = power && flag(AUTO);
             boolean sync = power && flag(SYNC);
-            icon(c, icPower, u(BTN_X[0]), u(50), 38, power ? GOOD : DIM);
+            icon(c, icPower, u(BTN_X[0]), u(38), 34, power ? GOOD : DIM);
             bar(c, BTN_X[0], power ? GOOD : 0);
-            icon(c, icAc, u(BTN_X[1]), u(50), 38, ac ? COOL : DIM);
+            icon(c, icAc, u(BTN_X[1]), u(38), 34, ac ? COOL : DIM);
             bar(c, BTN_X[1], ac ? COOL : 0);
-            icon(c, icFan, u(BTN_X[2]), u(38), 26, auto ? COOL : DIM);
-            label(c, "AUTO", BTN_X[2], 67, auto ? COOL : DIM);
+            icon(c, icFan, u(BTN_X[2]), u(29), 26, auto ? COOL : DIM);
+            label(c, "AUTO", BTN_X[2], 58, auto ? COOL : DIM);
             bar(c, BTN_X[2], auto ? COOL : 0);
-            icon(c, icLink, u(BTN_X[3]), u(38), 26, sync ? COOL : DIM);
-            label(c, "SYNC", BTN_X[3], 67, sync ? COOL : DIM);
+            icon(c, icLink, u(BTN_X[3]), u(29), 26, sync ? COOL : DIM);
+            label(c, "SYNC", BTN_X[3], 58, sync ? COOL : DIM);
             bar(c, BTN_X[3], sync ? COOL : 0);
-            icon(c, icGear, u(BTN_X[4]), u(38), 28, DIM);
-            label(c, "OEM", BTN_X[4], 67, DIM);
+            icon(c, icGear, u(BTN_X[4]), u(29), 28, DIM);
+            label(c, "OEM", BTN_X[4], 58, DIM);
 
-            line(c, ZONE_W + 20, 112, W - ZONE_W - 20, 112);
+            line(c, ZONE_W + 20, 86, W - ZONE_W - 20, 86);
 
             // Fan level: the page's small and large fan, 19 and 30 px there.
             icon(c, icFan, u(ZONE_W + 36), u(FAN_Y), 26, DIM);
@@ -362,7 +362,7 @@ final class ClimateOverlay {
             if (color == 0) return;
             p.setStyle(Paint.Style.FILL);
             p.setColor(color);
-            r.set(u(cx - 9), u(84), u(cx + 9), u(87));
+            r.set(u(cx - 9), u(70), u(cx + 9), u(73));
             c.drawRoundRect(r, u(2), u(2), p);
         }
 
@@ -388,20 +388,20 @@ final class ClimateOverlay {
             p.setTypeface(semibold);
             p.setColor(DIM);
             p.setTextSize(u(24));
-            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.min(T_MAX, t + 0.5f)), u(cx - 8), u(52), p);
-            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.max(T_MIN, t - 0.5f)), u(cx - 8), u(196), p);
+            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.min(T_MAX, t + 0.5f)), u(cx - 8), u(38), p);
+            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.max(T_MIN, t - 0.5f)), u(cx - 8), u(152), p);
             p.setColor(TEXT);
             p.setTypeface(bold);
-            p.setTextSize(u(64));
-            c.drawText(shown(t), u(cx), u(130), p);
+            p.setTextSize(u(58));
+            c.drawText(shown(t), u(cx), u(100), p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(u(2.5f));
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setColor(DIM);
-            c.drawLine(u(cx + 44), u(48), u(cx + 51), u(42), p);
-            c.drawLine(u(cx + 51), u(42), u(cx + 58), u(48), p);
-            c.drawLine(u(cx + 44), u(188), u(cx + 51), u(194), p);
-            c.drawLine(u(cx + 51), u(194), u(cx + 58), u(188), p);
+            c.drawLine(u(cx + 44), u(34), u(cx + 51), u(28), p);
+            c.drawLine(u(cx + 51), u(28), u(cx + 58), u(34), p);
+            c.drawLine(u(cx + 44), u(140), u(cx + 51), u(146), p);
+            c.drawLine(u(cx + 51), u(146), u(cx + 58), u(140), p);
         }
 
         @Override
@@ -414,7 +414,7 @@ final class ClimateOverlay {
                 onTemp(x > W / 2f, y < H / 2f ? 0.5f : -0.5f);
                 return true;
             }
-            if (y < 112f) {
+            if (y < 86f) {
                 int best = -1;
                 for (int i = 0; i < BTN_X.length; i++) {
                     if (Math.abs(x - BTN_X[i]) < 42f) best = i;
