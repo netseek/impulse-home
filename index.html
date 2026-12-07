@@ -7703,6 +7703,8 @@ window.HavalSplash = (function () {
     /* popup */
     .hv-clim-pop { height: calc(100% - 48px); display: grid; grid-template-columns: minmax(0,1fr) 0; }
     .hv-clim-pop.wide { grid-template-columns: 796px minmax(0,1fr); column-gap: 22px; }
+    /* Left column lifted so its button row lines up with the right column's last row. */
+    .hv-clim-pop.wide .hv-clim-std { position: relative; top: -18px; }
     .hv-clim-std { display: grid; grid-template-rows: 52px minmax(0,1fr) 40px 56px; row-gap: 8px; min-width: 0; min-height: 0; }
     /* airflow row, centred over the cabin */
     .hv-clim-air { display: flex; align-items: center; justify-content: center; gap: 22px; }
