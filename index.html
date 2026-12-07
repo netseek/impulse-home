@@ -2534,7 +2534,7 @@ window.HavalSplash = (function () {
     }
   </style>
   <style>
-    /* Fonte "Fina": the same weights answered by the next lighter file. */
+    /* Fonte "Fina": every weight answered by the Regular file. */
     @font-face {
       font-family: 'DM Sans Thin'; font-style: normal; font-weight: 400; font-display: swap;
       src: url('vendor/fonts/dm-sans-latin-400.woff2') format('woff2');
@@ -2547,7 +2547,7 @@ window.HavalSplash = (function () {
     }
     @font-face {
       font-family: 'DM Sans Thin'; font-style: normal; font-weight: 700; font-display: swap;
-      src: url('vendor/fonts/dm-sans-latin-600.woff2') format('woff2');
+      src: url('vendor/fonts/dm-sans-latin-400.woff2') format('woff2');
       unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
     }
     @font-face {
@@ -2562,7 +2562,7 @@ window.HavalSplash = (function () {
     }
     @font-face {
       font-family: 'DM Sans Thin'; font-style: normal; font-weight: 700; font-display: swap;
-      src: url('vendor/fonts/dm-sans-latin-ext-600.woff2') format('woff2');
+      src: url('vendor/fonts/dm-sans-latin-ext-400.woff2') format('woff2');
       unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
     }
     html.hv-font-thin, html.hv-font-thin #hv-root { --hv-font: 'DM Sans Thin', system-ui, sans-serif !important; }
@@ -9788,12 +9788,11 @@ window.HavalSplash = (function () {
     .hv-energy-avgrow u { font: 600 18px/1 var(--hv-font); text-decoration: none; white-space: nowrap; color: var(--hv-text-secondary); }
     .hv-energy-avgrow i.avg { display: block; width: 22px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #f2994a 0 45%, transparent 45% 55%, #63d9e7 55% 100%); }
     .hv-card-focus-head.no-title > .hv-card-focus-title { display: none; }
-    /* Close sits on the popup's top-left corner, outside the content; settings is one gear at the
+    /* Close sits on the popup's bottom-left corner, outside the content; settings is one gear at the
        header's right end. A popup with nothing else to say in its header drops the row. */
     #hv-root .hv-card-focus { overflow: visible; }
-    #hv-root .hv-card-focus-head > button.hv-pop-x { position: absolute; left: -22px; top: -24px; z-index: 40; width: 52px; height: 52px; padding: 0; border-radius: 50%; font-size: 30px; line-height: 1; color: #edf5fa; background: #222e38; border: 1px solid rgba(255,255,255,.3); box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+    #hv-root .hv-card-focus-head > button.hv-pop-x { position: absolute; left: -24px; bottom: -22px; z-index: 40; width: 52px; height: 52px; padding: 0; border-radius: 50%; font-size: 30px; line-height: 1; color: #edf5fa; background: #222e38; border: 1px solid rgba(255,255,255,.3); box-shadow: 0 4px 14px rgba(0,0,0,.4); }
     #hv-root.hv-widgets-light .hv-card-focus-head > button.hv-pop-x { color: #111820; background: #fff; border-color: rgba(0,0,0,.18); }
-    .hv-card-focus:not(.headless) .hv-card-focus-head { padding-left: 22px; }
     #hv-root .hv-card-focus-head .hv-energy-gear { order: 10; margin-left: auto; width: 48px; height: 48px; background: rgba(127,145,160,.18); }
     #hv-root .hv-card-focus-head .hv-energy-gear > svg { width: 26px; height: 26px; opacity: 1; }
     #hv-root .hv-card-focus-head .hv-energy-gear.on { background: rgba(127,145,160,.42); }
