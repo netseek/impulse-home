@@ -444,6 +444,16 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface
+        public void setThinFont(boolean on) {
+            mainHandler.post(() -> {
+                if (thinFont == on) return;
+                thinFont = on;
+                getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).edit().putBoolean("font_thin", on).apply();
+                rebuildQuickCardsRow();
+            });
+        }
+
         /** The CLIMA popup's "replace the car's A/C panel" switch; on by default. */
         @JavascriptInterface
         public void setClimateReplace(boolean on) {
@@ -1557,6 +1567,7 @@ public final class MainActivity extends Activity {
         String weatherIcon = "";
         String forecast = "";
         String insideText = "";
+        String outsideText = "";
         String hintText = "";
         String navIdleCity = "";
         String navIdleAction = "";
@@ -1619,6 +1630,7 @@ public final class MainActivity extends Activity {
                     && java.util.Objects.equals(weatherIcon, other.weatherIcon)
                     && java.util.Objects.equals(forecast, other.forecast)
                     && java.util.Objects.equals(insideText, other.insideText)
+                    && java.util.Objects.equals(outsideText, other.outsideText)
                     && java.util.Objects.equals(hintText, other.hintText)
                     && java.util.Objects.equals(navIdleCity, other.navIdleCity)
                     && java.util.Objects.equals(navIdleAction, other.navIdleAction)
@@ -1804,7 +1816,7 @@ public final class MainActivity extends Activity {
             paint.setColor(color);
             paint.setTextSize(Math.max(readableTextPx, px));
             paint.setTextAlign(align);
-            paint.setTypeface(android.graphics.Typeface.create(medium ? "sans-serif-medium" : "sans-serif",
+            paint.setTypeface(tf(medium ? "sans-serif-medium" : "sans-serif",
                     android.graphics.Typeface.NORMAL));
         }
 
@@ -2491,7 +2503,7 @@ public final class MainActivity extends Activity {
             float yHero = h * 0.36f;
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(strong);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setTextSize(Math.max(readableTextPx, Math.min(32f * density, h * 0.38f)));
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             c.drawText(totalStr, 0f, yHero, paint);
@@ -2522,7 +2534,7 @@ public final class MainActivity extends Activity {
 
                 paint.setStyle(android.graphics.Paint.Style.FILL);
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+                paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
                 paint.setTextSize(pctSize);
                 paint.setColor(v12Color);
                 c.drawText(pctStr, w, yHero, paint);
@@ -2547,7 +2559,7 @@ public final class MainActivity extends Activity {
                 }
 
                 int v12Inside = (v12Pct >= 45) ? 0xFFFFFFFF : v12Color;
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
                 paint.setTextSize(7.4f * density);
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 paint.setColor(v12Inside);
@@ -2612,7 +2624,7 @@ public final class MainActivity extends Activity {
             float ico = Math.max(15f * density, Math.min(18f * density, h * 0.30f));
             float icoGap = 5f * density;
 
-            android.graphics.Typeface chipBold = android.graphics.Typeface.create("sans-serif-medium",
+            android.graphics.Typeface chipBold = tf("sans-serif-medium",
                     android.graphics.Typeface.BOLD);
             String evValStr = evKm + " ";
             String gasValStr = fuelKm + " ";
@@ -2763,7 +2775,7 @@ public final class MainActivity extends Activity {
             // Row 1: Primary big number + unit
             float yRow1 = h * 0.38f;
             paint.setColor(strong);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setTextSize(Math.max(readableTextPx, Math.min(28f * density, h * 0.35f)));
             c.drawText(totalStr, colLeft, yRow1, paint);
 
@@ -2775,7 +2787,7 @@ public final class MainActivity extends Activity {
             // Row 2: Status / Source Detail
             float yRow2 = h * 0.63f;
             paint.setColor(muted);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setTextSize(Math.max(readableTextPx, 9.5f * density));
             paint.setLetterSpacing(0.02f);
             String st = statusText;
@@ -2791,7 +2803,7 @@ public final class MainActivity extends Activity {
 
             // Row 3: Sub line: EV <evKm> · GAS <fuelKm>
             float yRow3 = h * 0.88f;
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setColor(accent);
             paint.setTextSize(Math.max(readableTextPx, 11f * density));
             c.drawText("EV ", colLeft, yRow3, paint);
@@ -2801,11 +2813,11 @@ public final class MainActivity extends Activity {
             float evValW = paint.measureText(evKm + "  ");
 
             paint.setColor(muted);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             c.drawText("·  ", colLeft + evLblW + evValW, yRow3, paint);
             float sepW = paint.measureText("·  ");
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setColor(0xFFF2994A);
             c.drawText("Comb. ", colLeft + evLblW + evValW + sepW, yRow3, paint);
             float gasLblW = paint.measureText("Comb. ");
@@ -2921,11 +2933,11 @@ public final class MainActivity extends Activity {
             String[] pressureReadings = tireReadings(descriptor);
             String[] temps = descriptor.tireTemperatures.split("\\s*/\\s*", -1);
             String unit = descriptor.tirePressureUnit;
-            android.graphics.Typeface valueFace = android.graphics.Typeface.create("sans-serif-medium",
+            android.graphics.Typeface valueFace = tf("sans-serif-medium",
                     android.graphics.Typeface.BOLD);
-            android.graphics.Typeface unitFace = android.graphics.Typeface.create("sans-serif",
+            android.graphics.Typeface unitFace = tf("sans-serif",
                     android.graphics.Typeface.NORMAL);
-            android.graphics.Typeface tempFace = android.graphics.Typeface.create("sans-serif-light",
+            android.graphics.Typeface tempFace = tf("sans-serif-light",
                     android.graphics.Typeface.NORMAL);
             float valueSize = statusValueSize(w, h);
             float smallSize = Math.max(9f, valueSize * .5f);
@@ -2969,7 +2981,7 @@ public final class MainActivity extends Activity {
                 }
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
         }
 
         private float statusValueSize(float w, float h) {
@@ -2984,12 +2996,12 @@ public final class MainActivity extends Activity {
             float widest = 0f;
             for (String value : tireReadings(descriptor)) {
                 boolean hasValue = !"unavailable".equals(value) && !"—".equals(value);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                paint.setTypeface(tf("sans-serif-medium",
                         android.graphics.Typeface.BOLD));
                 paint.setTextSize(Math.max(readableTextPx, valueSize));
                 float width = paint.measureText(value);
                 if (hasValue && !unit.isEmpty()) {
-                    paint.setTypeface(android.graphics.Typeface.create("sans-serif",
+                    paint.setTypeface(tf("sans-serif",
                             android.graphics.Typeface.NORMAL));
                     paint.setTextSize(Math.max(compactTextPx, smallSize));
                     width += paint.measureText(" " + unit);
@@ -3173,7 +3185,7 @@ public final class MainActivity extends Activity {
             float tempY = barTop - h * .12f;
 
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             // Off keeps the driver setpoint but muted so it reads as inactive.
             int tempColor = unknown || off ? muted : strong;
@@ -3196,8 +3208,7 @@ public final class MainActivity extends Activity {
             // Right: up to three forecast columns (HOJE first when flagged).
             android.graphics.Typeface dayFace = android.graphics.Typeface.create(
                     android.graphics.Typeface.SANS_SERIF, 200, false);
-            android.graphics.Typeface dayStrong = android.graphics.Typeface.create(
-                    "sans-serif-medium", android.graphics.Typeface.NORMAL);
+            android.graphics.Typeface dayStrong = tf("sans-serif-medium", android.graphics.Typeface.NORMAL);
             float colW = Math.min(w * .15f, h * .50f);
             // Day labels sit just under the 18sp floor (owner, 2026-11-13) so three
             // days fit; widen to the widest label so neighbours never touch.
@@ -3243,29 +3254,49 @@ public final class MainActivity extends Activity {
                     paint.setColorFilter(null);
                     paint.setAlpha(255);
                 }
-                paint.setTypeface(today ? dayStrong : android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(today ? dayStrong : tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(readableTextPx, Math.max(today ? 12f : 10f, h * (today ? .185f : .16f))));
                 fill(unknown ? muted : strong);
                 c.drawText(parts[2], cx, fcTempBaseline, paint);
                 right -= colW;
             }
 
+            // Bottom right: car + cabin temperature, and cloud + outside when it fits.
             String inside = descriptor.insideText == null ? "" : descriptor.insideText;
             if (!inside.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(readableTextPx, h * .18f));
-                float numSize = paint.getTextSize();
-                fill(unknown ? muted : strong);
-                float tempRight = w - pad;
-                c.drawText(inside, tempRight, bottomY, paint);
-                float numW = paint.measureText(inside);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-light",
-                        android.graphics.Typeface.NORMAL));
-                paint.setTextSize(Math.max(readableTextPx, h * .11f));
-                float labelGap = Math.max(3f, numSize * .14f);
-                c.drawText("INTERNA", tempRight - numW - labelGap, bottomY, paint);
+                float size = paint.getTextSize();
+                float x = drawIconReading(c, R.drawable.ic_clim_car, inside, w - pad, bottomY,
+                        size, unknown ? muted : strong, muted);
+                String outside = descriptor.outsideText == null ? "" : descriptor.outsideText;
+                float next = x - size * .6f;
+                if (!outside.isEmpty()
+                        && next - paint.measureText(outside) - size * 1.2f >= forecastLeft) {
+                    drawIconReading(c, R.drawable.ic_clim_cloud, outside, next, bottomY,
+                            size, unknown ? muted : strong, muted);
+                }
             }
+        }
+
+        /** Draws "icon value" ending at {@code right}; returns the icon's left edge. */
+        private float drawIconReading(android.graphics.Canvas c, int iconRes, String value,
+                float right, float baseline, float size, int color, int iconColor) {
+            fill(color);
+            c.drawText(value, right, baseline, paint);
+            float iconSize = size * .95f;
+            float left = right - paint.measureText(value) - size * .2f - iconSize;
+            Drawable icon = getDrawable(iconRes);
+            if (icon != null) {
+                icon = icon.mutate();
+                icon.setTint(iconColor);
+                int top = Math.round(baseline - size * .36f - iconSize / 2f);
+                icon.setBounds(Math.round(left), top, Math.round(left + iconSize),
+                        top + Math.round(iconSize));
+                icon.draw(c);
+            }
+            return left;
         }
 
         /** Big climate setpoint: integer full size, ".0" at half, ° full; OFF/— unchanged. */
@@ -3366,7 +3397,7 @@ public final class MainActivity extends Activity {
             drawEnergyFigure(c, ev, figX, bigBase, bigSize, strong);
             if (!unit.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(compactTextPx, h * .11f));
                 fill(muted);
                 c.drawText(unit, x + room * .5f, bigBase + paint.getTextSize() * 1.25f, paint);
@@ -3397,7 +3428,7 @@ public final class MainActivity extends Activity {
             float vx = drawEnergyFigure(c, ev, x + iconSize + 5f, bigBase, bigSize, strong);
             if (!unit.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(compactTextPx, h * .10f));
                 fill(muted);
                 c.drawText(ellipsizeNav(unit, right - vx - 4f), vx + 5f, bigBase, paint);
@@ -3437,7 +3468,7 @@ public final class MainActivity extends Activity {
             }
             float unitSize = unit.isEmpty() ? 0f : Math.max(compactTextPx, h * .12f);
             if (unitSize > 0f) {
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(unitSize);
                 float unitW = paint.measureText(unit);
                 if (unitW > room && unitW > 0f) {
@@ -3454,7 +3485,7 @@ public final class MainActivity extends Activity {
             drawEnergyFigure(c, ev, figX, bigBase, bigSize, strong);
             if (!unit.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(unitSize);
                 fill(muted);
                 c.drawText(unit, x + room * .5f, bigBase + unitSize * 1.2f, paint);
@@ -3481,7 +3512,7 @@ public final class MainActivity extends Activity {
                 String note = descriptor.secondary == null ? "" : descriptor.secondary;
                 if (!note.isEmpty()) {
                     paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                    paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                    paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                     paint.setTextSize(Math.max(readableTextPx, h * .13f * textScale));
                     fill(muted);
                     c.drawText(ellipsizeNav(note, right - left), left, baseline, paint);
@@ -3532,7 +3563,7 @@ public final class MainActivity extends Activity {
                 int accent, int muted, int strong) {
             int[] bars = descriptor.energyBars;
             int n = bars == null ? 0 : bars.length;
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setTextSize(Math.max(compactTextPx, h * .11f));
             float letterY = h * .92f;
             float top = h * .06f;
@@ -3553,8 +3584,8 @@ public final class MainActivity extends Activity {
                 c.drawRoundRect(cx - bw / 2f, t, cx + bw / 2f, bottom, bw * .3f, bw * .3f, paint);
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 paint.setTypeface(today
-                        ? android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                        : android.graphics.Typeface.DEFAULT);
+                        ? tf("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                        : tf("sans-serif", android.graphics.Typeface.NORMAL));
                 fill(today ? accent : muted);
                 int dow = day.get(java.util.Calendar.DAY_OF_WEEK) - 1;
                 c.drawText(String.valueOf(WEEKDAY_INITIALS.charAt(dow)), cx, letterY, paint);
@@ -3565,7 +3596,7 @@ public final class MainActivity extends Activity {
         /** Width of {@link #drawEnergyFigure} for the same text and size. */
         private float energyFigureWidth(String number, float size) {
             int sep = decimalSeparator(number);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             paint.setTextSize(Math.max(readableTextPx, size));
             float wInt = paint.measureText(sep < 0 ? number : number.substring(0, sep));
@@ -3579,7 +3610,7 @@ public final class MainActivity extends Activity {
                 float size, int color) {
             int sep = decimalSeparator(number);
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             paint.setTextSize(Math.max(readableTextPx, size));
             fill(color);
@@ -3615,14 +3646,14 @@ public final class MainActivity extends Activity {
                 restSize = Math.max(compactTextPx * .85f, restSize * shrink);
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             paint.setTextSize(valueSize);
             fill(strong);
             c.drawText(value, x, baseline, paint);
             if (rest.isEmpty()) return;
             float vx = x + paint.measureText(value);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setTextSize(restSize);
             fill(muted);
             c.drawText(rest, vx, baseline, paint);
@@ -3639,12 +3670,12 @@ public final class MainActivity extends Activity {
             int space = text.indexOf(' ');
             String value = space < 0 ? text : text.substring(0, space);
             String rest = space < 0 ? "" : text.substring(space);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             paint.setTextSize(valueSize);
             float w = paint.measureText(value);
             if (!rest.isEmpty()) {
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(restSize);
                 w += paint.measureText(rest);
             }
@@ -3667,7 +3698,7 @@ public final class MainActivity extends Activity {
 
         private float unitWidth(String unit, float size) {
             if (unit == null || unit.isEmpty()) return 0f;
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setTextSize(Math.max(compactTextPx, size));
             return paint.measureText(unit);
         }
@@ -3702,7 +3733,7 @@ public final class MainActivity extends Activity {
                 }
                 if (!maneuver.isEmpty()) {
                     paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                    paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                    paint.setTypeface(tf("sans-serif-medium",
                             android.graphics.Typeface.NORMAL));
                     paint.setTextSize(Math.max(readableTextPx, h * .20f));
                     fill(strong);
@@ -3731,7 +3762,7 @@ public final class MainActivity extends Activity {
             float textMax = w - textX - w * .03f;
             if (textMax > 8f) {
                 paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                paint.setTypeface(tf("sans-serif-medium",
                         android.graphics.Typeface.NORMAL));
                 if (!street.isEmpty()) {
                     // A long street steps down in size before it is cut: "Av. Brigadeiro
@@ -3769,7 +3800,7 @@ public final class MainActivity extends Activity {
                 }
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
         }
 
         private void drawNavMetricRow(android.graphics.Canvas c, float x, float top,
@@ -3786,10 +3817,10 @@ public final class MainActivity extends Activity {
                 items.add(new String[] { eta, "Chegada" });
             }
             if (items.isEmpty() || maxW <= 0f) return;
-            android.graphics.Typeface medium = android.graphics.Typeface.create("sans-serif-medium",
+            android.graphics.Typeface medium = tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL);
             float valueSize = Math.max(readableTextPx, h * .28f);
-            android.graphics.Typeface regular = android.graphics.Typeface.create("sans-serif",
+            android.graphics.Typeface regular = tf("sans-serif",
                     android.graphics.Typeface.NORMAL);
             float labelSize = Math.max(readableTextPx * .9f, h * .13f);
             float gap = Math.max(10f, h * .08f);
@@ -4065,7 +4096,7 @@ public final class MainActivity extends Activity {
             float packCenterY=battery[1]+battery[3]/2;
             float lx=ox-fit*(packCenterY-385f);
             String socText=descriptor.socKnown?Math.round(descriptor.powerSoc)+"%":"—";
-            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);paint.setTextSize(Math.max(readableTextPx, 15f*dp));
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));paint.setTextSize(Math.max(readableTextPx, 15f*dp));
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             android.graphics.Paint.FontMetrics socFm=paint.getFontMetrics();
             float ly=h-2.5f*dp-socFm.descent;
@@ -4080,7 +4111,7 @@ public final class MainActivity extends Activity {
                 bp.lineTo(bx+.34f*bs,by+bs);bp.lineTo(bx+.88f*bs,by+.4f*bs);bp.lineTo(bx+.54f*bs,by+.4f*bs);bp.close();
                 fill(withAlpha(0xFF2FB94F,Math.round(255*chargeBreathe)));c.drawPath(bp,paint);
             }
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             // Only this small view repaints; no WebView telemetry or 3D render loop.
             // ~30 fps while something moves, and only while it is actually on screen.
@@ -4340,14 +4371,14 @@ public final class MainActivity extends Activity {
                 boolean left = i == 0 || i == 2;
                 paint.setTextAlign(left
                         ? android.graphics.Paint.Align.RIGHT : android.graphics.Paint.Align.LEFT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                paint.setTypeface(tf("sans-serif-medium",
                         android.graphics.Typeface.BOLD));
                 paint.setTextSize(Math.max(readableTextPx, Math.min(w, h) * .205f));
                 fill(signalColor);
                 c.drawText(readings[i], xs[i], valueYs[i], paint);
             }
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             paint.setTextSize(Math.max(readableTextPx, Math.min(w, h) * .085f));
             fill(withAlpha(muted, 0xC8));
@@ -4355,7 +4386,7 @@ public final class MainActivity extends Activity {
             c.drawText(nativeStateLabel(descriptor.state) + unit,
                     w * .5f, h * .98f, paint);
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
         }
 
         private int tireSignalColor(String wheelState, int muted) {
@@ -4385,7 +4416,7 @@ public final class MainActivity extends Activity {
             String month = new java.text.DateFormatSymbols().getShortMonths()[now.get(java.util.Calendar.MONTH)].toUpperCase(java.util.Locale.US);
             String date = day + " " + month;
             String face = descriptor.clockFace == null ? "panorama" : descriptor.clockFace;
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.NORMAL));
             if ("meridian".equals(face)) {
                 float cx = w * .33f, cy = h * .50f, r = Math.min(w, h) * .38f;
                 stroke(muted, Math.max(2f, w * .018f));
@@ -4410,7 +4441,7 @@ public final class MainActivity extends Activity {
                 float gap = w * .045f, boxW = (w - gap) * .5f;
                 fill(withAlpha(muted, 0x22)); c.drawRoundRect(0, h * .12f, boxW, h * .84f, 10f, 10f, paint);
                 c.drawRoundRect(boxW + gap, h * .12f, w, h * .84f, 10f, 10f, paint);
-                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(readableTextPx, Math.max(28f, h * .48f))); fill(strong); c.drawText(hh, boxW * .5f, h * .62f, paint); c.drawText(mm, boxW + gap + boxW * .5f, h * .62f, paint);
                 paint.setTextSize(Math.max(readableTextPx, h * .08f)); fill(muted); c.drawText(date, w * .5f, h * .94f, paint);
             } else if ("date-spine".equals(face)) {
@@ -4427,7 +4458,7 @@ public final class MainActivity extends Activity {
                 stroke(accent, Math.max(2f, w * .012f)); c.drawLine(w * .02f, h * .72f, w * .98f, h * .72f, paint);
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
         }
 
         /**
@@ -4487,7 +4518,7 @@ public final class MainActivity extends Activity {
             // where EV is two, and a fixed size clips one or floats the other.
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(color);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             paint.setLetterSpacing(.06f);
@@ -4696,6 +4727,17 @@ public final class MainActivity extends Activity {
     private PlaceGlance placeGlance;
     private ClimateHandoff climateHandoff;
     private ClimateOverlay climateOverlay;
+    /** Layout manager → Aparência → Fonte: "Fina" steps every native card face down one weight. */
+    static volatile boolean thinFont;
+
+    static android.graphics.Typeface tf(String family, int style) {
+        if (thinFont) {
+            boolean heavy = style == android.graphics.Typeface.BOLD || "sans-serif-medium".equals(family);
+            family = heavy ? "sans-serif" : "sans-serif-light";
+            style = android.graphics.Typeface.NORMAL;
+        }
+        return android.graphics.Typeface.create(family, style);
+    }
     private volatile boolean viewerResumed = true;
     /** Synthetic key pushed to the page: 1 while WE own the A/C popup, 0 while the car does. */
     private static final String CLIMATE_HANDOFF_KEY = "app.viewer.climate_handoff";
@@ -8013,6 +8055,7 @@ public final class MainActivity extends Activity {
                             CLIMATE_HANDOFF_KEY, active ? "1" : "0"),
                     null);
         });
+        thinFont = getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("font_thin", false);
         climateHandoff.setEnabled(getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("climate_replace", true));
         climateOverlay = new ClimateOverlay(this, new ClimateOverlay.Host() {
             @Override public String get(String key) { return telemetryCache.get(key); }
@@ -8771,7 +8814,7 @@ public final class MainActivity extends Activity {
         skip.setTextColor(0xE8FFFFFF);
         skip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
         skip.setLetterSpacing(0.16f);
-        skip.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        skip.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
         int padH = Math.round(16 * d);
         int padV = Math.round(8 * d);
         skip.setPadding(padH, padV, padH, padV);
@@ -10431,7 +10474,7 @@ public final class MainActivity extends Activity {
         // Power uses the climate setpoint scale (decimal at 50%).
         primary.setTextSize(railFigure ? 40f
                 : "clock".equals(descriptor.id) ? 24f : ("wallpaper".equals(descriptor.id) ? 18.5f : 21f));
-        primary.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        primary.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         primary.setTextColor(dockLabelColor());
         primary.setMaxLines(1);
@@ -10954,7 +10997,7 @@ public final class MainActivity extends Activity {
                 cell.setTextSize(18f);
                 cell.setMaxLines(1);
                 cell.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                cell.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                cell.setTypeface(tf("sans-serif-medium",
                         android.graphics.Typeface.NORMAL));
                 cell.setContentDescription("return".equals(def[0]) ? "Voltar à área de trabalho" : "Abrir " + def[1]);
                 android.widget.LinearLayout.LayoutParams cellLp = new android.widget.LinearLayout.LayoutParams(
@@ -11116,7 +11159,7 @@ public final class MainActivity extends Activity {
         caption.setTextSize(isCards ? DOCK_CAPTION_SP : 18f);
         caption.setMaxLines(1);
         caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        caption.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        caption.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         caption.setLetterSpacing(0.02f);
         caption.setPadding(Math.round(2 * density), 0, Math.round(2 * density), 0);
@@ -11207,7 +11250,7 @@ public final class MainActivity extends Activity {
         heading.setTag("frostSecondary");
         heading.setText(title);
         heading.setTextSize(18f);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        heading.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         heading.setLetterSpacing(0.02f);
         card.addView(heading);
@@ -11216,7 +11259,7 @@ public final class MainActivity extends Activity {
         body.setTag("quickValue");
         body.setText(value);
         body.setTextSize(18f);
-        body.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        body.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         body.setMaxLines(1);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -11344,7 +11387,7 @@ public final class MainActivity extends Activity {
         quickMediaTitle.setTag("quickValue");
         quickMediaTitle.setText("Nada tocando");
         quickMediaTitle.setTextSize(18f);
-        quickMediaTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        quickMediaTitle.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         quickMediaTitle.setMaxLines(1);
         quickMediaTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -11353,6 +11396,7 @@ public final class MainActivity extends Activity {
         quickMediaArtist.setTag("frostSecondary");
         quickMediaArtist.setText("Escolha um app de mídia");
         quickMediaArtist.setTextSize(18f);
+        quickMediaArtist.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));
         quickMediaArtist.setMaxLines(1);
         quickMediaArtist.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(quickMediaArtist);
@@ -11431,6 +11475,14 @@ public final class MainActivity extends Activity {
                 new android.widget.LinearLayout.LayoutParams(
                         Math.round(SOURCE_CHIP_ICON_DP * density), Math.round(SOURCE_CHIP_ICON_DP * density));
         icon.setLayoutParams(iconLp);
+        final float corner = SOURCE_CHIP_ICON_DP * density * .24f;
+        icon.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), corner);
+            }
+        });
+        icon.setClipToOutline(true);
         row.addView(icon);
         return new SourceChip(row, icon);
     }
@@ -11464,6 +11516,11 @@ public final class MainActivity extends Activity {
         Drawable customIcon = resolveSourceChipIcon(pkg, label);
         applySourceChip(quickMediaChip, customIcon,
                 customIcon == null ? decodeDataUrlBitmap(iconDataUrl) : null);
+        if (quickMediaTitle != null) {
+            float density = getResources().getDisplayMetrics().density;
+            quickMediaTitle.setPadding(0, 0, quickMediaAppRow.getVisibility() == View.VISIBLE
+                    ? Math.round((SOURCE_CHIP_ICON_DP + 2) * density) : 0, 0);
+        }
     }
 
     /**
@@ -12022,7 +12079,7 @@ public final class MainActivity extends Activity {
         heading.setTextSize(18f);
         heading.setTextColor(dockLabelColorMuted());
         heading.setLetterSpacing(0.02f);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        heading.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         android.widget.LinearLayout.LayoutParams headingLp = new android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -12062,7 +12119,7 @@ public final class MainActivity extends Activity {
         activeDesktopTitle.setText(activeDesktopName);
         activeDesktopTitle.setTextColor(dockLabelColor());
         activeDesktopTitle.setTextSize(18f);
-        activeDesktopTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        activeDesktopTitle.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         activeDesktopTitle.setMaxLines(1);
         activeDesktopTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -12147,7 +12204,7 @@ public final class MainActivity extends Activity {
         layoutCenterFillLabel = new android.widget.TextView(this);
         layoutCenterFillLabel.setTextColor(dockLabelColor());
         layoutCenterFillLabel.setTextSize(18f);
-        layoutCenterFillLabel.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        layoutCenterFillLabel.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         layoutCenterFillLabel.setLetterSpacing(0.02f);
         layoutCenterFillLabel.setMaxLines(1);
@@ -12256,7 +12313,7 @@ public final class MainActivity extends Activity {
         tv.setText(label);
         tv.setTextColor(dockLabelColor());
         tv.setTextSize(18f);
-        tv.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        tv.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         tv.setLetterSpacing(0.02f);
         cell.addView(tv);
@@ -12501,7 +12558,7 @@ public final class MainActivity extends Activity {
         p.setStyle(android.graphics.Paint.Style.FILL);
         p.setColor(dockGlyphColor());
         p.setTextAlign(android.graphics.Paint.Align.CENTER);
-        p.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        p.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         float textSize = sizePx * (label != null && label.length() > 4 ? 0.28f : 0.34f);
         p.setTextSize(Math.max(readableTextPx, textSize));
@@ -12785,6 +12842,7 @@ public final class MainActivity extends Activity {
             descriptor.weatherIcon = cleanBottomCardText(raw.optString("weatherIcon", ""), 20);
             descriptor.forecast = cleanBottomCardText(raw.optString("forecast", ""), 96);
             descriptor.insideText = cleanBottomCardText(raw.optString("inside", ""), 10);
+            descriptor.outsideText = cleanBottomCardText(raw.optString("outside", ""), 10);
             // Climate hint is two short lines joined by '|'; keep room for both.
             descriptor.hintText = cleanBottomCardText(raw.optString("hint", ""), 80);
             descriptor.navIdleCity = cleanBottomCardText(raw.optString("navIdleCity", ""), 32);
@@ -13910,7 +13968,7 @@ public final class MainActivity extends Activity {
         t.setTextColor(dockLabelColorMuted());
         t.setTextSize(18f);
         t.setLetterSpacing(0.02f);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        t.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         t.setPadding(0, 0, 0, Math.round(6 * density));
         return t;
@@ -14545,7 +14603,7 @@ public final class MainActivity extends Activity {
         title.setText("GWM");
         title.setTextColor(dockLabelColor());
         title.setTextSize(18f);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        title.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         android.widget.LinearLayout.LayoutParams titleLp =
                 new android.widget.LinearLayout.LayoutParams(
@@ -14613,7 +14671,7 @@ public final class MainActivity extends Activity {
         label.setText(action.label);
         label.setTextColor(dockLabelColor());
         label.setTextSize(13f);
-        label.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        label.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         label.setGravity(android.view.Gravity.CENTER);
         label.setSingleLine(true);
@@ -14976,7 +15034,7 @@ public final class MainActivity extends Activity {
                     android.widget.TextView tv = new android.widget.TextView(this);
                     tv.setText("360°");
                     tv.setTextColor(tint);
-                    tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    tv.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
                     tv.setGravity(android.view.Gravity.CENTER);
                     tv.setIncludeFontPadding(false);
                     tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * 0.27f);
@@ -15035,7 +15093,7 @@ public final class MainActivity extends Activity {
             t = new android.widget.TextView(this);
             t.setText("Gravações");
             t.setTextColor(android.graphics.Color.WHITE);
-            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
             t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * scale);
             t.setGravity(android.view.Gravity.CENTER_VERTICAL);
             t.setSingleLine(true);
@@ -15089,7 +15147,7 @@ public final class MainActivity extends Activity {
         if (t == null) {
             t = new android.widget.TextView(this);
             t.setTextColor(android.graphics.Color.WHITE);
-            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
             t.setClickable(false);
             t.setFocusable(false);
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -15287,7 +15345,7 @@ public final class MainActivity extends Activity {
             b.setSingleLine(true);
             b.setClickable(false);
             b.setFocusable(false);
-            b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            b.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setColor(0x99000000);
             bg.setCornerRadius(999f);
@@ -15545,7 +15603,7 @@ public final class MainActivity extends Activity {
         t.setText(s);
         t.setTextColor(color);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
+        t.setTypeface(tf("sans-serif-medium", bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setIncludeFontPadding(false);
