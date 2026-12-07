@@ -4719,10 +4719,12 @@ public final class MainActivity extends Activity {
     private ClimateOverlay climateOverlay;
     /** Layout manager → Aparência → Fonte: "Fina" draws every native card face light. */
     static volatile boolean thinFont;
+    private static android.graphics.Typeface thinFace;
 
     static android.graphics.Typeface tf(String family, int style) {
         if (thinFont) {
-            // The car's regular weight draws like its medium, so only light reads as thinner.
+            // The page's DM Sans Light, so cards and popups match.
+            if (thinFace != null) return thinFace;
             family = "sans-serif-light";
             style = android.graphics.Typeface.NORMAL;
         }
@@ -8045,6 +8047,13 @@ public final class MainActivity extends Activity {
                             CLIMATE_HANDOFF_KEY, active ? "1" : "0"),
                     null);
         });
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            try {
+                thinFace = getResources().getFont(R.font.dm_sans_light);
+            } catch (Exception e) {
+                Log.w("H6Font", "DM Sans Light not available, using the system light face", e);
+            }
+        }
         thinFont = getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("font_thin", false);
         climateHandoff.setEnabled(getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("climate_replace", true));
         climateOverlay = new ClimateOverlay(this, new ClimateOverlay.Host() {
