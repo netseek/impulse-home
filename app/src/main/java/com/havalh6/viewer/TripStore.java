@@ -31,7 +31,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     static final int DETAIL_TRIPS = 30;
     private static final String DB_NAME = "trips.db";
     static final int ROUTE_POINTS = 300;
-    private static final int DB_VERSION = 6;
+    private static final int DB_VERSION = 7;
 
     TripStore(Context context) {
         super(context.getApplicationContext(), DB_NAME, null, DB_VERSION);
@@ -67,6 +67,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         db.execSQL("CREATE TABLE open_trip (id INTEGER PRIMARY KEY CHECK (id = 1),"
                 + "state TEXT NOT NULL, updated_ms INTEGER NOT NULL)");
         createStops(db);
+        createClasses(db);
         createRangeCycles(db);
         createSettings(db);
     }
@@ -107,6 +108,68 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         db.execSQL("CREATE INDEX trip_stops_trip ON trip_stops(start_ms)");
     }
 
+    /**
+     * City / road split and speed bins per trip. Its own table, not columns on
+     * trips: PersistBackup only absorbs a backup whose trips table has the same
+     * columns, so widening it would strand every older backup. Trips recorded
+     * before v7 have no row.
+     */
+    private static void createClasses(SQLiteDatabase db) {
+        StringBuilder sql = new StringBuilder("CREATE TABLE trip_classes (start_ms INTEGER PRIMARY KEY");
+        for (String col : CLASS_COLUMNS) sql.append(',').append(col).append(" REAL NOT NULL DEFAULT 0");
+        db.execSQL(sql.append(",speed_bins TEXT)").toString());
+    }
+
+    /** Order matches putClass and classJson. */
+    private static final String[] CLASS_COLUMNS = {
+            "city_km", "city_ms", "city_fuel_l", "city_kwh_out", "city_kwh_in", "city_ev_km", "city_ice_km",
+            "road_km", "road_ms", "road_fuel_l", "road_kwh_out", "road_kwh_in", "road_ev_km", "road_ice_km"};
+
+    private static void putClass(ContentValues v, String prefix, TripBucket b) {
+        putReal(v, prefix + "km", b.km);
+        v.put(prefix + "ms", b.ms);
+        putReal(v, prefix + "fuel_l", b.fuelL);
+        putReal(v, prefix + "kwh_out", b.kwhOut);
+        putReal(v, prefix + "kwh_in", b.kwhIn);
+        putReal(v, prefix + "ev_km", b.evKm);
+        putReal(v, prefix + "ice_km", b.iceKm);
+    }
+
+    private static JSONObject classJson(TripBucket b) throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("km", num(b.km));
+        o.put("ms", b.ms);
+        o.put("fuelL", num(b.fuelL));
+        o.put("kwhOut", num(b.kwhOut));
+        o.put("kwhIn", num(b.kwhIn));
+        o.put("evKm", num(b.evKm));
+        o.put("iceKm", num(b.iceKm));
+        return o;
+    }
+
+    private static JSONArray binsJson(TripBucket[] bins) throws JSONException {
+        JSONArray out = new JSONArray();
+        for (TripBucket b : bins) out.put(classJson(b));
+        return out;
+    }
+
+    /** The city and road buckets from fourteen cursor columns starting at {@code at}. */
+    private static void putClasses(JSONObject o, Cursor c, int at) throws JSONException {
+        String[] names = {"city", "road"};
+        for (int n = 0; n < names.length; n++) {
+            TripBucket b = new TripBucket();
+            int i = at + n * 7;
+            b.km = c.getDouble(i);
+            b.ms = c.getLong(i + 1);
+            b.fuelL = c.getDouble(i + 2);
+            b.kwhOut = c.getDouble(i + 3);
+            b.kwhIn = c.getDouble(i + 4);
+            b.evKm = c.getDouble(i + 5);
+            b.iceKm = c.getDouble(i + 6);
+            o.put(names[n], classJson(b));
+        }
+    }
+
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         // Migrate, never drop: summaries and daily totals are kept forever.
@@ -139,6 +202,9 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         }
         if (oldVersion < 6) {
             createSettings(db);
+        }
+        if (oldVersion < 7) {
+            createClasses(db);
         }
     }
 
@@ -338,6 +404,17 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 v.put("guided_s", s.guidedS);
             }
             db.insertWithOnConflict("trips", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+
+            ContentValues classes = new ContentValues();
+            classes.put("start_ms", s.startMs);
+            putClass(classes, "city_", s.city);
+            putClass(classes, "road_", s.road);
+            try {
+                classes.put("speed_bins", binsJson(s.speedBins).toString());
+            } catch (JSONException ignored) {
+                // The split is still stored; only the speed curve is lost.
+            }
+            db.insertWithOnConflict("trip_classes", null, classes, SQLiteDatabase.CONFLICT_REPLACE);
 
             db.execSQL("INSERT OR IGNORE INTO days(day) VALUES (?)", new Object[]{day});
             db.execSQL("UPDATE days SET trips = trips + 1, km = km + ?, drive_ms = drive_ms + ?,"
@@ -737,11 +814,24 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             "[\"lat\",\"lon\",\"kmh\",\"kw\",\"fuelMode\",\"fuelRate\",\"alt\",\"t\"]";
 
     /** The trip's row with its kept route (and, for an export, its raw trip-computer values); null when absent. */
+    /** "city", "road" and "speedBins" for a trip recorded since v7; absent before. */
+    private void putTripClasses(JSONObject trip, long startMs) throws JSONException {
+        String sql = "SELECT " + android.text.TextUtils.join(",", CLASS_COLUMNS)
+                + ",speed_bins FROM trip_classes WHERE start_ms = ?";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{String.valueOf(startMs)})) {
+            if (!c.moveToFirst()) return;
+            putClasses(trip, c, 0);
+            int bins = CLASS_COLUMNS.length;
+            if (!c.isNull(bins)) trip.put("speedBins", new JSONArray(c.getString(bins)));
+        }
+    }
+
     private JSONObject tripWithRoute(long startMs, boolean withRaw) throws JSONException {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT * FROM trips WHERE start_ms = ?",
                 new String[]{String.valueOf(startMs)})) {
             if (!c.moveToFirst()) return null;
             JSONObject trip = tripRow(c);
+            putTripClasses(trip, startMs);
             int ri = c.getColumnIndexOrThrow("route");
             if (!c.isNull(ri)) trip.put("route", new JSONArray(c.getString(ri)));
             if (withRaw) {
@@ -935,6 +1025,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                         + " WHERE day >= ? AND day <= ? ORDER BY day",
                 new String[]{fromDay == null ? "" : fromDay, toDay == null ? "9999" : toDay})) {
             while (c.moveToNext()) out.put(periodRow(c));
+            addClasses(out, "t.day", fromDay == null ? "" : fromDay, toDay == null ? "9999" : toDay);
         } catch (JSONException ignored) {
         }
         return out.toString();
@@ -947,9 +1038,26 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                         + " SUM(kwh_out), SUM(kwh_in), SUM(ev_km) FROM days GROUP BY month ORDER BY month",
                 null)) {
             while (c.moveToNext()) out.put(periodRow(c));
+            addClasses(out, "substr(t.day, 1, 7)", "", "9999");
         } catch (JSONException ignored) {
         }
         return out.toString();
+    }
+
+    /** Adds "city" and "road" to each period row that has trips with a split. */
+    private void addClasses(JSONArray rows, String period, String fromDay, String toDay) throws JSONException {
+        StringBuilder sql = new StringBuilder("SELECT ").append(period).append(" AS period");
+        for (String col : CLASS_COLUMNS) sql.append(", SUM(k.").append(col).append(')');
+        sql.append(" FROM trip_classes k JOIN trips t ON t.start_ms = k.start_ms")
+                .append(" WHERE t.day >= ? AND t.day <= ? GROUP BY period");
+        try (Cursor c = getReadableDatabase().rawQuery(sql.toString(), new String[]{fromDay, toDay})) {
+            while (c.moveToNext()) {
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject row = rows.getJSONObject(i);
+                    if (row.optString("period").equals(c.getString(0))) putClasses(row, c, 1);
+                }
+            }
+        }
     }
 
     static String summaryJson(TripSummary s) {
@@ -986,6 +1094,9 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             o.put("fuelPctEnd", num(s.fuelPctEnd));
             o.put("socStart", num(s.socStart));
             o.put("socEnd", num(s.socEnd));
+            o.put("city", classJson(s.city));
+            o.put("road", classJson(s.road));
+            o.put("speedBins", binsJson(s.speedBins));
             return o.toString();
         } catch (JSONException e) {
             return "";

@@ -43,6 +43,7 @@ Hard-won facts about this hardware. Everything here was measured on the car, not
 | [driving-card](features/driving-card.md) | Drive mode, power mode and energy recovery |
 | [clock-card](features/clock-card.md) | The four faces, their settings, and how native and web share one drawing |
 | [energy-workspace](features/energy-workspace.md) | Instant, trip and history data: the recorder, the maps, the insights |
+| [city-and-road-consumption](features/city-and-road-consumption.md) | City / road detection from the speed pattern, consumption and share per class |
 | [power-flow](features/power-flow.md) | The chassis overlay: data contract, SOC modules, flow and motion |
 
 ## Vehicle data

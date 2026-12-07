@@ -239,6 +239,10 @@ final class PersistBackup {
                     db.execSQL("INSERT INTO trip_settings SELECT * FROM src.trip_settings s "
                             + "WHERE NOT EXISTS (SELECT 1 FROM trip_settings d WHERE d.start_ms = s.start_ms AND d.t = s.t)");
                 }
+                if (hasTable(db, "src", "trip_classes") && hasTable(db, "main", "trip_classes")
+                        && columns(db, "main", "trip_classes") == columns(db, "src", "trip_classes")) {
+                    db.execSQL("INSERT OR IGNORE INTO trip_classes SELECT * FROM src.trip_classes");
+                }
                 if (hasTable(db, "src", "range_cycles")
                         && columns(db, "main", "range_cycles") == columns(db, "src", "range_cycles")) {
                     db.execSQL("INSERT OR IGNORE INTO range_cycles SELECT * FROM src.range_cycles");

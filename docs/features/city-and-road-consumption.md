@@ -1,0 +1,92 @@
+# City and road consumption
+
+Status: **step 1 implemented** (recording and storage; JVM-tested, not run on the emulator or the
+car). No screen shows the split yet. Every number below is provisional until it has been measured
+on real drives.
+
+ENERGIA says how a trip went; this says on what kind of driving. The recorder classifies each
+second of driving as city or road, keeps consumption per class, and shows the split and the
+economy of each. It extends [energy-workspace](energy-workspace.md) (`TripEngine`, trips.db,
+the VIAGENS and HISTÓRICO tabs).
+
+## Decisions taken
+
+| # | Decision |
+|---|---|
+| 1 | **Two classes, Cidade and Estrada.** Idle time stays its own bucket (`idleMs`), never counted as city. A third class (a fast urban road, 55-80 km/h) waits for real drives to show whether it separates. |
+| 2 | **Detected from the speed pattern, on the head unit, offline.** The car publishes no speed-limit or road-type signal and Android Auto guidance carries no road class. No map or network lookup. |
+| 3 | **Integrated by the engine like everything else**, per class, in `TripEngine.advance()`, so the split comes from the same measured values as the trip totals. |
+| 4 | **Each class shows its EV share beside its economy.** On a hybrid the engine runs more at speed and the battery carries more in town, so economy alone would credit the road for what is the powertrain. |
+| 5 | **The consumption-by-speed curve is the real correlation.** City and road are two ranges of it; the curve is kept as a chart. |
+
+## Detection
+
+A speed threshold alone reads a 70 km/h avenue as a highway, so the classifier looks at the
+pattern over time (`RoadClassifier`, pure Java).
+
+- **Road:** speed at or above 70 km/h for about 30 s, with no stop in the last 60 s.
+- **City:** everything else while moving.
+- **Hysteresis:** leaving road needs speed under about 55 km/h for 20 s, or a stop. A slow truck
+  or an off-ramp does not flicker the label.
+- **Unknown speed** (before the first reading) belongs to no class.
+
+The thresholds are constants in `RoadClassifier`. Its state is not checkpointed: a new trip, or
+a restart, begins in the city.
+
+## Data
+
+- **Engine.** `TripState` holds a `TripBucket` per class (city, road): km, time, fuel L, kWh out
+  and in, EV km and engine km. `advance()` adds each moving step to the current class. Class km
+  are integrated from speed, not the odometer, so shares compare the classes with each other.
+  What a trip used standing still is its totals minus the two classes.
+- **Speed bins.** The same bucket per 20 km/h band (0-20 … 120+), per trip.
+- **trips.db v7.** A new `trip_classes` table (one row per trip, speed bins as JSON). Not columns
+  on `trips`: `PersistBackup` absorbs a backup only when its `trips` columns match, so widening
+  it would strand every older backup. Day and month totals are a join with `trips`, and `days`
+  is unchanged. Trips recorded before v7 have no row, so a period's class share is over
+  `city.km + road.km`, never over the period's total km.
+- **Backfill.** The last 30 trips still hold `trip_points`; the same classifier is replayed over
+  them. Older trips hold only `route` (up to 300 points) and get a coarse estimate labelled
+  "estimado". Backfill is its own step so it can be dropped if the estimate proves too rough.
+- **Bridge and export.** `getTrip`, the live trip, `getDays`, `getMonths` and the JSON export
+  carry `city` and `road`; trips also carry `speedBins`. The CSV does not yet.
+
+## Screens
+
+| Surface | Content |
+|---|---|
+| **VIAGENS › DADOS** | A split bar with a row per class: share of km, km, economy, EV share. One insight line when the classes differ enough, e.g. "Estrada gastou 25% menos que cidade". |
+| **VIAGENS › map and graph** | CIDADE / ESTRADA as a fourth route colour mode beside SPEED / ELECTRIC / FUEL; the graph shades the stretches. |
+| **HISTÓRICO** | A topic PERFIL DE USO: km split bar, a row per class with economy and EV share, a toggle to the consumption-by-speed curve, and this month against last. |
+| **AGORA** | A CIDADE / ESTRADA chip beside the instant reading; the live split in VIAGEM ATUAL. |
+| **Rail card, widgets 2x1 and 3x1** | A thin split bar. The 1x1 is unchanged. |
+| **Range estimates** | Range per tank and per charge by class ("cidade 640 km, estrada 780 km") beside the blended figure. |
+| **Trip player** | Later, with [trips-and-recordings](trips-and-recordings.md): class bands on the chart. |
+
+Rules from ENERGIA apply: one unit per quantity across surfaces, every number carries its
+provenance, and each sentence is a measurement, never a claimed saving. A class with less than
+about 2 km in the period shows "poucos dados" instead of an economy.
+
+## Limits
+
+- A class is attribution, not proof: traffic, climb, temperature and drive mode move with it.
+- Road class is inferred from speed, so a free-flowing urban expressway reads as road and a
+  jammed highway as city.
+- Economy per class on a hybrid depends on battery state; EV share is shown for that reason.
+
+## Build order
+
+1. *Done.* Classifier and engine buckets, v7 table, JVM tests. The SQL (migration, joins,
+   backup merge) has no JVM test and still has to be checked on a device.
+2. VIAGENS DADOS split, the map colour mode, and the HISTÓRICO topic.
+3. AGORA chip, rail card, widgets, and range by class.
+4. Backfill of the last 30 trips, then the coarse older trips.
+
+Verify on the car with real drives before any threshold is trusted; compare the split against
+what the driver knows of the route.
+
+## Open questions
+
+- "Estrada" or "Rodovia" as the label?
+- Is a third class worth it once there is data?
+- Show the speed-bin curve in the popup only, or on the 3x2 widget too?
