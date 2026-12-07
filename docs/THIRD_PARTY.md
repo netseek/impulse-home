@@ -32,7 +32,7 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 
 | Font | License | Path |
 |---|---|---|
-| DM Sans (latin, latin-ext, weights 400, 600 and 700) | SIL Open Font License 1.1 | `vendor/fonts/` |
+| DM Sans (latin, latin-ext, weights 300, 400, 600 and 700) | SIL Open Font License 1.1 | `vendor/fonts/` |
 | GL-Nummernschild-Mtl (FE-Mittelschrift, subset to space, hyphen, A–Z and 0–9) | Gutenberg Labo free-software notice (`vendor/fonts/GL-Nummernschild-LICENSE.txt`): use, copy and distribute, with or without modification, commercially or not, without warranty | `vendor/fonts/gl-nummernschild-mtl.woff2` |
 
 ## Icons and data
@@ -42,6 +42,7 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 | Climate and weather icons (`assets/ui/icons/clima/icons.json`, `assets/ui/icons/weather/*.png`) | [Material Design Icons](https://pictogrammers.com/library/mdi/) (`@mdi/svg`) | Apache-2.0 |
 | Blower and recirculation icons | the [Impulse](https://github.com/bobaoapae/haval-app-tool-multimidia) project | same project (AGPL-3.0) |
 | Seat glyph (`assets/ui/icons/clima/seat.svg`) | "heated seat" by **Thuy Nguyen**, from the [Noun Project](https://thenounproject.com/) | Noun Project license; the author must be credited wherever the icon is shown publicly |
+| Cabin temperature icon (`app/src/main/res/drawable/ic_clim_cabin.xml`, and inline in `index.html`) | ["Car Temperature"](https://thenounproject.com/icon/car-temperature-8504351/) by **Rahmat Hamid**, from the [Noun Project](https://thenounproject.com/) | Noun Project free license (CC BY); the author must be credited wherever the icon is shown publicly |
 | Weather forecast and air quality | [Open-Meteo](https://open-meteo.com/) | CC BY 4.0; the free API is for non-commercial use. The viewer sends only a position rounded to two decimals (about 1 km) and no API key. |
 | Map tiles, with the "© OpenStreetMap contributors" credit drawn on every map | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL 1.0; the tile usage policy applies (identifying `User-Agent`, caching, no bulk prefetch) |
 | Place names (reverse geocoding) | [Nominatim](https://nominatim.org/) on OpenStreetMap data | ODbL 1.0; the usage policy applies (identifying `User-Agent`, at most one request a second) |

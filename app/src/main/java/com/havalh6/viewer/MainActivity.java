@@ -3266,7 +3266,7 @@ public final class MainActivity extends Activity {
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(readableTextPx, h * .18f));
                 float size = paint.getTextSize();
-                drawIconReading(c, R.drawable.ic_clim_car, inside, w - pad, bottomY,
+                drawIconReading(c, R.drawable.ic_clim_cabin, inside, w - pad, bottomY,
                         size, unknown ? muted : strong, muted);
             }
         }
@@ -3276,7 +3276,7 @@ public final class MainActivity extends Activity {
                 float right, float baseline, float size, int color, int iconColor) {
             fill(color);
             c.drawText(value, right, baseline, paint);
-            float iconSize = size * .95f;
+            float iconSize = size * 1.15f;
             float left = right - paint.measureText(value) - size * .2f - iconSize;
             Drawable icon = getDrawable(iconRes);
             if (icon != null) {
