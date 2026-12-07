@@ -2024,7 +2024,7 @@ window.HavalSplash = (function () {
 </template>
 <template id="hv-focusPanelView-template">
 <section class="hv-card-focus {{ focusedCardPopupClass }}" role="dialog" aria-label="{{ focusedCardTitle }}" onTouchStart="{{ desktopSwipeStart }}" onTouchMove="{{ desktopSwipeMove }}" onTouchEnd="{{ desktopSwipeEnd }}" onTouchCancel="{{ desktopSwipeCancel }}" onMouseDown="{{ desktopSwipeStart }}" onMouseMove="{{ desktopSwipeMove }}" onMouseUp="{{ desktopSwipeEnd }}">
-    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><sc-if value="{{ focusedSettingsBackOpen }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-pop-back" onClick="{{ focusedSettingsBack }}" aria-label="Voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></button></sc-if><sc-if value="{{ focusedSettingsBackClosed }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ closeFocusedCard }}" aria-label="Fechar">×</button></sc-if><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if></sc-if></header>
+    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><button type="button" class="hv-pop-x" onClick="{{ closeFocusedCard }}" aria-label="Fechar">×</button><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if></sc-if></header>
         <sc-if value="{{ focusedConsumptionSettingsOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-energy-settings slim-scrollbar" role="dialog" aria-label="Configurações de consumo">
             <section class="hv-energy-set-tall">
@@ -9751,6 +9751,20 @@ window.HavalSplash = (function () {
     .hv-energy-avgrow u { font: 600 18px/1 var(--hv-font); text-decoration: none; white-space: nowrap; color: var(--hv-text-secondary); }
     .hv-energy-avgrow i.avg { display: block; width: 22px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #f2994a 0 45%, transparent 45% 55%, #63d9e7 55% 100%); }
     .hv-card-focus-head.no-title > .hv-card-focus-title { display: none; }
+    /* Close sits on the popup's top-left corner, outside the content; settings is one gear at the
+       header's right end. A popup with nothing else to say in its header drops the row. */
+    #hv-root .hv-card-focus { overflow: visible; }
+    #hv-root .hv-card-focus-head > button.hv-pop-x { position: absolute; left: -22px; top: -24px; z-index: 40; width: 52px; height: 52px; padding: 0; border-radius: 50%; font-size: 30px; line-height: 1; color: #edf5fa; background: #222e38; border: 1px solid rgba(255,255,255,.3); box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+    #hv-root.hv-widgets-light .hv-card-focus-head > button.hv-pop-x { color: #111820; background: #fff; border-color: rgba(0,0,0,.18); }
+    .hv-card-focus:not(.headless) .hv-card-focus-head { padding-left: 22px; }
+    #hv-root .hv-card-focus-head .hv-energy-gear { order: 10; margin-left: auto; width: 48px; height: 48px; background: rgba(127,145,160,.18); }
+    #hv-root .hv-card-focus-head .hv-energy-gear > svg { width: 26px; height: 26px; opacity: 1; }
+    #hv-root .hv-card-focus-head .hv-energy-gear.on { background: rgba(127,145,160,.42); }
+    #hv-root .hv-card-focus.headless .hv-card-focus-head { height: 0; }
+    #hv-root .hv-card-focus.headless .hv-card-focus-badge.on { position: absolute; right: 24px; top: -13px; z-index: 40; background: #222e38; }
+    #hv-root.hv-widgets-light .hv-card-focus.headless .hv-card-focus-badge.on { background: #fff; }
+    #hv-root .hv-card-focus.headless .hv-driving-focus { max-height: 100%; }
+    #hv-root .hv-card-focus.headless .hv-status-focus-canonical { height: 100%; }
     /* Chart span ("ÚLTIMOS 10 MIN") is not repeated over the curve; the legend stays. */
     .hv-energy-zlabel > .hv-energy-charttitle { display: none; }
     .hv-range-total > span:empty, .hv-range-total-lbl:empty { display: none; }
@@ -42884,6 +42898,7 @@ class Component extends DCLogic {
         + (type === 'power' ? ' power-popup fit' : '')
         + (type === 'consumption' && this._energyPopupWideOn() ? ' wide' : '')
         + (type === 'climate' && this._climatePopupWideOn() ? ' wide' : '')
+        + (type === 'driving' || type === 'status' || type === 'power' ? ' headless' : '')
         + (type === 'range' ? (this._rangePopupWideOn() ? ' range-popup wide' : ' range-popup fit') : ''),
       focusedCardBackdropClass: type ? 'on' : '',
       focusedCardTitle: type === 'range' ? 'AUTONOMIA'
@@ -42913,8 +42928,6 @@ class Component extends DCLogic {
       focusedConsumptionSettingsOpen: false,
       focusedConsumptionHeadDetail: false,
       focusedRangeSettingsOpen: false,
-      focusedSettingsBackOpen: false,
-      focusedSettingsBackClosed: true,
     };
     if (!type) return base;
     const entry = this._focusedCardEntry(type);
@@ -42931,7 +42944,7 @@ class Component extends DCLogic {
     // its own. Tires keeps its in-body pill, so it is not lifted here.
     if (type === 'driving') {
       base.focusedCardBadge = view.drivingSource;
-      base.focusedCardBadgeClass = 'on ' + view.drivingSourceClass;
+      base.focusedCardBadgeClass = String(view.drivingSource || '').trim() ? 'on ' + view.drivingSourceClass : '';
     } else if (type === 'power') {
       this._powerPopupShape = this._powerPopupShapeOf(view);
       if (view.powerSourceClass === 'demo' || view.powerStateKey === 'demo') {
@@ -42967,8 +42980,6 @@ class Component extends DCLogic {
       base.focusedRangeSettingsOpen = rangeSettingsOpen;
       base.focusedRangeSettingsClass = rangeSettingsOpen ? 'on' : '';
       base.focusedRangeSettingsToggle = (ev) => this._setRangeSettingsOpen(!this.state.rangeSettingsOpen, ev);
-      base.focusedSettingsBackOpen = rangeSettingsOpen;
-      base.focusedSettingsBackClosed = !rangeSettingsOpen;
       const range = this._rangeTelemetry(Date.now());
       const currentSource = this._rangeSourceMode || 'oem';
       const isHist = currentSource === 'hist';
@@ -43008,13 +43019,6 @@ class Component extends DCLogic {
       base.focusedRangeIsAlt = range.isAlt;
       base.focusedRangeActiveMode = range.activeMode.toUpperCase();
     }
-    const settingsOpen = !!(base.focusedConsumptionSettingsOpen || base.focusedRangeSettingsOpen);
-    base.focusedSettingsBackOpen = settingsOpen;
-    base.focusedSettingsBackClosed = !settingsOpen;
-    base.focusedSettingsBack = (ev) => {
-      if (this.state.rangeSettingsOpen) this._setRangeSettingsOpen(false, ev);
-      else this._setEnergySettingsOpen(false, ev);
-    };
     return base;
   }
 
