@@ -237,11 +237,13 @@ final class ClimateOverlay {
     private static final float FAN_Y = 130f;
 
     private static final int BG = 0xF20E161C;
-    private static final int EDGE = 0xFF3B8F7A;
+    private static final int EDGE = 0xFF6B757D;
     private static final int LINE = 0xFF2B3A44;
     private static final int TEXT = 0xFFE8F1F5;
     private static final int DIM = 0xFF9FB3BF;
     private static final int OFF = 0xFF394650;
+    /** Everything but power while the climate is off. */
+    private static final int DISABLED = 0xFF4E5A63;
     private static final int GOOD = 0xFF3EE08A;
     private static final int COOL = 0xFF63D9E7;
 
@@ -249,8 +251,10 @@ final class ClimateOverlay {
         final float scale;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
-        private final Typeface semibold;
-        private final Typeface bold;
+        private final android.graphics.Rect digit = new android.graphics.Rect();
+        /** Tall and thin: Roboto Thin for the values, condensed light for the small text. */
+        private final Typeface thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
+        private final Typeface narrow = Typeface.create("sans-serif-condensed-light", Typeface.NORMAL);
         private final android.graphics.drawable.Drawable icPower;
         private final android.graphics.drawable.Drawable icAc;
         private final android.graphics.drawable.Drawable icFan;
@@ -261,19 +265,7 @@ final class ClimateOverlay {
             super(c);
             DisplayMetrics dm = c.getResources().getDisplayMetrics();
             scale = Math.max(1f, dm.density);
-            // The same DM Sans and the same icon paths as the page's A/C popup.
-            Typeface sb = Typeface.DEFAULT_BOLD;
-            Typeface b = Typeface.DEFAULT_BOLD;
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                try {
-                    sb = c.getResources().getFont(R.font.dm_sans_semibold);
-                    b = c.getResources().getFont(R.font.dm_sans_bold);
-                } catch (Exception e) {
-                    Log.w(TAG, "DM Sans not available, using the system font");
-                }
-            }
-            semibold = sb;
-            bold = b;
+            // The same icon paths as the page's A/C popup.
             icPower = c.getDrawable(R.drawable.ic_clim_power).mutate();
             icAc = c.getDrawable(R.drawable.ic_clim_ac).mutate();
             icFan = c.getDrawable(R.drawable.ic_clim_fan).mutate();
@@ -330,23 +322,24 @@ final class ClimateOverlay {
             boolean ac = power && flag(AC);
             boolean auto = power && flag(AUTO);
             boolean sync = power && flag(SYNC);
+            int idle = power ? DIM : DISABLED;
             icon(c, icPower, u(BTN_X[0]), u(38), 34, power ? GOOD : DIM);
             bar(c, BTN_X[0], power ? GOOD : 0);
-            icon(c, icAc, u(BTN_X[1]), u(38), 34, ac ? COOL : DIM);
+            icon(c, icAc, u(BTN_X[1]), u(38), 34, ac ? COOL : idle);
             bar(c, BTN_X[1], ac ? COOL : 0);
-            icon(c, icFan, u(BTN_X[2]), u(29), 26, auto ? COOL : DIM);
-            label(c, "AUTO", BTN_X[2], 58, auto ? COOL : DIM);
+            icon(c, icFan, u(BTN_X[2]), u(29), 26, auto ? COOL : idle);
+            label(c, "AUTO", BTN_X[2], 58, auto ? COOL : idle);
             bar(c, BTN_X[2], auto ? COOL : 0);
-            icon(c, icLink, u(BTN_X[3]), u(29), 26, sync ? COOL : DIM);
-            label(c, "SYNC", BTN_X[3], 58, sync ? COOL : DIM);
+            icon(c, icLink, u(BTN_X[3]), u(29), 26, sync ? COOL : idle);
+            label(c, "SYNC", BTN_X[3], 58, sync ? COOL : idle);
             bar(c, BTN_X[3], sync ? COOL : 0);
-            icon(c, icGear, u(BTN_X[4]), u(29), 28, DIM);
-            label(c, "OEM", BTN_X[4], 58, DIM);
+            icon(c, icGear, u(BTN_X[4]), u(29), 28, idle);
+            label(c, "OEM", BTN_X[4], 58, idle);
 
             line(c, ZONE_W + 20, 86, W - ZONE_W - 20, 86);
 
             // Fan level: the page's small and large fan, 19 and 30 px there.
-            icon(c, icFan, u(ZONE_W + 36), u(FAN_Y), 26, DIM);
+            icon(c, icFan, u(ZONE_W + 36), u(FAN_Y), 26, idle);
             int level = power ? Math.round(number(FAN, 0)) : 0;
             p.setStyle(Paint.Style.FILL);
             for (int i = 0; i < FAN_STEPS; i++) {
@@ -355,7 +348,7 @@ final class ClimateOverlay {
                 r.set(u(x), u(FAN_Y - 7), u(x + SEG_W), u(FAN_Y + 7));
                 c.drawRoundRect(r, u(4), u(4), p);
             }
-            icon(c, icFan, u(W - ZONE_W - 36), u(FAN_Y), 40, DIM);
+            icon(c, icFan, u(W - ZONE_W - 36), u(FAN_Y), 40, idle);
         }
 
         private void bar(Canvas c, float cx, int color) {
@@ -369,9 +362,9 @@ final class ClimateOverlay {
         private void label(Canvas c, String text, float cx, float y, int color) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(color);
-            p.setTypeface(bold);
+            p.setTypeface(narrow);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(u(15));
+            p.setTextSize(u(18));
             c.drawText(text, u(cx), u(y), p);
         }
 
@@ -381,27 +374,39 @@ final class ClimateOverlay {
                     : String.format(java.util.Locale.US, "%.1f\u00B0", t);
         }
 
+        /** Draws {@code text} with its digits centred vertically on {@code middle}. */
+        private void centred(Canvas c, String text, float cx, float middle, float size) {
+            p.setTextSize(u(size));
+            p.getTextBounds("0", 0, 1, digit);
+            c.drawText(text, u(cx), u(middle) + digit.height() / 2f, p);
+        }
+
         /** The page's wheel at an edge, full height: neighbours above and below the value. */
         private void zone(Canvas c, float cx, float t) {
+            float middle = H / 2f;
+            float step = 55f;
+            float tx = cx - 8f;
             p.setStyle(Paint.Style.FILL);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTypeface(semibold);
+            p.setTypeface(narrow);
             p.setColor(DIM);
-            p.setTextSize(u(24));
-            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.min(T_MAX, t + 0.5f)), u(cx - 8), u(38), p);
-            c.drawText(String.format(java.util.Locale.US, "%.1f\u00B0", Math.max(T_MIN, t - 0.5f)), u(cx - 8), u(152), p);
+            centred(c, String.format(java.util.Locale.US, "%.1f°", Math.min(T_MAX, t + 0.5f)), tx, middle - step, 28);
+            centred(c, String.format(java.util.Locale.US, "%.1f°", Math.max(T_MIN, t - 0.5f)), tx, middle + step, 28);
             p.setColor(TEXT);
-            p.setTypeface(bold);
-            p.setTextSize(u(58));
-            c.drawText(shown(t), u(cx), u(100), p);
+            p.setTypeface(thin);
+            p.setTextScaleX(0.82f);
+            centred(c, shown(t), tx, middle, 76);
+            p.setTextScaleX(1f);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(2.5f));
+            p.setStrokeWidth(u(2f));
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setColor(DIM);
-            c.drawLine(u(cx + 44), u(34), u(cx + 51), u(28), p);
-            c.drawLine(u(cx + 51), u(28), u(cx + 58), u(34), p);
-            c.drawLine(u(cx + 44), u(140), u(cx + 51), u(146), p);
-            c.drawLine(u(cx + 51), u(146), u(cx + 58), u(140), p);
+            float up = middle - step;
+            float down = middle + step;
+            c.drawLine(u(cx + 40), u(up + 3), u(cx + 47), u(up - 3), p);
+            c.drawLine(u(cx + 47), u(up - 3), u(cx + 54), u(up + 3), p);
+            c.drawLine(u(cx + 40), u(down - 3), u(cx + 47), u(down + 3), p);
+            c.drawLine(u(cx + 47), u(down + 3), u(cx + 54), u(down - 3), p);
         }
 
         @Override

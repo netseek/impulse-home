@@ -3264,14 +3264,14 @@ public final class MainActivity extends Activity {
             if (!inside.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(Math.max(readableTextPx, h * .18f));
-                float size = paint.getTextSize();
-                fill(unknown ? muted : strong);
-                c.drawText(inside, w - pad, bottomY, paint);
-                float labelRight = w - pad - paint.measureText(inside) - size * .3f;
-                paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(size - 2f * getResources().getDisplayMetrics().density);
+                // Secondary reading: smaller and all gray, under the owner's 18sp floor by request.
+                float dp = getResources().getDisplayMetrics().density;
+                paint.setTextSize(16f * dp);
                 fill(muted);
+                c.drawText(inside, w - pad, bottomY, paint);
+                float labelRight = w - pad - paint.measureText(inside) - 5f * dp;
+                paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(15f * dp);
                 c.drawText("No carro", labelRight, bottomY, paint);
             }
         }
