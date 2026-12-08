@@ -15,10 +15,31 @@ final class RoadClassifier {
     static final double ROAD_EXIT_KMH = 55;
     static final long ROAD_EXIT_MS = 20_000L;
 
+    /** Samples further apart than this are a gap, not driving: stopped ones come every 10 s. */
+    static final long REPLAY_MAX_STEP_MS = 15_000L;
+
     private boolean road;
     private long fastMs;
     private long slowMs;
     private long sinceStopMs;
+
+    /** The class at each stored sample, for colouring a saved route. NaN speed keeps the last class. */
+    static boolean[] replay(long[] times, double[] speeds) {
+        RoadClassifier c = new RoadClassifier();
+        boolean[] out = new boolean[times.length];
+        boolean on = false;
+        for (int i = 1; i < times.length; i++) {
+            long dt = times[i] - times[i - 1];
+            if (dt > REPLAY_MAX_STEP_MS || dt < 0) {
+                c.reset();
+                on = false;
+            } else if (!Double.isNaN(speeds[i])) {
+                on = c.advance(speeds[i], dt);
+            }
+            out[i] = on;
+        }
+        return out;
+    }
 
     /** Forgets the pattern: a new trip, or a restart, begins in the city. */
     void reset() {

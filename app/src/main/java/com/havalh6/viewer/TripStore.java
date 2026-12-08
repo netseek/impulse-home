@@ -610,20 +610,32 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     /**
      * The route kept FOREVER, unlike the per-second samples (last
      * {@link #DETAIL_TRIPS} trips): up to {@code max} GPS points, each
-     * [lat, lon, kmh, kw, fuelMode, fuelRate, alt, t], enough to draw and colour the
-     * route by speed, electric, fuel or altitude, and to plot it against time. "[]" for a trip with no fix, so the
+     * [lat, lon, kmh, kw, fuelMode, fuelRate, alt, t, road], enough to draw and colour the
+     * route by speed, electric, fuel, altitude or road class (replayed over every sample), and to plot it against time. "[]" for a trip with no fix, so the
      * sweep does not retry it.
      */
     void saveRoute(long startMs, int max) {
         JSONArray route = new JSONArray();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT lat, lon, kmh, kw, fuel_mode, fuel_rate, alt, t FROM trip_points"
-                        + " WHERE start_ms = ? AND lat IS NOT NULL AND lon IS NOT NULL ORDER BY t",
+                        + " WHERE start_ms = ? ORDER BY t",
                 new String[]{String.valueOf(startMs)})) {
-            int stride = Math.max(1, (int) Math.ceil(c.getCount() / (double) Math.max(1, max)));
+            long[] times = new long[c.getCount()];
+            double[] speeds = new double[times.length];
+            int fixes = 0;
+            for (int n = 0; c.moveToNext(); n++) {
+                times[n] = c.getLong(7);
+                speeds[n] = c.isNull(2) ? Double.NaN : c.getDouble(2);
+                if (!c.isNull(0) && !c.isNull(1)) fixes++;
+            }
+            boolean[] road = RoadClassifier.replay(times, speeds);
+            int stride = Math.max(1, (int) Math.ceil(fixes / (double) Math.max(1, max)));
             int i = 0;
+            c.moveToPosition(-1);
             while (c.moveToNext()) {
-                if (i++ % stride != 0 && !c.isLast()) continue;
+                if (c.isNull(0) || c.isNull(1)) continue;
+                int fix = i++;
+                if (fix % stride != 0 && fix != fixes - 1) continue;
                 JSONArray p = new JSONArray();
                 p.put(round(c.getDouble(0), 5));
                 p.put(round(c.getDouble(1), 5));
@@ -633,6 +645,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                 p.put(c.isNull(5) ? JSONObject.NULL : (Object) round(c.getDouble(5), 1));
                 p.put(c.isNull(6) ? JSONObject.NULL : (Object) Math.round(c.getDouble(6)));
                 p.put(c.getLong(7));
+                p.put(road[c.getPosition()] ? 1 : 0);
                 route.put(p);
             }
         } catch (JSONException e) {
@@ -811,7 +824,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
     private static final String POINT_FIELDS =
             "[\"t\",\"lat\",\"lon\",\"alt\",\"kmh\",\"kw\",\"fuelMode\",\"fuelRate\",\"ice\",\"km\"]";
     private static final String ROUTE_FIELDS =
-            "[\"lat\",\"lon\",\"kmh\",\"kw\",\"fuelMode\",\"fuelRate\",\"alt\",\"t\"]";
+            "[\"lat\",\"lon\",\"kmh\",\"kw\",\"fuelMode\",\"fuelRate\",\"alt\",\"t\",\"road\"]";
 
     /** The trip's row with its kept route (and, for an export, its raw trip-computer values); null when absent. */
     /** "city", "road" and "speedBins" for a trip recorded since v7; absent before. */
@@ -1057,6 +1070,34 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
                     if (row.optString("period").equals(c.getString(0))) putClasses(row, c, 1);
                 }
             }
+        }
+    }
+
+    /** The trips' speed bins added up; "[]" when none of them has any. */
+    String speedBinsJson(String fromDay) {
+        TripBucket[] sum = TripBucket.bins();
+        boolean any = false;
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT k.speed_bins FROM trip_classes k JOIN trips t ON t.start_ms = k.start_ms"
+                        + " WHERE t.day >= ? AND k.speed_bins IS NOT NULL",
+                new String[]{fromDay == null ? "" : fromDay})) {
+            while (c.moveToNext()) {
+                JSONArray bins = new JSONArray(c.getString(0));
+                for (int i = 0; i < Math.min(sum.length, bins.length()); i++) {
+                    JSONObject o = bins.getJSONObject(i);
+                    sum[i].km += o.optDouble("km", 0);
+                    sum[i].ms += o.optLong("ms", 0);
+                    sum[i].fuelL += o.optDouble("fuelL", 0);
+                    sum[i].kwhOut += o.optDouble("kwhOut", 0);
+                    sum[i].kwhIn += o.optDouble("kwhIn", 0);
+                    sum[i].evKm += o.optDouble("evKm", 0);
+                    sum[i].iceKm += o.optDouble("iceKm", 0);
+                }
+                any = true;
+            }
+            return any ? binsJson(sum).toString() : "[]";
+        } catch (JSONException e) {
+            return "[]";
         }
     }
 

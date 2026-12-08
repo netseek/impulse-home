@@ -286,6 +286,11 @@ final class TripRecorder implements TripEngine.Listener {
         return s == null ? "[]" : s.monthsJson();
     }
 
+    String speedBinsJson(String fromDay) {
+        TripStore s = store;
+        return s == null ? "[]" : s.speedBinsJson(fromDay);
+    }
+
     String totalsJson() {
         TripStore s = store;
         return s == null ? "{}" : s.totalsJson();

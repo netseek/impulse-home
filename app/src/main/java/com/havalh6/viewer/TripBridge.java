@@ -84,6 +84,12 @@ final class TripBridge {
         return recorder.monthsJson();
     }
 
+    /** Distance and use by 20 km/h band, over the trips since {@code fromDay} (yyyy-MM-dd, "" for all). */
+    @JavascriptInterface
+    public String getSpeedBins(String fromDay) {
+        return recorder.speedBinsJson(fromDay);
+    }
+
     /** Everything ever recorded: distance (EV / engine), fuel, electricity, stops, measured battery capacity. */
     @JavascriptInterface
     public String getTotals() {

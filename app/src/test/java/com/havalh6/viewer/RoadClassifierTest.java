@@ -22,6 +22,21 @@ public class RoadClassifierTest {
     }
 
     @Test
+    public void aStoredTripReplaysLikeItWasDrivenAndAGapStartsOver() {
+        long[] t = new long[150];
+        double[] v = new double[150];
+        for (int i = 0; i < t.length; i++) {
+            t[i] = i * 1000L + (i >= 100 ? 600_000L : 0);
+            v[i] = 90;
+        }
+        boolean[] road = RoadClassifier.replay(t, v);
+        assertFalse(road[59]);
+        assertTrue(road[60]);
+        assertFalse("after the gap", road[100]);
+        assertFalse(road[149]);
+    }
+
+    @Test
     public void aFastAvenueIsNotARoad() {
         assertFalse(drive(65, 600));
     }

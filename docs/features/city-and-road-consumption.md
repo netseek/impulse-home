@@ -1,7 +1,7 @@
 # City and road consumption
 
-Status: **step 1 implemented** (recording and storage; JVM-tested, not run on the emulator or the
-car). No screen shows the split yet. Every number below is provisional until it has been measured
+Status: **steps 1 and 2 implemented** (recording, storage, VIAGENS and HISTÓRICO; JVM and script
+tested, screens checked on desktop with demo data only, not on the emulator or the car). Every number below is provisional until it has been measured
 on real drives.
 
 ENERGIA says how a trip went; this says on what kind of driving. The recorder classifies each
@@ -49,7 +49,11 @@ a restart, begins in the city.
   them. Older trips hold only `route` (up to 300 points) and get a coarse estimate labelled
   "estimado". Backfill is its own step so it can be dropped if the estimate proves too rough.
 - **Bridge and export.** `getTrip`, the live trip, `getDays`, `getMonths` and the JSON export
-  carry `city` and `road`; trips also carry `speedBins`. The CSV does not yet.
+  carry `city` and `road`; trips also carry `speedBins`, and `getSpeedBins(fromDay)` adds them up
+  for a period. The CSV does not carry them yet.
+- **Class along the route.** `saveRoute` replays the classifier over every sample and keeps it as
+  the route point's last field, so the page never classifies. The trip being recorded, and trips
+  saved before, have no class on the map or graph ("sem dados de via").
 
 ## Screens
 
@@ -78,7 +82,8 @@ about 2 km in the period shows "poucos dados" instead of an economy.
 
 1. *Done.* Classifier and engine buckets, v7 table, JVM tests. The SQL (migration, joins,
    backup merge) has no JVM test and still has to be checked on a device.
-2. VIAGENS DADOS split, the map colour mode, and the HISTÓRICO topic.
+2. *Done.* VIAGENS DADOS split and insight, the VIA colour mode and its graph, PERFIL DE USO and
+   the two consumption-by-speed charts in HISTÓRICO (`scripts/test-energy-split.mjs`).
 3. AGORA chip, rail card, widgets, and range by class.
 4. Backfill of the last 30 trips, then the coarse older trips.
 
