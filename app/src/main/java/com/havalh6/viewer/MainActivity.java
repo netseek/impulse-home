@@ -3266,26 +3266,13 @@ public final class MainActivity extends Activity {
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 paint.setTextSize(Math.max(readableTextPx, h * .18f));
                 float size = paint.getTextSize();
-                drawIconReading(c, R.drawable.ic_clim_cabin, inside, w - pad, bottomY,
-                        size, unknown ? muted : strong, muted);
-            }
-        }
-
-        /** Draws "icon value" ending at {@code right}. */
-        private void drawIconReading(android.graphics.Canvas c, int iconRes, String value,
-                float right, float baseline, float size, int color, int iconColor) {
-            fill(color);
-            c.drawText(value, right, baseline, paint);
-            float iconSize = size * 1.15f;
-            float left = right - paint.measureText(value) - size * .2f - iconSize;
-            Drawable icon = getDrawable(iconRes);
-            if (icon != null) {
-                icon = icon.mutate();
-                icon.setTint(iconColor);
-                int top = Math.round(baseline - size * .36f - iconSize / 2f);
-                icon.setBounds(Math.round(left), top, Math.round(left + iconSize),
-                        top + Math.round(iconSize));
-                icon.draw(c);
+                fill(unknown ? muted : strong);
+                c.drawText(inside, w - pad, bottomY, paint);
+                float labelRight = w - pad - paint.measureText(inside) - size * .3f;
+                paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(size - 2f * getResources().getDisplayMetrics().density);
+                fill(muted);
+                c.drawText("No carro", labelRight, bottomY, paint);
             }
         }
 
@@ -3511,6 +3498,7 @@ public final class MainActivity extends Activity {
             }
             float iconSize = Math.max(15f, h * .145f * textScale);
             float gap = Math.max(3f, h * .028f);
+            float iconGap = Math.max(6f, h * .07f);
             // Prefer a wider time column when keeping "min · km", so distance can fit.
             float mid = (left + right) * .5f;
             if (keepDistance && !fuel.isEmpty() && !time.isEmpty() && time.indexOf('·') > 0) {
@@ -3519,8 +3507,8 @@ public final class MainActivity extends Activity {
             if (!fuel.isEmpty()) {
                 drawGlyphPath(c, ENERGY_FUEL_GLYPH, left + iconSize * .5f, baseline - h * .055f,
                         iconSize, muted, Math.max(1.5f, iconSize * .09f));
-                float fuelMax = (time.isEmpty() ? right : mid - gap) - (left + iconSize + gap);
-                drawEnergyRowText(c, fuel, left + iconSize + gap, baseline, h, strong, muted,
+                float fuelMax = (time.isEmpty() ? right : mid - gap) - (left + iconSize + iconGap);
+                drawEnergyRowText(c, fuel, left + iconSize + iconGap, baseline, h, strong, muted,
                         textScale, fuelMax);
                 if (!time.isEmpty()) {
                     stroke(withAlpha(strong, 0x28), Math.max(1f, h * .01f));
@@ -3531,7 +3519,7 @@ public final class MainActivity extends Activity {
                 float colL = fuel.isEmpty() ? left : mid + gap;
                 String timeShow = time;
                 int sep = time.indexOf('·');
-                float timeMax = right - (colL + iconSize + gap);
+                float timeMax = right - (colL + iconSize + iconGap);
                 if (!fuel.isEmpty() && sep > 0) {
                     if (keepDistance) {
                         if (energyFooterLabelWidth(time, h, textScale) > timeMax) {
@@ -3543,7 +3531,7 @@ public final class MainActivity extends Activity {
                 }
                 drawGlyphPath(c, ENERGY_CLOCK_GLYPH, colL + iconSize * .5f, baseline - h * .055f,
                         iconSize, muted, Math.max(1.5f, iconSize * .09f));
-                drawEnergyRowText(c, timeShow, colL + iconSize + gap, baseline, h, strong, muted,
+                drawEnergyRowText(c, timeShow.replace(" · ", "  "), colL + iconSize + iconGap, baseline, h, strong, muted,
                         textScale, timeMax);
             }
         }
@@ -3997,7 +3985,10 @@ public final class MainActivity extends Activity {
             float dp=getResources().getDisplayMetrics().density;
             float labelH=14*dp;
             float fit=Math.min(w/770f,(h-labelH)/350f)*1.0f;
-            float ox=w*.5f,oy=(h-labelH)*.5f;
+            // Car plus battery % are one block, centred on the card. 135 is the
+            // chassis half-width in atlas units (it is drawn rotated).
+            float carHalf=135f*fit,socSize=Math.max(readableTextPx,15f*dp);
+            float ox=w*.5f,oy=Math.max(carHalf,(h-2*carHalf-3*dp-socSize)*.5f+carHalf);
             int saved=c.save();
             c.translate(ox,oy);c.scale(fit,fit);c.rotate(90f);c.translate(-175f,-385f);
             if(plug&&!plugFull){
@@ -4086,10 +4077,10 @@ public final class MainActivity extends Activity {
             float packCenterY=battery[1]+battery[3]/2;
             float lx=ox-fit*(packCenterY-385f);
             String socText=descriptor.socKnown?Math.round(descriptor.powerSoc)+"%":"—";
-            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));paint.setTextSize(Math.max(readableTextPx, 15f*dp));
+            paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));paint.setTextSize(socSize);
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             android.graphics.Paint.FontMetrics socFm=paint.getFontMetrics();
-            float ly=h-2.5f*dp-socFm.descent;
+            float ly=Math.min(h-socFm.descent,oy+carHalf+3*dp-socFm.ascent);
             boolean bolt=plug||iceCharging;
             float tw=paint.measureText(socText),bs=12.5f*dp;
             float textX=bolt?lx+bs*.45f:lx;
@@ -10462,8 +10453,7 @@ public final class MainActivity extends Activity {
         boolean railFigure = isPower;
         android.widget.LinearLayout copy = new android.widget.LinearLayout(this);
         copy.setOrientation(android.widget.LinearLayout.VERTICAL);
-        // Power: pack figure + detail at the bottom so the big number sits right above its labels.
-        copy.setGravity(isPower ? android.view.Gravity.BOTTOM : android.view.Gravity.CENTER_VERTICAL);
+        copy.setGravity(android.view.Gravity.CENTER_VERTICAL);
         copy.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                 0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
@@ -11399,6 +11389,8 @@ public final class MainActivity extends Activity {
         quickMediaArtist.setMaxLines(1);
         quickMediaArtist.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(quickMediaArtist);
+        quickMediaTitle.setTranslationY(-5 * density);
+        quickMediaArtist.setTranslationY(-5 * density);
 
         android.widget.LinearLayout controls = new android.widget.LinearLayout(this);
         controls.setOrientation(android.widget.LinearLayout.HORIZONTAL);
