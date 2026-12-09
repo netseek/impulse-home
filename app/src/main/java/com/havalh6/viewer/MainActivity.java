@@ -3228,7 +3228,9 @@ public final class MainActivity extends Activity {
             float iconBandTop = dayBaseline + h * .04f;
             float iconBandBot = fcTempBaseline - h * .14f;
             float iconMax = Math.max(8f, Math.min(colW * .66f, (iconBandBot - iconBandTop) * .80f));
-            float right = w - pad;
+            // Nudged toward the card's edge (owner, 2026-12-09); the columns are centred, so
+            // the last label still ends inside the padding.
+            float right = w - pad + Math.min(pad * .45f, colW * .16f);
             float forecastLeft = leftW + pad * .5f;
             // Drop the furthest day, never HOJE, when the columns do not all fit.
             int shownDays = Math.min(Math.min(days.length, 3),
@@ -3773,7 +3775,7 @@ public final class MainActivity extends Activity {
                 }
                 if (showTurn) {
                     // Labels land on the maneuver distance's baseline (h·.88).
-                    drawNavMetricRow(c, textX, h * .48f, textMax, h,
+                    drawNavMetricRow(c, textX, h * .515f, textMax, h,
                             remaining, duration, eta, accent, muted, strong);
                 } else {
                     // Idle glance: city under the neighbourhood (street/primary,
