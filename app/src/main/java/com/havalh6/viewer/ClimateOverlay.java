@@ -237,7 +237,7 @@ final class ClimateOverlay {
     private static final float FAN_Y = 130f;
 
     private static final int BG = 0xF20E161C;
-    private static final int EDGE = 0xFF6B757D;
+    private static final int EDGE = 0x99000000;
     private static final int LINE = 0xFF2B3A44;
     private static final int TEXT = 0xFFE8F1F5;
     private static final int DIM = 0xFF9FB3BF;
@@ -306,9 +306,9 @@ final class ClimateOverlay {
             r.set(0, 0, u(W), u(H));
             c.drawRoundRect(r, u(18), u(18), p);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(u(1.5f));
+            p.setStrokeWidth(u(3f));
             p.setColor(EDGE);
-            r.inset(u(0.75f), u(0.75f));
+            r.inset(u(1.5f), u(1.5f));
             c.drawRoundRect(r, u(18), u(18), p);
 
             boolean power = flag(POWER);
@@ -369,9 +369,7 @@ final class ClimateOverlay {
         }
 
         private String shown(float t) {
-            return Math.abs(t - Math.round(t)) < 0.05f
-                    ? String.valueOf(Math.round(t)) + "\u00B0"
-                    : String.format(java.util.Locale.US, "%.1f\u00B0", t);
+            return String.format(java.util.Locale.US, "%.1f°", t);
         }
 
         /** Draws {@code text} with its digits centred vertically on {@code middle}. */
