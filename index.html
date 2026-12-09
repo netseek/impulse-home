@@ -44053,6 +44053,7 @@ class Component extends DCLogic {
     const b = window.AppLauncherBridge;
     return b && typeof b.getRecorderState === 'function' ? b : null;
   }
+
   // ── Recording player: the telemetry panel and the route map ──────────────
   //
   // The player is native (RecordingPlayer) and leaves a hole on the right; native says where with
@@ -44512,6 +44513,8 @@ class Component extends DCLogic {
     p.follow = true;
     p.refs.follow.classList.add('on');
   }
+
+
   _recorderState() {
     return this._recorder || { mode: 'off', state: 'idle', error: '', since: 0, segments: 0, maxDays: 7, maxMb: 2048 };
   }

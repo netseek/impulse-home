@@ -219,7 +219,7 @@ final class ProjectionPresence {
 
     String labelFor(Kind kind) {
         if (kind == Kind.ANDROID_AUTO) return "A.AUTO";
-        if (kind == Kind.CARPLAY) return "CARPLAY";
+        if (kind == Kind.CARPLAY) return "CarPlay";
         return "";
     }
 
