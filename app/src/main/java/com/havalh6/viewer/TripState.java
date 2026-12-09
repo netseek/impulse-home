@@ -47,6 +47,8 @@ final class TripState {
     final TripBucket city = new TripBucket();
     final TripBucket road = new TripBucket();
     final TripBucket[] speedBins = TripBucket.bins();
+    /** Where the car is driving right now, for the live view; not checkpointed. */
+    String roadNow = "";
 
     int stops;
     boolean wasMoving;

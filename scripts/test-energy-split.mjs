@@ -32,7 +32,7 @@ function load(html) {
     _energyFuelUnitLabel: () => 'km/L',
     _energyEvUnitLabel: () => 'kWh/100',
   };
-  for (const name of ['_energySplit', '_energySpeedBars', '_energyRouteSegments', '_energyGraph']) {
+  for (const name of ['_energySplit', '_energySpeedBars', '_energyRouteSegments', '_energyGraph', '_energyViaFields']) {
     // eslint-disable-next-line no-new-func
     self[name] = new Function(`return function ${methodText(html, name)}`)();
   }
@@ -91,9 +91,23 @@ const SCENARIOS = {
     assert.ok(Math.min(...xs) > 495 && Math.max(...xs) < 755, `shade spans ${Math.min(...xs)}..${Math.max(...xs)}`);
     assert.ok(g.line.length > g.area.length);
   },
+  'the chip is what the recorder says, the bar the share of the trip shown': (e) => {
+    const trip = { city: bucket(6, 0.6), road: bucket(14, 0.7) };
+    const v = e._energyViaFields(trip, { roadNow: 'road' }, KML);
+    assert.equal(v.roadChip, 'ESTRADA');
+    assert.equal(v.roadChipClass, '');
+    assert.equal(v.splitCityW, '30%');
+    assert.equal(v.splitCityPct, 30);
+    // Parked on the last trip: its share, no chip. No split: nothing, and the rail gets -1.
+    assert.equal(e._energyViaFields(trip, null, KML).roadChipClass, 'off');
+    assert.equal(e._energyViaFields({}, { roadNow: '' }, KML).splitClass, 'off');
+    assert.equal(e._energyViaFields(null, null, KML).splitCityPct, -1);
+  },
 };
 
 const MUTANTS = {
+  'chip while standing': ["roadChipClass: now === 'road' || now === 'city' ? '' : 'off',", "roadChipClass: '',"],
+  'a missing split reads as all road': ['splitCityPct: has ? split.city.pct : -1,', 'splitCityPct: has ? split.city.pct : 0,'],
   'share of the wrong class': ["background:linear-gradient(90deg,#9ccc3d 0 ' + cut", "background:linear-gradient(90deg,#9ccc3d 0 ' + 50"],
   'economy from any distance': ['const enough = km >= 2;', 'const enough = km > 0;'],
   'insight for any difference': ['Math.abs(diff) >= 0.08', 'Math.abs(diff) >= 0'],

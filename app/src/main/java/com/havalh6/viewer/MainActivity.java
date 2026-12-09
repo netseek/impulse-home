@@ -1525,6 +1525,8 @@ public final class MainActivity extends Activity {
         String tirePressureUnit = "";
         /** ENERGY card: the last seven days' distance, 0-100 each, oldest first. */
         int[] energyBars = new int[0];
+        /** ENERGY card: the shown trip's city share in percent, or -1 without a split. */
+        int energySplit = -1;
         /** Status opening order: FL, FR, RL, RR, tailgate. */
         final String[] openingStates;
         /** Status restraint order: driver, front passenger, rear left/centre/right. */
@@ -1601,6 +1603,7 @@ public final class MainActivity extends Activity {
                     && java.util.Objects.equals(tireTemperatures, other.tireTemperatures)
                     && java.util.Objects.equals(tirePressureUnit, other.tirePressureUnit)
                     && java.util.Arrays.equals(energyBars, other.energyBars)
+                    && energySplit == other.energySplit
                     && java.util.Arrays.equals(openingStates, other.openingStates)
                     && java.util.Arrays.equals(seatBeltStates, other.seatBeltStates)
                     && sunroofLevel == other.sunroofLevel
@@ -3467,8 +3470,21 @@ public final class MainActivity extends Activity {
                 fill(muted);
                 c.drawText(unit, x + room * .5f, bigBase + unitSize * 1.2f, paint);
             }
+            drawEnergySplit(c, x, right, h * .75f, h * .035f);
             // Full-width tiles under chart + hero; larger type + distance when it fits.
             drawEnergyFooterPair(c, pad, right, h * .93f, h, accent, muted, strong, 1.18f, true);
+        }
+
+        /** City (green) against road (orange) for the shown trip; the page's colours. */
+        private void drawEnergySplit(android.graphics.Canvas c, float left, float right, float top, float height) {
+            if (descriptor.energySplit < 0) return;
+            float cut = left + (right - left) * Math.min(100, descriptor.energySplit) / 100f;
+            float r = height / 2f;
+            fill(0xFFF2994A);
+            c.drawRoundRect(left, top, right, top + height, r, r, paint);
+            if (cut <= left) return;
+            fill(0xFF9CCC3D);
+            c.drawRoundRect(left, top, cut, top + height, r, r, paint);
         }
 
         /** Fuel and time as two equal columns with icons — fills the row instead of stacking. */
@@ -12837,7 +12853,10 @@ public final class MainActivity extends Activity {
             descriptor.hintText = cleanBottomCardText(raw.optString("hint", ""), 80);
             descriptor.navIdleCity = cleanBottomCardText(raw.optString("navIdleCity", ""), 32);
             descriptor.navIdleAction = cleanBottomCardText(raw.optString("navIdleAction", ""), 48);
-            if ("consumption".equals(id)) descriptor.energyBars = parseEnergyBars(raw.optString("energyBars", ""));
+            if ("consumption".equals(id)) {
+                descriptor.energyBars = parseEnergyBars(raw.optString("energyBars", ""));
+                descriptor.energySplit = raw.optInt("energySplit", -1);
+            }
             if ("range".equals(id)) {
                 descriptor.fuelLevel = Math.max(0, Math.min(100, raw.optInt("fuelLevel", 0)));
                 descriptor.rangeTotal = cleanBottomCardText(raw.optString("rangeTotal", ""), 16);

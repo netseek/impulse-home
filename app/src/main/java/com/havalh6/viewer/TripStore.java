@@ -788,7 +788,12 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
         String sql = "SELECT * FROM trips ORDER BY start_ms DESC LIMIT ? OFFSET ?";
         try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{
                 String.valueOf(Math.max(1, Math.min(200, limit))), String.valueOf(Math.max(0, offset))})) {
-            while (c.moveToNext()) out.put(tripRow(c));
+            while (c.moveToNext()) {
+                JSONObject trip = tripRow(c);
+                // The newest trip is what the rail card and AGORA show once parked.
+                if (offset <= 0 && out.length() == 0) putTripClasses(trip, trip.getLong("startMs"));
+                out.put(trip);
+            }
         } catch (JSONException ignored) {
         }
         return out.toString();
@@ -1138,6 +1143,7 @@ final class TripStore extends SQLiteOpenHelper implements RangeLedger.Store {
             o.put("city", classJson(s.city));
             o.put("road", classJson(s.road));
             o.put("speedBins", binsJson(s.speedBins));
+            o.put("roadNow", s.roadNow);
             return o.toString();
         } catch (JSONException e) {
             return "";

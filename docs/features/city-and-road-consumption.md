@@ -1,8 +1,9 @@
 # City and road consumption
 
-Status: **steps 1 and 2 implemented** (recording, storage, VIAGENS and HISTÓRICO; JVM and script
-tested, screens checked on desktop with demo data only, not on the emulator or the car). Every number below is provisional until it has been measured
-on real drives.
+Status: **steps 1 to 3 implemented** (recording, storage and every screen below except the trip
+player; JVM and script tested, web screens checked on desktop with demo data only, the native rail
+card's bar never seen drawn, nothing verified on the emulator or the car). Every number below is
+provisional until it has been measured on real drives.
 
 ENERGIA says how a trip went; this says on what kind of driving. The recorder classifies each
 second of driving as city or road, keeps consumption per class, and shows the split and the
@@ -62,9 +63,9 @@ a restart, begins in the city.
 | **VIAGENS › DADOS** | A split bar with a row per class: share of km, km, economy, EV share. One insight line when the classes differ enough, e.g. "Estrada gastou 25% menos que cidade". |
 | **VIAGENS › map and graph** | CIDADE / ESTRADA as a fourth route colour mode beside SPEED / ELECTRIC / FUEL; the graph shades the stretches. |
 | **HISTÓRICO** | A topic PERFIL DE USO: km split bar, a row per class with economy and EV share, a toggle to the consumption-by-speed curve, and this month against last. |
-| **AGORA** | A CIDADE / ESTRADA chip beside the instant reading; the live split in VIAGEM ATUAL. |
-| **Rail card, widgets 2x1 and 3x1** | A thin split bar. The 1x1 is unchanged. |
-| **Range estimates** | Range per tank and per charge by class ("cidade 640 km, estrada 780 km") beside the blended figure. |
+| **AGORA** | A CIDADE / ESTRADA chip beside the instant reading, empty while stopped (`roadNow` in the live trip); the split of the shown trip under VIAGEM ATUAL. |
+| **Rail card, widgets 2x1 and 3x1** | A thin split bar of the shown trip: city green, road orange. The 2x1 has no trip block, so its bar sits under the chart. Other widget sizes are unchanged. |
+| **Range estimates** | In PERFIL DE USO: range per tank by class, and per charge on a plug-in, with the same formula as the blended figures. Per tank is all km over fuel burned, so electric km lengthen it. |
 | **Trip player** | Later, with [trips-and-recordings](trips-and-recordings.md): class bands on the chart. |
 
 Rules from ENERGIA apply: one unit per quantity across surfaces, every number carries its
@@ -84,7 +85,7 @@ about 2 km in the period shows "poucos dados" instead of an economy.
    backup merge) has no JVM test and still has to be checked on a device.
 2. *Done.* VIAGENS DADOS split and insight, the VIA colour mode and its graph, PERFIL DE USO and
    the two consumption-by-speed charts in HISTÓRICO (`scripts/test-energy-split.mjs`).
-3. AGORA chip, rail card, widgets, and range by class.
+3. *Done.* AGORA chip, rail card, widgets, and range by class.
 4. Backfill of the last 30 trips, then the coarse older trips.
 
 Verify on the car with real drives before any threshold is trusted; compare the split against

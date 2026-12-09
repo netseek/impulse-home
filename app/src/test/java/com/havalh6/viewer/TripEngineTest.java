@@ -107,6 +107,18 @@ public class TripEngineTest {
     }
 
     @Test
+    public void theLiveViewSaysWhereTheCarIsDriving() {
+        signal(TripEngine.KEY_READY, "1", T0);
+        signal(TripEngine.KEY_SPEED, "100", T0);
+        cruise(100, T0, 30_000, 100.0);
+        assertEquals("city", engine.live(T0 + 30_000).roadNow);
+        cruise(100, T0 + 31_000, 60_000, 100.0);
+        assertEquals("road", engine.live(T0 + 91_000).roadNow);
+        signal(TripEngine.KEY_SPEED, "0", T0 + 92_000);
+        assertEquals("", engine.live(T0 + 93_000).roadNow);
+    }
+
+    @Test
     public void theSplitSurvivesACheckpoint() {
         driveCityRoadAndStop();
         TripState saved = TripState.decode(engine.checkpoint());

@@ -708,6 +708,7 @@ final class TripEngine {
         if (kwh >= 0) st.kwhOut += kwh; else st.kwhIn -= kwh;
         if (Double.isNaN(kmh)) return;
         boolean onRoad = roadClassifier.advance(kmh, dt);
+        st.roadNow = !moving ? "" : onRoad ? "road" : "city";
         if (!moving) return;
         addTo(onRoad ? st.road : st.city, km, dt, fuel, kwh);
         addTo(st.speedBins[TripBucket.binOf(kmh)], km, dt, fuel, kwh);
