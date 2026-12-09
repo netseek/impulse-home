@@ -23,6 +23,8 @@ MP4 per trip) recorded in the session notes that started this plan.
 | 8 | **Playback spans the trip.** Recordings play back to back; stretches without video keep playing the telemetry while the video area says "sem vídeo neste trecho". |
 | 9 | **Video's history is remembered.** trips.db records when video existed, so a pruned trip says "vídeo apagado em DD/MM" instead of looking unrecorded. |
 | 10 | **0 km "trips" are shown as "Parado"** and folded away in lists. |
+| 11 | **One trip model, three shared views** (owner, 2026-12-09). A single trip model feeds one trip map, one set of trip KPIs and one trip chart, used by ENERGIA, the trip player, Gravações and the phone. No screen keeps its own map, KPI sums or chart. Built first. |
+| 12 | **The chips colour the map too.** The route takes the colour of the first active chart chip (Potência colours by consumption, Velocidade by speed). |
 
 ## What exists today (surveyed 2026-12-06)
 
@@ -69,6 +71,38 @@ Recording groups and trips were matched by time overlap (8 groups, 185 trips, 20
 
 Rule: a recording group belongs to the trip it overlaps most; none → "Fora de viagem". Clip
 names are parsed in the car's own time zone.
+
+## Shared pieces: one trip model, three views
+
+Today the work is done twice:
+
+- **Two map engines.** ENERGIA (`_energyMapCreate`, `_energyMapSync`) draws its own tiles with an
+  SVG route coloured by `_energyRouteSegments` (speed, EV, fuel, altitude, road), with stops,
+  inline and maximised modes and the live trip. The player (`_recMapStart`, `_recMapLayers`,
+  `_recMapPaint`) uses MapLibre, with a plain style first and streets under it, driven and ahead
+  parts, a car marker with heading, follow, and tap-to-seek.
+- **KPIs** (km, EV share, litres, kWh, L/100, kWh/100, cost, duration) are summed in ENERGIA
+  (`_energyTripStats`, `_energyTripCost`, `_energyTripKmPerL`). The plan would have added them
+  again in the player, the Gravações headers and the phone.
+- **Charts.** ENERGIA's graph over distance (`_energyGraph`, `_energySeries`) and the player's
+  rolling charts (`_recChart`) each read their own data. The wide chart would have been a third.
+
+The shared pieces, each built once:
+
+| Piece | What it does | Used by |
+|---|---|---|
+| **Trip model** | Picks the best source for each moment of a trip: clip telemetry where there is video, `trip_points` for the last 30 trips, `trips.route` for older ones. Gives series (time and distance), the route with per-point values, stops and the video stretches. | everything below |
+| **Trip map** | One MapLibre component. Options: route coloured by a metric (the bands of `_energyRouteSegments`, ported to data-driven line colour), driven / ahead with the car marker, follow, tap-to-seek, stops and halts, live trip, inline / maximised. Plain style first, streets when they load, offline-safe. | ENERGIA, trip player, phone |
+| **Trip KPIs** | One function from a trip summary (and the prices) to km, EV km and share, litres, kWh, L/100, kWh/100, cost, duration, max speed. | ENERGIA, trip player strip, Gravações headers, phone |
+| **Trip chart** | The wide chart with chips and a shared cursor, over time or distance. ENERGIA's graph becomes the same chart in a smaller frame. | trip player, ENERGIA, phone |
+
+The phone gets the same pieces: the model and the views are plain page code with no car bridge
+inside, so they can be lifted into the web app.
+
+**Risk.** ENERGIA likely has its own light map for a reason. The player and the idle map already
+run MapLibre on the car, but ENERGIA moves only after a performance check there: frame time
+while panning, memory with ENERGIA and the idle map both open, and start-up time. The old ENERGIA
+map stays available behind the setting until the new one is measured.
 
 ## Screens: car (1920×720)
 
@@ -122,27 +156,33 @@ default, so it can be rolled back.
    parked trips) with a JVM test built from the car's real times above.
 2. **trips.db v7**: a `trip_video` table (trip `start_ms`, recording start / end, `deleted_ms`),
    written when a clip closes and when it is pruned. A migration, never a drop.
-3. **Gravações grouped** with "VIAGEM ›"; **ENERGIA** camera icon and "ABRIR ›".
-4. **Trip scope in the player**: one timeline for the trip, recordings back to back, gaps
-   playing telemetry from `trip_points` / `route`.
-5. **Floating controls and fullscreen**: the native bottom row moves onto the video; fullscreen
+3. **Shared pieces**: the trip model, trip KPIs, trip map and trip chart (see *Shared pieces*).
+   The player switches to them first, since it already runs MapLibre; ENERGIA's KPIs switch at
+   the same time, as they are pure sums.
+4. **Gravações grouped** with "VIAGEM ›"; **ENERGIA** camera icon and "ABRIR ›".
+5. **Trip scope in the player**: one timeline for the trip, recordings back to back, gaps
+   playing telemetry from the trip model.
+6. **Floating controls and fullscreen**: the native bottom row moves onto the video; fullscreen
    hides the panel and the chart strip, as Dados does today.
-6. **Wide chart with toggle chips**: series from the sources in the table, per-line scale,
-   availability, the last selection remembered.
-7. **Panel additions**: Consumo agora, range left.
-8. **Viagens drawer** with the period filter.
+7. **Wide chart with toggle chips** on the shared trip chart: per-line scale, availability, the
+   last selection remembered, the first chip colouring the map.
+8. **Panel additions**: Consumo agora, range left.
+9. **Viagens drawer** with the period filter.
+10. **ENERGIA onto the shared map and chart**, after the performance check on the car; the old
+    map stays behind the setting until then.
 
 Each step is tested on the car with someone there, never while driving.
 
 Phone, after the car:
 
-9. **Trip export over Wi-Fi**: extend `TripExportLink` (token, Wi-Fi only, expiry, Range
+11. **Trip export over Wi-Fi**: extend `TripExportLink` (token, Wi-Fi only, expiry, Range
    requests, concurrent connections); one MP4 per trip, joined while sending, with the telemetry
    in a trailing box. Test in iPhone Photos, an Android gallery and the car's player.
-10. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
+12. **Web app shell**: installed from a static https page that holds no data; "Baixar do carro"
     opens the car's page, "Importar" brings the file into the app's library.
-11. **Viagens home and trip detail**, then **Gravações**, then **Ciclos**.
-12. Later: native wrappers (Capacitor) for iPhone / Android.
+13. **Viagens home and trip detail** on the same shared pieces, then **Gravações**, then
+    **Ciclos**.
+14. Later: native wrappers (Capacitor) for iPhone / Android.
 
 ## Open questions
 
