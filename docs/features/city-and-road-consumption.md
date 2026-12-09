@@ -46,9 +46,8 @@ a restart, begins in the city.
   it would strand every older backup. Day and month totals are a join with `trips`, and `days`
   is unchanged. Trips recorded before v7 have no row, so a period's class share is over
   `city.km + road.km`, never over the period's total km.
-- **Backfill.** The last 30 trips still hold `trip_points`; the same classifier is replayed over
-  them. Older trips hold only `route` (up to 300 points) and get a coarse estimate labelled
-  "estimado". Backfill is its own step so it can be dropped if the estimate proves too rough.
+- **Older trips.** No backfill and no estimate (decided 2026-12-08): a trip recorded before the
+  split shows no city / road block or bar, and adds nothing to a period's share.
 - **Bridge and export.** `getTrip`, the live trip, `getDays`, `getMonths` and the JSON export
   carry `city` and `road`; trips also carry `speedBins`, and `getSpeedBins(fromDay)` adds them up
   for a period. The CSV does not carry them yet.
@@ -86,7 +85,6 @@ about 2 km in the period shows "poucos dados" instead of an economy.
 2. *Done.* VIAGENS DADOS split and insight, the VIA colour mode and its graph, PERFIL DE USO and
    the two consumption-by-speed charts in HISTÓRICO (`scripts/test-energy-split.mjs`).
 3. *Done.* AGORA chip, rail card, widgets, and range by class.
-4. Backfill of the last 30 trips, then the coarse older trips.
 
 Verify on the car with real drives before any threshold is trusted; compare the split against
 what the driver knows of the route.
