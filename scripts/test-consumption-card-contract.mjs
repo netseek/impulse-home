@@ -230,7 +230,7 @@ const CHECKS = {
   // Driving settings (TripSetting): the recorder listens for them and every export carries them,
   // so a result can be put down to the mode it was driven in.
   'settings reach the recorder and the export': ({ recorder, store }) =>
-    /TripSetting\.KEY_DRIVE_MODE, TripSetting\.KEY_POWER_MODE, TripSetting\.KEY_RESERVE, TripSetting\.KEY_SOC_TARGET\)\);/.test(recorder)
+    /TripSetting\.KEY_DRIVE_MODE, TripSetting\.KEY_POWER_MODE, TripSetting\.KEY_RESERVE, TripSetting\.KEY_SOC_TARGET\b/.test((/ KEYS = new HashSet<>\(Arrays\.asList\(([^;]*)\)\);/.exec(recorder) || [])[1] || '')
     && (javaMethod(store, 'ExportCount exportTrips(') || '').includes('putSettings(trip);')
     && (javaMethod(store, 'String tripJson(') || '').includes('putSettings(trip);'),
   // Closing the code, or the popup, stops the server at once rather than after 5 minutes.
@@ -310,6 +310,10 @@ const MUTANTS = {
 };
 
 const changed = (a, b) => Object.keys(a).some((k) => a[k] !== b[k]);
+
+// The recorder half of the settings check bites on its own.
+assert.ok(!CHECKS['settings reach the recorder and the export']({ ...SOURCE,
+  recorder: SOURCE.recorder.replace(', TripSetting.KEY_SOC_TARGET', '') }), 'a setting the recorder does not hear');
 
 for (const [name, check] of Object.entries(CHECKS)) {
   assert.ok(check(SOURCE), `energy contract: ${name}`);

@@ -22,7 +22,7 @@ and at least 48px in larger footprints. Primary text targets 7:1 contrast and se
 Condução widgets keep drive modes, with the full controls available in the popup. Range
 bar text sits on a solid local panel, independent of the moving fill edge.
 Native labels use at least 18sp; Canvas converts that floor with cached `scaledDensity`.
-Two owner exceptions: dock app-name captions use `DOCK_CAPTION_SP` (16sp), and canvas
+Two owner exceptions: dock app-name captions (the GWM hub's tiles too) use `DOCK_CAPTION_SP` (16sp), and canvas
 units, captions and secondary readouts beside an 18sp+ value may use `compactTextPx` (14sp).
 The climate card's forecast day labels sit at 85% of the floor (about 15sp) so its 270dp
 card fits three days.

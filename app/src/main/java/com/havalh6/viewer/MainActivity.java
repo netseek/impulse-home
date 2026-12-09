@@ -2525,8 +2525,8 @@ public final class MainActivity extends Activity {
 
                 float battW = 34f * density;
                 float battH = 18f * density;
-                float pctSize = 11f * density;
-                paint.setTextSize(pctSize);
+                float pctSize = Math.max(compactTextPx, 11f * density);
+                paint.setTextSize(Math.max(compactTextPx, pctSize));
                 float pctW = paint.measureText(pctStr);
                 float battRight = w - pctW - 4.5f * density;
                 float battLeft = battRight - battW;
@@ -2536,7 +2536,7 @@ public final class MainActivity extends Activity {
                 paint.setStyle(android.graphics.Paint.Style.FILL);
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
                 paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
-                paint.setTextSize(pctSize);
+                paint.setTextSize(Math.max(compactTextPx, pctSize));
                 paint.setColor(v12Color);
                 c.drawText(pctStr, w, yHero, paint);
 
@@ -2561,7 +2561,7 @@ public final class MainActivity extends Activity {
 
                 int v12Inside = (v12Pct >= 45) ? 0xFFFFFFFF : v12Color;
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
-                paint.setTextSize(7.4f * density);
+                paint.setTextSize(Math.max(compactTextPx, 7.4f * density));
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 paint.setColor(v12Inside);
                 android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
@@ -3269,12 +3269,12 @@ public final class MainActivity extends Activity {
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
                 // Secondary reading: smaller and all gray, under the owner's 18sp floor by request.
                 float dp = getResources().getDisplayMetrics().density;
-                paint.setTextSize(16f * dp);
+                paint.setTextSize(Math.max(compactTextPx, 16f * dp));
                 fill(muted);
                 c.drawText(inside, w - pad, bottomY, paint);
                 float labelRight = w - pad - paint.measureText(inside) - 5f * dp;
                 paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(15f * dp);
+                paint.setTextSize(Math.max(compactTextPx, 15f * dp));
                 c.drawText("No carro", labelRight, bottomY, paint);
             }
         }
@@ -3449,10 +3449,10 @@ public final class MainActivity extends Activity {
             float unitSize = unit.isEmpty() ? 0f : Math.max(compactTextPx, h * .12f);
             if (unitSize > 0f) {
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(unitSize);
+                paint.setTextSize(Math.max(compactTextPx, unitSize));
                 float unitW = paint.measureText(unit);
                 if (unitW > room && unitW > 0f) {
-                    unitSize = Math.max(compactTextPx * .9f, unitSize * room / unitW);
+                    unitSize = Math.max(compactTextPx, unitSize * room / unitW);
                 }
             }
             // Center figure+unit in the right bay above the footer (slightly low).
@@ -3466,7 +3466,7 @@ public final class MainActivity extends Activity {
             if (!unit.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(unitSize);
+                paint.setTextSize(Math.max(compactTextPx, unitSize));
                 fill(muted);
                 c.drawText(unit, x + room * .5f, bigBase + unitSize * 1.2f, paint);
             }
@@ -3637,18 +3637,18 @@ public final class MainActivity extends Activity {
             if (width > maxWidth && width > 0f && maxWidth < Float.POSITIVE_INFINITY) {
                 float shrink = maxWidth / width;
                 valueSize = Math.max(compactTextPx, valueSize * shrink);
-                restSize = Math.max(compactTextPx * .85f, restSize * shrink);
+                restSize = Math.max(compactTextPx, restSize * shrink);
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
-            paint.setTextSize(valueSize);
+            paint.setTextSize(Math.max(compactTextPx, valueSize));
             fill(strong);
             c.drawText(value, x, baseline, paint);
             if (rest.isEmpty()) return;
             float vx = x + paint.measureText(value);
             paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
-            paint.setTextSize(restSize);
+            paint.setTextSize(Math.max(compactTextPx, restSize));
             fill(muted);
             c.drawText(rest, vx, baseline, paint);
         }
@@ -3666,11 +3666,11 @@ public final class MainActivity extends Activity {
             String rest = space < 0 ? "" : text.substring(space);
             paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
-            paint.setTextSize(valueSize);
+            paint.setTextSize(Math.max(compactTextPx, valueSize));
             float w = paint.measureText(value);
             if (!rest.isEmpty()) {
                 paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(restSize);
+                paint.setTextSize(Math.max(compactTextPx, restSize));
                 w += paint.measureText(rest);
             }
             return w;
@@ -3762,11 +3762,11 @@ public final class MainActivity extends Activity {
                     // A long street steps down in size before it is cut: "Av. Brigadeiro
                     // Faria Lima" read as "Av. Brigadeiro F…" at full size.
                     float streetSize = Math.max(readableTextPx, h * .26f);
-                    paint.setTextSize(streetSize);
+                    paint.setTextSize(Math.max(readableTextPx, streetSize));
                     float streetW = paint.measureText(street);
                     if (streetW > textMax) {
-                        paint.setTextSize(Math.max(Math.max(readableTextPx, h * .18f),
-                                streetSize * textMax / streetW));
+                        paint.setTextSize(Math.max(readableTextPx, Math.max(h * .18f,
+                                streetSize * textMax / streetW)));
                     }
                     fill(strong);
                     c.drawText(ellipsizeNav(street, textMax), textX, showTurn ? h * .36f : h * .32f, paint);
@@ -4093,7 +4093,7 @@ public final class MainActivity extends Activity {
             float packCenterY=battery[1]+battery[3]/2;
             float lx=ox-fit*(packCenterY-385f);
             String socText=descriptor.socKnown?Math.round(descriptor.powerSoc)+"%":"—";
-            paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));paint.setTextSize(socSize);
+            paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));paint.setTextSize(Math.max(readableTextPx, socSize));
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             android.graphics.Paint.FontMetrics socFm=paint.getFontMetrics();
             float ly=Math.min(h-socFm.descent,oy+carHalf+3*dp-socFm.ascent);
@@ -14679,7 +14679,7 @@ public final class MainActivity extends Activity {
         android.widget.TextView label = new android.widget.TextView(this);
         label.setText(action.label);
         label.setTextColor(dockLabelColor());
-        label.setTextSize(13f);
+        label.setTextSize(DOCK_CAPTION_SP);
         label.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         label.setGravity(android.view.Gravity.CENTER);
@@ -16929,8 +16929,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (climateOverlay != null) climateOverlay.hide();
         clearPendingProjection();
+        if (climateOverlay != null) climateOverlay.hide();
         stopOverlayWatchdog();
         unregisterOverlayTaskListener();
         if (mediaAudioViz != null) {
