@@ -9810,6 +9810,14 @@ window.HavalSplash = (function () {
     .hv-card-focus .hv-energy-faixa-trip b { flex-direction: row; align-items: baseline; gap: 6px; font-size: 44px; line-height: 1.05; }
     .hv-card-focus .hv-energy-faixa-trip b > u { font-size: 15px !important; }
     .hv-card-focus .hv-energy-faixa-trip b > i { font-style: normal; }
+    /* AGORA: the two big readings and the six trip figures share one two-column grid, so they line up. */
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa, .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; width: 100%; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; box-sizing: border-box; }
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa-hero, .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip li { justify-content: flex-start; gap: 10px; padding-left: 24px; }
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa { padding-left: 6px; padding-right: 6px; }
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa-hero > .hv-en-ico { width: 36px; height: 36px; flex: none; }
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip .hv-en-ico { width: 20px; height: 20px; margin: 0 8px; }
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip b { font-size: 32px; }
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip b > u { font-size: 14px !important; }
     .hv-card-focus .hv-energy-trips { grid-template-columns: minmax(292px, .55fr) minmax(0, 1.5fr); }
     .hv-card-focus .hv-energy-list { gap: 10px; }
     .hv-card-focus .hv-energy-list > button { flex: none; row-gap: 4px; padding: 10px 12px; }
