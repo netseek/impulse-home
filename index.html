@@ -10014,9 +10014,13 @@ window.HavalSplash = (function () {
     .hv-media { --hv-media-btn:44px; }
     .hv-media-1x1,.hv-media-1x2,.hv-media-2x1 { --hv-media-btn:44px; }
     .hv-media-transport button { min-width:44px; min-height:44px; flex-shrink:0; }
-    .hv-media-2x1.split > .hv-media-body { padding:8px 11px; gap:4px; justify-content:center; }
-    .hv-media-2x1 .hv-media-source { display:none; }
+    .hv-media-2x1.split > .hv-media-body { padding:38px 11px 8px; gap:4px; justify-content:center; }
+    .hv-media-2x1 .hv-media-source, .hv-media-3x1 .hv-media-source { display:none; }
     .hv-media-2x1.split .hv-media-progress { margin:4px 0 0; }
+    .hv-media-3x1.split > .hv-media-body { padding:36px 12px 8px; gap:4px; justify-content:center; }
+    .hv-media-3x1.split .hv-media-progress { margin:4px 0 0; }
+    .hv-media-3x1.split .hv-media-times { margin:2px 0 0; }
+    .hv-media-3x1.split > .hv-media-body > .hv-media-transport { margin:0; }
     .hv-media-2x1.split .hv-media-times { margin:2px 0 0; }
     .hv-media-2x1.split > .hv-media-body > .hv-media-transport { margin:0; }
     /* CONDUÇÃO widget: every size fills its card. The rows share the height (no empty band
