@@ -9881,6 +9881,9 @@ window.HavalSplash = (function () {
     .hv-card-focus .hv-energy-topic li { row-gap: 0; grid-template-columns: 36px minmax(0, 1fr); }
     .hv-card-focus .hv-energy-topic li > b, .hv-card-focus .hv-energy-topic li > small { line-height: 1.05; }
     .hv-card-focus .hv-energy-topic > ul { row-gap: 20px; }
+    /* PERFIL DE USO heads: the road type and its distance on one line. */
+    .hv-card-focus .hv-energy-topic.split li:nth-child(1), .hv-card-focus .hv-energy-topic.split li:nth-child(5) { display: flex; justify-content: flex-start; align-items: baseline; gap: 10px; padding-left: 36px; }
+    .hv-card-focus .hv-energy-topic.split li:nth-child(1) > b, .hv-card-focus .hv-energy-topic.split li:nth-child(5) > b { flex: none; }
     /* One column per subject: two squeezed every figure into an ellipsis. */
     .hv-card-focus .hv-energy-wide .hv-energy-topic:not(.split):not(.cost) > ul { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
     /* City on the left, road on the right, the two ranges under each. */
