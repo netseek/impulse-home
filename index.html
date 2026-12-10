@@ -9877,6 +9877,20 @@ window.HavalSplash = (function () {
     .hv-card-focus .hv-energy-wide .hv-energy-topic li.extra { display: grid; }
     .hv-card-focus .hv-energy-topic > ul { gap: 9px; }
     .hv-card-focus .hv-energy-topic { gap: 9px; padding: 8px 14px 10px; }
+    /* HISTORICO figures: a value and its caption read as one block; the space goes between blocks. */
+    .hv-card-focus .hv-energy-topic li { row-gap: 0; grid-template-columns: 36px minmax(0, 1fr); }
+    .hv-card-focus .hv-energy-topic li > b, .hv-card-focus .hv-energy-topic li > small { line-height: 1.05; }
+    .hv-card-focus .hv-energy-topic > ul { row-gap: 20px; }
+    /* One column per subject: two squeezed every figure into an ellipsis. */
+    .hv-card-focus .hv-energy-wide .hv-energy-topic:not(.split):not(.cost) > ul { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+    /* City on the left, road on the right, the two ranges under each. */
+    .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(-n+4) { grid-column: 1; }
+    .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(n+5):nth-child(-n+8) { grid-column: 2; }
+    .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(1), .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(5) { grid-row: 1; }
+    .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(2), .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(6) { grid-row: 2; }
+    .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(3), .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(7) { grid-row: 3; }
+    .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(4), .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(8) { grid-row: 4; }
+    .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(9), .hv-card-focus .hv-energy-wide .hv-energy-topic.split li:nth-child(10) { padding-top: 16px; border-top: 1px solid rgba(127, 145, 160, .4); }
     .hv-card-focus .hv-energy-chartrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .hv-card-focus .hv-energy-chartrow > .hv-energy-zlabel { margin: 0; }
     .hv-card-focus .hv-energy-chartrow > .hv-energy-chartmode { align-self: center; }
