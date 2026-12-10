@@ -44802,10 +44802,11 @@ class Component extends DCLogic {
         };
       }),
       recEmpty: !items.length,
-      recPrivacyNote: 'As gravações ficam só com você, em ' + String(((st.dest === 'usb' && list.usb) || list.car || {}).dir
-        || '/sdcard/HavalH6Viewer/recordings').replace(/^\/storage\/emulated\/0(?=\/|$)/, '/sdcard')
-        + '. As salvas (★) não são apagadas automaticamente.'
-        + (st.dest === 'usb' ? ' Desinstalar o app apaga essa pasta do USB.' : ''),
+      // Follows where the next clip really goes: the car also when USB is picked but not in.
+      recPrivacyNote: (st.dest === 'usb' && list.usb
+        ? 'Novas gravações vão para o USB, na pasta Android/data/com.havalh6.viewer/files/recordings. Desinstalar o app apaga essa pasta.'
+        : 'Novas gravações vão para a memória do carro, na pasta HavalH6Viewer/recordings.')
+        + ' As salvas (★) não são apagadas automaticamente.',
     };
   }
 
