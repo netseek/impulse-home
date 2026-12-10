@@ -41657,6 +41657,8 @@ class Component extends DCLogic {
       return;
     }
     if (next === 'desktops') this._desksSession = true;
+    // However the tab is reached, its disk figures and clip list are read now.
+    if (next === 'data') this._refreshRecordings(true);
     this.setState({ desktopStudioOpen: true, desktopStudioTab: next, studioCardFocus: null, desksEditing: false, focusedCardType: null, panelOpen: false }, () => {
       this._syncDockIndicators();
       if (next === 'desktops') this._centerStudioDesktopStrip();
