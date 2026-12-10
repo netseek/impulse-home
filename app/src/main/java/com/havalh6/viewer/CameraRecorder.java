@@ -1,15 +1,21 @@
 package com.havalh6.viewer;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.util.Log;
 import android.view.Surface;
 
@@ -38,7 +44,9 @@ import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
  * recording-aware, no frame is copied in this process, and a recording works with any Impulse
  * that serves the camera stream at all.
  *
- * <p>Output: one MP4 per {@link #SEGMENT_MS} in {@code /sdcard/HavalH6Viewer/recordings}, cut at a
+ * <p>Output: one MP4 per {@link #SEGMENT_MS} in {@code /sdcard/HavalH6Viewer/recordings} or, when
+ * the driver picks it, in this app's folder on a USB stick (Android 9 lets an app write nowhere
+ * else there, and removes that folder if the app is uninstalled). Cut at a
  * keyframe, written as {@code .part} and renamed when complete (a crash leaves an unplayable
  * .part, which the next start removes). Starred clips move to {@code salvos/} and are never
  * pruned; the rest are pruned oldest first by age and by total size.
@@ -54,7 +62,8 @@ final class CameraRecorder {
 
     static final String DIR = "recordings";
     static final String KEPT_DIR = "salvos";
-    static final String MODE_OFF = "off";
+    static final String DEST_CAR = "car";
+    static final String DEST_USB = "usb";
     static final String MODE_MANUAL = "manual";
     static final String MODE_TRIP = "trip";
 
@@ -115,6 +124,15 @@ final class CameraRecorder {
     private volatile String error = "";
     private volatile long startedAtMs;
     private volatile String quality;
+    /** The driver's choice. With no stick in, "usb" records to the car until one is back. */
+    private volatile String dest;
+    private volatile File usb;
+    private volatile String usbLabel = "";
+    private boolean usbLeaving;
+    /** "", "running", "done" or "failed"; see {@link #moveToUsb}. */
+    private volatile String moveState = "";
+    private volatile long moveDone;
+    private volatile long moveTotal;
     /** What the newest session encodes, for the page ("H.265 1760x720"). */
     private volatile String codecLabel = "";
 
@@ -151,7 +169,11 @@ final class CameraRecorder {
     private CameraRecorder(Context app) {
         this.app = app;
         prefs = app.getSharedPreferences("h6_recorder", Context.MODE_PRIVATE);
-        mode = prefs.getString("mode", MODE_OFF);
+        // There used to be an "off" mode; manual records nothing until asked, so it stands in.
+        mode = MODE_TRIP.equals(prefs.getString("mode", MODE_MANUAL)) ? MODE_TRIP : MODE_MANUAL;
+        dest = DEST_USB.equals(prefs.getString("dest", DEST_CAR)) ? DEST_USB : DEST_CAR;
+        findUsb();
+        watchUsb();
         maxDays = pick(prefs.getInt("maxDays", 7), DAY_CHOICES, 7);
         // A larger cap from the old choices (5 / 10 / 20 GB) means "keep a lot": unlimited, so
         // nobody's clips are pruned by the change of choices.
@@ -173,12 +195,12 @@ final class CameraRecorder {
 
     // ── policy ──────────────────────────────────────────────────────────────
 
-    /** Main thread. {"mode":"off|manual|trip","maxDays":7,"maxMb":2048}; unknown fields ignored. */
+    /** Main thread. {"mode":"manual|trip","dest":"car|usb","maxDays":7,"maxMb":2048}; others ignored. */
     void setPolicy(String json) {
         try {
             JSONObject o = new JSONObject(json == null ? "{}" : json);
             String m = o.optString("mode", mode);
-            if (MODE_OFF.equals(m) || MODE_MANUAL.equals(m) || MODE_TRIP.equals(m)) {
+            if (MODE_MANUAL.equals(m) || MODE_TRIP.equals(m)) {
                 if (!m.equals(mode)) manualWant = null;
                 mode = m;
             }
@@ -186,29 +208,32 @@ final class CameraRecorder {
             maxMb = pick(o.optInt("maxMb", maxMb), MB_CHOICES, maxMb);
             String q = o.optString("quality", quality);
             if (QUALITY_NORMAL.equals(q) || QUALITY_HIGH.equals(q)) quality = q;
+            String d = o.optString("dest", dest);
+            if ((DEST_CAR.equals(d) || DEST_USB.equals(d)) && !d.equals(dest)) {
+                dest = d;
+                if (!"running".equals(moveState)) moveState = "";
+            }
         } catch (JSONException e) {
             return;
         }
         prefs.edit().putString("mode", mode).putInt("maxDays", maxDays).putInt("maxMb", maxMb)
-                .putString("quality", quality).apply();
-        // A new quality starts the next clip with it, not the next recording.
-        Session running = session;
-        if (running != null && !quality.equals(running.quality)) stopSession();
+                .putString("quality", quality).putString("dest", dest).apply();
+        findUsb();
+        // A new quality or destination starts the next clip with it, not the next recording.
+        restartIfStale();
         rec.post(this::prune);
         sync();
     }
 
     /** Main thread. The record button: start or stop now (MANUAL), or override the trip (TRIP). */
     void setRecording(boolean on) {
-        if (MODE_OFF.equals(mode)) return;
         manualWant = on;
         sync();
     }
 
     private boolean wanted() {
         if (MODE_MANUAL.equals(mode)) return Boolean.TRUE.equals(manualWant);
-        if (MODE_TRIP.equals(mode)) return manualWant != null ? manualWant : driving();
-        return false;
+        return manualWant != null ? manualWant : driving();
     }
 
     /** Trip mode records while a trip is open and the selector is out of P. */
@@ -256,9 +281,108 @@ final class CameraRecorder {
                 if (MODE_TRIP.equals(mode)) manualWant = null;
                 sync();
             }
+            findUsb();
+            restartIfStale();
             main.postDelayed(this, TRIP_CHECK_MS);
         }
     };
+
+    /** Stop a session that no longer matches the settings or the disks; sync() starts the next. */
+    private void restartIfStale() {
+        Session s = session;
+        if (s == null || (quality.equals(s.quality) && s.dir.equals(targetDir()))) return;
+        Boolean want = manualWant;
+        stopSession();
+        manualWant = want;
+        sync();
+    }
+
+    // ── disks ───────────────────────────────────────────────────────────────
+
+    /** The recordings folder in the car's own memory. */
+    static File carDir() {
+        return new File(PersistBackup.dir(), DIR);
+    }
+
+    /** Where the next clip goes. */
+    private File targetDir() {
+        File u = usb;
+        return DEST_USB.equals(dest) && u != null ? u : carDir();
+    }
+
+    /** The car's folder, plus the USB stick's when one is in. */
+    private List<File> roots() {
+        File u = usb;
+        return u == null ? Arrays.asList(carDir()) : Arrays.asList(carDir(), u);
+    }
+
+    /** Any thread. The first mounted removable volume this app can write to. */
+    private synchronized void findUsb() {
+        File found = null;
+        String label = "";
+        if (!usbLeaving) {
+            File[] dirs = app.getExternalFilesDirs(null);
+            for (int i = 1; i < dirs.length; i++) {
+                File d = dirs[i];
+                if (d == null || !Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState(d))
+                        || !Environment.isExternalStorageRemovable(d)) continue;
+                found = new File(d, DIR);
+                StorageManager sm = (StorageManager) app.getSystemService(Context.STORAGE_SERVICE);
+                StorageVolume v = sm == null ? null : sm.getStorageVolume(d);
+                if (v != null) label = v.getDescription(app);
+                break;
+            }
+        }
+        usb = found;
+        usbLabel = label;
+    }
+
+    private void watchUsb() {
+        IntentFilter f = new IntentFilter();
+        for (String a : new String[] {Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_EJECT,
+                Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL}) {
+            f.addAction(a);
+        }
+        f.addDataScheme("file");
+        app.registerReceiver(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                // On EJECT the volume still reads as mounted: get off it now.
+                usbLeaving = !Intent.ACTION_MEDIA_MOUNTED.equals(i.getAction());
+                findUsb();
+                restartIfStale();
+                usbLeaving = false;
+            }
+        }, f, null, main);
+    }
+
+    /**
+     * Main thread. Move every finished recording in the car's memory to the USB stick, on its own
+     * thread; stateJson() carries the progress.
+     */
+    void moveToUsb() {
+        findUsb();
+        final File to = usb;
+        if (to == null || "running".equals(moveState)) return;
+        final long total = RecordingMover.bytes(RecordingMover.files(carDir()));
+        moveDone = 0;
+        moveTotal = total;
+        // Room for it all, keeping the usual reserve.
+        if ((!to.isDirectory() && !to.mkdirs()) || to.getUsableSpace() - total < MIN_FREE_BYTES) {
+            moveState = "failed";
+            return;
+        }
+        moveState = "running";
+        new Thread(() -> {
+            try {
+                RecordingMover.move(carDir(), to, n -> moveDone += n);
+                moveState = "done";
+            } catch (Exception e) {
+                Log.w(TAG, "move to USB failed", e);
+                moveState = "failed";
+            }
+        }, "h6-rec-move").start();
+    }
 
     // ── session ─────────────────────────────────────────────────────────────
 
@@ -287,12 +411,13 @@ final class CameraRecorder {
     }
 
     private void startSession(ImpulseHubClient h) {
-        File dir = clipDir();
+        File dir = targetDir();
         if (!dir.isDirectory() && !dir.mkdirs()) {
             error = "storage";
             return;
         }
         final Session s = new Session();
+        s.dir = dir;
         s.quality = quality;
         boolean high = QUALITY_HIGH.equals(quality);
         int w = high ? HIGH_WIDTH : WIDTH;
@@ -407,6 +532,11 @@ final class CameraRecorder {
                     .put("maxMb", maxMb)
                     .put("quality", quality)
                     .put("codec", codecLabel)
+                    .put("dest", dest)
+                    .put("usb", usb != null)
+                    .put("move", moveState)
+                    .put("moveDone", moveDone)
+                    .put("moveTotal", moveTotal)
                     .toString();
         } catch (JSONException e) {
             return "{}";
@@ -416,13 +546,18 @@ final class CameraRecorder {
     /** Every clip on disk, starred ones included. The one being written is a .part, not listed. */
     private List<RecordingGroups.Group> groups() {
         List<RecordingGroups.Clip> all = new ArrayList<>();
-        for (File f : clips(clipDir())) all.add(clipOf(f, false));
-        for (File f : clips(new File(clipDir(), KEPT_DIR))) all.add(clipOf(f, true));
+        for (File dir : roots()) {
+            for (File f : clips(dir)) all.add(clipOf(f, false));
+            for (File f : clips(new File(dir, KEPT_DIR))) all.add(clipOf(f, true));
+        }
         return RecordingGroups.of(all);
     }
 
     private static RecordingGroups.Clip clipOf(File f, boolean kept) {
-        return new RecordingGroups.Clip(f.getName(), startOf(f.getName()), f.lastModified(), f.length(), kept);
+        RecordingGroups.Clip c =
+                new RecordingGroups.Clip(f.getName(), startOf(f.getName()), f.lastModified(), f.length(), kept);
+        c.file = f;
+        return c;
     }
 
     /** The newest recording is still growing: its next segment is being written right now. */
@@ -431,12 +566,27 @@ final class CameraRecorder {
                 && System.currentTimeMillis() - g.end() < SEGMENT_MS + 2 * RecordingGroups.MAX_GAP_MS;
     }
 
+    /** One disk for the page: its size, and what our recordings take of it. */
+    private static JSONObject diskJson(File dir, File volume) throws JSONException {
+        List<File> files = RecordingMover.files(dir);
+        List<RecordingGroups.Clip> clips = new ArrayList<>();
+        for (File f : files) if (CLIP.matcher(f.getName()).matches()) clips.add(clipOf(f, false));
+        return new JSONObject()
+                .put("total", volume.getTotalSpace())
+                .put("free", volume.getUsableSpace())
+                .put("ours", RecordingMover.bytes(files))
+                .put("count", RecordingGroups.of(clips).size())
+                .put("dir", dir.getPath());
+    }
+
     /** Newest first, one entry per recording (see RecordingGroups), and the space they use. */
     String listJson() {
         try {
             JSONArray list = new JSONArray();
+            findUsb();
+            File u = usb;
             long used = 0;
-            for (File f : clips(clipDir())) used += f.length();
+            for (File f : clips(targetDir())) used += f.length();
             List<RecordingGroups.Group> all = groups();
             for (int i = all.size() - 1; i >= 0; i--) {
                 RecordingGroups.Group g = all.get(i);
@@ -446,15 +596,16 @@ final class CameraRecorder {
                         .put("end", g.end())
                         .put("bytes", g.bytes())
                         .put("kept", g.kept())
+                        .put("usb", u != null && g.clips.get(0).file.getPath().startsWith(u.getPath()))
                         .put("live", isLive(g, all)));
             }
-            File root = PersistBackup.dir();
-            return new JSONObject()
+            JSONObject o = new JSONObject()
                     .put("recordings", list)
                     .put("usedBytes", used)
-                    .put("freeBytes", root.exists() ? root.getUsableSpace() : 0)
-                    .put("dir", clipDir().getPath())
-                    .toString();
+                    .put("car", diskJson(carDir(), Environment.getExternalStorageDirectory()));
+            // u is <stick>/Android/data/<app>/files/recordings; its parent exists, u may not yet.
+            if (u != null) o.put("usb", diskJson(u, u.getParentFile()).put("label", usbLabel));
+            return o.toString();
         } catch (JSONException e) {
             return "{\"recordings\":[]}";
         }
@@ -466,7 +617,7 @@ final class CameraRecorder {
     }
 
     static File fileOf(RecordingGroups.Clip c) {
-        return new File(c.kept ? new File(clipDir(), KEPT_DIR) : clipDir(), c.name);
+        return c.file;
     }
 
     /** Star / unstar a whole recording. Starring the one in progress keeps what is still to come too. */
@@ -482,8 +633,11 @@ final class CameraRecorder {
         return ok;
     }
 
+    /** Star or unstar one file, on the disk it is already on. */
     private static boolean move(File f, boolean keep) {
-        File dir = keep ? new File(clipDir(), KEPT_DIR) : clipDir();
+        File parent = f.getParentFile();
+        File root = KEPT_DIR.equals(parent.getName()) ? parent.getParentFile() : parent;
+        File dir = keep ? new File(root, KEPT_DIR) : root;
         if (!dir.isDirectory() && !dir.mkdirs()) return false;
         File tlm = sidecar(f);
         if (tlm.isFile()) tlm.renameTo(new File(dir, tlm.getName()));
@@ -508,23 +662,23 @@ final class CameraRecorder {
         return ok;
     }
 
-    static File clipDir() {
-        return new File(PersistBackup.dir(), DIR);
-    }
-
     // ── files (rec thread) ──────────────────────────────────────────────────
 
     private void removeParts() {
-        File[] parts = clipDir().listFiles((d, n) -> PART.matcher(n).matches() || TLM_PART.matcher(n).matches());
-        if (parts == null) return;
-        for (File p : parts) {
-            if (p.delete()) Log.w(TAG, "removed unfinished " + p.getName());
+        for (File root : roots()) {
+            for (File dir : new File[] {root, new File(root, KEPT_DIR)}) {
+                File[] parts = dir.listFiles((d, n) -> PART.matcher(n).matches() || TLM_PART.matcher(n).matches());
+                if (parts == null) continue;
+                for (File p : parts) {
+                    if (p.delete()) Log.w(TAG, "removed unfinished " + p.getName());
+                }
+            }
         }
     }
 
     /** Oldest first: past the age limit, over the size limit, or the card running out. */
     private void prune() {
-        File dir = clipDir();
+        File dir = targetDir(); // only the disk being recorded to; the other is left alone
         List<File> clips = clips(dir);
         clips.sort((a, b) -> a.getName().compareTo(b.getName()));
         long total = 0;
@@ -568,6 +722,7 @@ final class CameraRecorder {
     // ── one recording: codec + current segment ──────────────────────────────
 
     private final class Session {
+        File dir;
         String quality;
         String codecLabel = "";
         MediaCodec codec;
@@ -608,7 +763,7 @@ final class CameraRecorder {
         private void openSegment(long ptsUs) {
             Date now = new Date();
             String name = "cam-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now) + ".mp4";
-            File f = new File(clipDir(), name + ".part");
+            File f = new File(dir, name + ".part");
             try {
                 MediaMuxer m = new MediaMuxer(f.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
                 track = m.addTrack(format);
@@ -616,7 +771,7 @@ final class CameraRecorder {
                 muxer = m;
                 part = f;
                 segStartUs = ptsUs;
-                ClipTelemetry.get(app).open(new File(clipDir(), sidecar(new File(name)).getName() + ".part"),
+                ClipTelemetry.get(app).open(new File(dir, sidecar(new File(name)).getName() + ".part"),
                         name, now.getTime());
                 syncRequested = false;
                 samples = 0;
@@ -646,9 +801,9 @@ final class CameraRecorder {
             File clip = new File(f.getParentFile(), done);
             if (ok && f.renameTo(clip)) {
                 segments++;
-                File dir = keepSession ? new File(clipDir(), KEPT_DIR) : clipDir();
+                File into = keepSession ? new File(dir, KEPT_DIR) : dir;
                 if (keepSession) move(clip, true);
-                ClipTelemetry.get(app).close(new File(dir, sidecar(clip).getName()));
+                ClipTelemetry.get(app).close(new File(into, sidecar(clip).getName()));
             } else {
                 f.delete();
                 ClipTelemetry.get(app).close(null);

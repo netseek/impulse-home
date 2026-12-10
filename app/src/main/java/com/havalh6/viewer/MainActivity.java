@@ -925,6 +925,12 @@ public final class MainActivity extends Activity {
             mainHandler.post(() -> CameraRecorder.get(MainActivity.this).setRecording(on));
         }
 
+        /** Move the recordings in the car's memory to the USB stick; getRecorderState has progress. */
+        @JavascriptInterface
+        public void moveRecordingsToUsb() {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).moveToUsb());
+        }
+
         @JavascriptInterface
         public boolean keepRecording(String name, boolean on) {
             return CameraRecorder.get(MainActivity.this).keep(name, on);

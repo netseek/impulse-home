@@ -21,6 +21,8 @@ final class RecordingGroups {
         final long end;
         final long bytes;
         final boolean kept;
+        /** Where it is on disk; recordings can be in the car's memory or on a USB stick. */
+        java.io.File file;
 
         Clip(String name, long start, long end, long bytes, boolean kept) {
             this.name = name;

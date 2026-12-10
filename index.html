@@ -1818,18 +1818,34 @@ window.HavalSplash = (function () {
               <sc-for list="{{ recModeItems }}" as="rm" hint-placeholder-count="3"><button type="button" class="{{ rm.cls }}" onClick="{{ rm.onClick }}">{{ rm.label }}</button></sc-for>
             </div>
             <p class="hv-studio-note" lang="pt-BR">{{ recStatus }}</p>
-            <sc-if value="{{ recShowToggle }}" hint-placeholder-val="{{ false }}">
-              <div class="hv-studio-actions"><button type="button" class="{{ recToggleClass }}" onClick="{{ recToggle }}">{{ recToggleLabel }}</button></div>
-            </sc-if>
-            <div class="hv-studio-label">MANTER POR</div>
-            <div class="hv-studio-chip-row">
-              <sc-for list="{{ recDayItems }}" as="rd" hint-placeholder-count="5"><button type="button" class="{{ rd.cls }}" onClick="{{ rd.onClick }}">{{ rd.label }}</button></sc-for>
+            <div class="hv-studio-actions"><button type="button" class="{{ recToggleClass }}" onClick="{{ recToggle }}">{{ recToggleLabel }}</button></div>
+            <div class="hv-studio-label">DESTINO</div>
+            <div class="hv-studio-chip-row hv-studio-half-row">
+              <sc-for list="{{ recDestItems }}" as="rt" hint-placeholder-count="2"><button type="button" class="hv-rec-dest {{ rt.cls }}" onClick="{{ rt.onClick }}" disabled="{{ rt.disabled }}"><strong>{{ rt.label }}</strong><small>{{ rt.sub }}</small></button></sc-for>
             </div>
+            <sc-if value="{{ recMoveShow }}" hint-placeholder-val="{{ false }}">
+              <div class="hv-rec-move" lang="pt-BR" role="status">
+                <div class="hv-rec-move-text">{{ recMoveText }}</div>
+                <sc-if value="{{ recMoveRunning }}" hint-placeholder-val="{{ false }}">
+                  <div class="hv-rec-space"><i class="ours hv-rec-move-fill" style="{{ recMoveStyle }}"></i></div>
+                </sc-if>
+                <sc-if value="{{ recMoveAsk }}" hint-placeholder-val="{{ false }}">
+                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recMoveYes }}">Mover</button><button type="button" onClick="{{ recMoveNo }}">Agora não</button></div>
+                </sc-if>
+              </div>
+            </sc-if>
+            <p class="hv-studio-note" lang="pt-BR">A memória do carro é limitada; prefira um USB.</p>
+            <div class="hv-rec-space" aria-hidden="true"><i class="ours" style="{{ recOursStyle }}"></i><i style="{{ recOtherStyle }}"></i></div>
+            <p class="hv-studio-note" lang="pt-BR">{{ recDiskNote }}</p>
             <div class="hv-studio-label">QUALIDADE</div>
             <div class="hv-studio-chip-row">
               <sc-for list="{{ recQualityItems }}" as="rq" hint-placeholder-count="2"><button type="button" class="{{ rq.cls }}" onClick="{{ rq.onClick }}">{{ rq.label }}</button></sc-for>
             </div>
             <p class="hv-studio-note" lang="pt-BR">{{ recQualityNote }}</p>
+            <div class="hv-studio-label">MANTER POR</div>
+            <div class="hv-studio-chip-row">
+              <sc-for list="{{ recDayItems }}" as="rd" hint-placeholder-count="5"><button type="button" class="{{ rd.cls }}" onClick="{{ rd.onClick }}">{{ rd.label }}</button></sc-for>
+            </div>
             <div class="hv-studio-label">ESPAÇO MÁXIMO</div>
             <div class="hv-studio-chip-row">
               <sc-for list="{{ recMbItems }}" as="rb" hint-placeholder-count="4"><button type="button" class="{{ rb.cls }}" onClick="{{ rb.onClick }}">{{ rb.label }}</button></sc-for>
@@ -3702,6 +3718,16 @@ window.HavalSplash = (function () {
       mask-image: linear-gradient(to bottom, transparent 0, #000 32px, #000 calc(100% - 32px), transparent 100%);
     }
     .hv-studio-columns.hv-rec-tab { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); }
+    .hv-studio-chip-row button.hv-rec-dest { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 14px; text-align: left; }
+    .hv-studio-chip-row button.hv-rec-dest small { font-size: var(--hv-fp-label); font-weight: 400; color: var(--hv-text-secondary); }
+    .hv-studio-chip-row button.hv-rec-dest:disabled { cursor: default; opacity: .55; }
+    .hv-rec-space { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: rgba(127,127,127,.22); margin: 8px 0 4px; }
+    .hv-rec-space i { display: block; height: 100%; background: rgba(127,127,127,.6); }
+    .hv-rec-space i.ours { background: var(--hv-accent); }
+    .hv-rec-move { margin: 0 0 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--hv-accent); font-size: var(--hv-fp-body); line-height: 1.4; }
+    .hv-rec-move .hv-studio-actions { margin: 10px 0 0; }
+    .hv-rec-tab .hv-studio-chip-row, .hv-rec-tab .hv-studio-actions { margin: 6px 0 10px; }
+    .hv-rec-tab p.hv-studio-note { margin: 6px 0; }
     .hv-rec-list { margin: 10px 0 12px; }
     .hv-rec-row {
       display: grid; grid-template-columns: minmax(0, 1fr) 84px 76px 48px minmax(48px, auto); align-items: center; gap: 10px;
@@ -11104,7 +11130,7 @@ const SCROLL_FADE_SEL = '.hv-sf, .hv-studio-body, .hv-studio-columns > div, .hv-
   + '.hv-stage-options, .hv-graph-editor, .hv-widget-picker, .hv-hs-status-cfg, .hv-energy-list, '
   + '.hv-energy-datapane, .hv-energy-settings, .hv-energy-histdata, .hv-clock-config-gallery, '
   + '.hv-wallpaper-pop, .hv-hs-roof-pop, .hv-driving-groups, .hv-driving-focus';
-const REC_MODES = [['off', 'Desligada'], ['manual', 'Manual'], ['trip', 'Durante as viagens']];
+const REC_MODES = [['manual', 'Manual'], ['trip', 'Automática']];
 const REC_DAY_CHOICES = [1, 3, 7, 14, 30];
 // CameraRecorder.MB_CHOICES. 0 is Sem limite: the oldest go only when 1 GB of the card is left.
 const REC_MB_CHOICES = [512, 1024, 2048, 0];
@@ -44535,7 +44561,21 @@ class Component extends DCLogic {
     this._recorderJson = json;
     this._recorder = next;
     const tabOpen = this.state.desktopStudioOpen && this.state.desktopStudioTab === 'data';
-    if (tabOpen && next.segments !== before.segments) this._refreshRecordings(true);
+    // While a move runs only its byte count changes: paint that, without a React commit.
+    const rest = (o) => JSON.stringify(Object.assign({}, o, { moveDone: 0 }));
+    if (next.move === 'running' && rest(next) === rest(before)) {
+      const fill = document.querySelector('.hv-rec-move-fill');
+      const text = document.querySelector('.hv-rec-move-text');
+      if (fill) fill.style.width = this._recMovePct(next) + '%';
+      // The text node itself: replacing it (textContent) would cut React off from this line.
+      let node = text;
+      while (node && node.firstChild) node = node.firstChild;
+      if (node && node.nodeType === 3) node.nodeValue = this._recMoveRunningText(next);
+      return;
+    }
+    if (tabOpen && (next.segments !== before.segments || next.move !== before.move || next.usb !== before.usb)) {
+      this._refreshRecordings(true);
+    }
     if (tabOpen || next.mode !== before.mode) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
     this._syncStreamViews(); // the badge
   }
@@ -44548,12 +44588,87 @@ class Component extends DCLogic {
     if (!noCommit) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
   }
 
+  _recMovePct(st) {
+    const total = Number(st.moveTotal) || 0;
+    return total ? Math.min(100, Math.round(100 * (Number(st.moveDone) || 0) / total)) : 0;
+  }
+
+  _recMoveRunningText(st) {
+    return 'Movendo para o USB… ' + this._recMovePct(st) + ' % (' + this._fmtBytes(st.moveDone) + ' de '
+      + this._fmtBytes(st.moveTotal) + '). Não retire o USB.';
+  }
+
+  /** Destination tile. Leaving the car's memory with recordings in it offers to take them along. */
+  _setRecorderDest(dest, ev) {
+    const st = this._recorderState();
+    const car = (this._recordings || {}).car || {};
+    this._recMoveOffer = dest === 'usb' && st.dest !== 'usb' && car.count > 0;
+    this._setRecorderPolicy({ dest }, ev);
+  }
+
+  _recStorageFields(st, list) {
+    const car = list.car || {};
+    const usb = list.usb || null;
+    const dest = st.dest === 'usb' ? 'usb' : 'car';
+    const disk = (dest === 'usb' && usb) || car;
+    const total = Number(disk.total) || 0;
+    const free = Number(disk.free) || 0;
+    const ours = Number(disk.ours) || 0;
+    const other = Math.max(0, total - free - ours);
+    const width = (n) => 'width:' + (total ? (100 * n / total).toFixed(1) : 0) + '%';
+    const running = st.move === 'running';
+    // 400 MB: CameraRecorder.MIN_FREE_BYTES, the reserve it keeps on any disk.
+    const fits = !!usb && (Number(usb.free) || 0) - (Number(car.ours) || 0) >= 400 * 1024 * 1024;
+    const offer = !running && !!this._recMoveOffer && dest === 'usb' && !!usb && car.count > 0;
+    let moveText = '';
+    if (running) moveText = this._recMoveRunningText(st);
+    else if (offer) {
+      const what = car.count + (car.count === 1 ? ' gravação' : ' gravações') + ' (' + this._fmtBytes(car.ours) + ')';
+      moveText = fits
+        ? 'Mover ' + what + ' da memória do carro para o USB?'
+        : 'Sem espaço no USB para mover ' + what + '. Continuam na memória do carro.';
+    } else if (st.move === 'done') moveText = 'Gravações movidas para o USB.';
+    else if (st.move === 'failed') moveText = 'Não foi possível mover tudo. O que faltou continua na memória do carro.';
+    const sub = (d) => this._fmtBytes(d.free) + ' livres de ' + this._fmtBytes(d.total);
+    return {
+      recDestItems: [
+        { label: 'Memória do carro', sub: sub(car), cls: dest === 'car' ? 'on' : '', disabled: running,
+          onClick: (ev) => this._setRecorderDest('car', ev) },
+        { label: usb && usb.label ? (/usb/i.test(usb.label) ? usb.label : 'USB · ' + usb.label) : 'USB', sub: usb ? sub(usb) : 'USB não detectado',
+          cls: dest === 'usb' ? 'on' : '', disabled: !usb || running,
+          onClick: (ev) => this._setRecorderDest('usb', ev) },
+      ],
+      recOursStyle: width(ours),
+      recOtherStyle: width(other),
+      recDiskNote: (dest === 'usb' && !usb ? 'Sem o USB, grava na memória do carro. ' : '')
+        + 'Gravações ' + this._fmtBytes(ours) + ' · outros ' + this._fmtBytes(other) + ' · livre ' + this._fmtBytes(free),
+      recMoveShow: !!moveText,
+      recMoveText: moveText,
+      recMoveRunning: running,
+      recMoveStyle: 'width:' + this._recMovePct(st) + '%',
+      recMoveAsk: offer && fits,
+      recMoveYes: (ev) => {
+        this._cardControlEvent(ev);
+        const b = this._recorderBridge();
+        this._recMoveOffer = false;
+        if (b && typeof b.moveRecordingsToUsb === 'function') { try { b.moveRecordingsToUsb(); } catch (e) {} }
+        this._recorderJson = null;
+        setTimeout(() => this._pollRecorder(), 150);
+      },
+      recMoveNo: (ev) => {
+        this._cardControlEvent(ev);
+        this._recMoveOffer = false;
+        this._uiOnlySetState((s) => ({ recRev: (s.recRev || 0) + 1 }));
+      },
+    };
+  }
+
   _setRecorderPolicy(patch, ev) {
     this._cardControlEvent(ev);
     const b = this._recorderBridge();
     if (!b) return;
     const cur = this._recorderState();
-    const next = Object.assign({ mode: cur.mode, maxDays: cur.maxDays, maxMb: cur.maxMb, quality: cur.quality || 'normal' }, patch);
+    const next = Object.assign({ mode: cur.mode, maxDays: cur.maxDays, maxMb: cur.maxMb, quality: cur.quality || 'normal', dest: cur.dest || 'car' }, patch);
     try { b.setRecorderPolicy(JSON.stringify(next)); } catch (e) {}
     // Optimistic, so the chip moves on this tap; the next poll brings the native truth.
     this._recorder = Object.assign({}, cur, next);
@@ -44587,7 +44702,6 @@ class Component extends DCLogic {
   }
 
   _recorderStatusText(st) {
-    if (st.mode === 'off') return 'Desligada: nada é gravado.';
     if (st.state === 'recording') {
       const d = new Date(Number(st.since) || Date.now());
       const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -44598,8 +44712,8 @@ class Component extends DCLogic {
     if (st.error === 'waiting') return 'Aguardando a câmera.';
     if (st.error === 'encoder') return 'O codificador de vídeo falhou; tentando de novo.';
     if (st.error === 'storage') return 'Não foi possível criar a pasta de gravações.';
-    if (st.mode === 'trip') return 'Grava sozinha durante as viagens, com o câmbio fora do P (para 20 s depois de engatar o P). Toque em GRAVAR para começar agora.';
-    return 'Parada. Toque em GRAVAR aqui ou no canto do widget CÂMERA.';
+    if (st.mode === 'trip') return 'Grava sozinha com o câmbio fora do P e para 20 s depois de voltar ao P.';
+    return 'Grava só quando você tocar em Gravar agora.';
   }
 
   _recorderStudioFields() {
@@ -44613,8 +44727,8 @@ class Component extends DCLogic {
         label, cls: chip(st.mode === key), onClick: (ev) => this._setRecorderPolicy({ mode: key }, ev),
       })),
       recStatus: this._recorderStatusText(st),
-      recShowToggle: st.mode !== 'off',
-      recToggleLabel: on ? 'PARAR' : 'GRAVAR',
+      recToggleLabel: on ? 'Parar' : 'Gravar agora',
+      ...this._recStorageFields(st, list),
       recToggleClass: on ? 'on' : '',
       recToggle: (ev) => this._toggleRecording(ev),
       recDayItems: REC_DAY_CHOICES.map((d) => ({
@@ -44633,10 +44747,9 @@ class Component extends DCLogic {
         onClick: (ev) => this._setRecorderPolicy({ maxMb: mb }, ev),
       })),
       recSpaceNote: st.maxMb === 0
-        ? 'Usando ' + this._fmtBytes(list.usedBytes) + ' · ' + this._fmtBytes(list.freeBytes)
-          + ' livres. Sem limite: as mais antigas saem só quando restar 1 GB livre.'
+        ? 'Sem limite: as mais antigas saem só quando restar 1 GB livre.'
         : 'Usando ' + this._fmtBytes(list.usedBytes) + ' de ' + this._fmtBytes((st.maxMb || 0) * 1024 * 1024)
-          + ' · ' + this._fmtBytes(list.freeBytes) + ' livres. As mais antigas saem primeiro.',
+          + '. As mais antigas saem primeiro.',
       recItems: items.slice(0, 80).map((c) => {
         const two = (n) => String(n).padStart(2, '0');
         const a = new Date(Number(c.start) || 0);
@@ -44648,7 +44761,7 @@ class Component extends DCLogic {
           when,
           live: c.live ? '● gravando' : '',
           length: this._fmtRecLength(z - a),
-          size: this._fmtBytes(c.bytes),
+          size: (c.usb ? 'USB ' : '') + this._fmtBytes(c.bytes),
           playLabel: 'Assistir à gravação de ' + when,
           onPlay: (ev) => {
             this._cardControlEvent(ev);
@@ -44687,8 +44800,10 @@ class Component extends DCLogic {
         };
       }),
       recEmpty: !items.length,
-      recPrivacyNote: 'As gravações ficam só neste carro, em ' + String(list.dir || '/sdcard/HavalH6Viewer/recordings')
-        .replace(/^\/storage\/emulated\/0(?=\/|$)/, '/sdcard') + '. As salvas (★) não são apagadas automaticamente.',
+      recPrivacyNote: 'As gravações ficam só com você, em ' + String(((st.dest === 'usb' && list.usb) || list.car || {}).dir
+        || '/sdcard/HavalH6Viewer/recordings').replace(/^\/storage\/emulated\/0(?=\/|$)/, '/sdcard')
+        + '. As salvas (★) não são apagadas automaticamente.'
+        + (st.dest === 'usb' ? ' Desinstalar o app apaga essa pasta do USB.' : ''),
     };
   }
 
