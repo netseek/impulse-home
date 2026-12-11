@@ -288,12 +288,13 @@ was no way to tell whether it was right. `RangeLedger` (native, fed by
 `range_samples`, DB v5): the forecast at the start (the car's EV range off the
 bus, and the page's history estimate), then a sample per SOC point. The range
 popup's extended view (`_rangeBurnView`) plots this charge's actual SOC %
-against its EV km. The @100% figure and kWh/100 stay on that burn. Remaining
-kilometres, the extrapolation to empty, and the right-hand "estimados" mark
-follow the Autonomia reference switch: history on uses the all-time km per
-full charge times the SOC still in the pack; history off uses the car's
-current EV range. The dashed line is that same reference from the start of
-the charge. Hybrid kilometres are a column at the EV km where the engine ran
+against its EV km. The headline is kilometres already driven plus the remaining forecast, not
+this charge's burn rate stretched to a full pack. Remaining kilometres, the
+extrapolation to empty, and the right-hand "estimados" mark follow the
+Autonomia reference switch: history on uses the all-time km per full charge
+times the SOC still in the pack; history off uses the car's current EV range.
+The dashed line and "histórico por carga" are that all-time rate. kWh/100
+stays on this charge's actual burn. Hybrid kilometres are a column at the EV km where the engine ran
 and do not stretch the burn. This charge's own rate counts SOC spent on EV
 gaps, so an engine recharge does not shrink that denominator.
 Range, Consumo and Clima open on their extended layout. Autonomia's compact

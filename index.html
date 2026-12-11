@@ -730,7 +730,7 @@ window.HavalSplash = (function () {
                 <div class="hv-range-widget-ciclo">
                   <div class="hv-range-burn-hero">
                     <div class="hero-main">
-                      <strong>{{ wg.rangeBurnFull100 }}</strong>
+                      <strong>{{ wg.rangeBurnForecast }}</strong>
                       <span class="hero-unit">{{ wg.rangeBurnUnitLo }} EV / carga</span>
                       <sc-if value="{{ wg.rangeBurnHasDiffBadge }}" hint-placeholder-val="{{ false }}"><b class="diff-badge {{ wg.rangeBurnDiffAvgClass }}">{{ wg.rangeBurnDiffAvg }}</b></sc-if>
                     </div>
@@ -746,8 +746,7 @@ window.HavalSplash = (function () {
                       <span class="hero-remaining">ainda ~{{ wg.rangeBurnRemaining }} {{ wg.rangeBurnUnitLo }} EV</span>
                     </div>
                     <div class="hero-comps">
-                      <div class="comp"><small>esta carga @100%</small><strong>{{ wg.rangeBurnFull100 }} <span>{{ wg.rangeBurnUnitLo }}</span></strong></div>
-                      <div class="comp"><small>suas cargas</small><strong>~{{ wg.rangeBurnHistFull100 }} <span>{{ wg.rangeBurnUnitLo }}</span></strong></div>
+                      <div class="comp"><small>histórico por carga</small><strong>~{{ wg.rangeBurnHistFull100 }} <span>{{ wg.rangeBurnUnitLo }}</span></strong></div>
                     </div>
                   </div>
                   <div class="hv-range-burn-chart">
@@ -2364,7 +2363,7 @@ window.HavalSplash = (function () {
             <sc-if value="{{ focusedRangeBurnHasChart }}" hint-placeholder-val="{{ false }}">
               <div class="hv-range-burn-hero">
                 <div class="hero-main">
-                  <strong>{{ focusedRangeBurnFull100 }}</strong>
+                  <strong>{{ focusedRangeBurnForecast }}</strong>
                   <span class="hero-unit">{{ focusedRangeBurnUnitLo }} EV / carga</span>
                   <sc-if value="{{ focusedRangeBurnHasDiffBadge }}" hint-placeholder-val="{{ false }}"><b class="diff-badge {{ focusedRangeBurnDiffAvgClass }}">{{ focusedRangeBurnDiffAvg }}</b></sc-if>
                 </div>
@@ -2394,11 +2393,7 @@ window.HavalSplash = (function () {
                 </div>
                 <div class="hero-comps">
                   <div class="comp">
-                    <small>esta carga @100%</small>
-                    <strong>{{ focusedRangeBurnFull100 }} <span>{{ focusedRangeBurnUnitLo }}</span></strong>
-                  </div>
-                  <div class="comp">
-                    <small>suas cargas</small>
+                    <small>histórico por carga</small>
                     <strong>~{{ focusedRangeBurnHistFull100 }} <span>{{ focusedRangeBurnUnitLo }}</span></strong>
                   </div>
                 </div>
@@ -9155,7 +9150,7 @@ window.HavalSplash = (function () {
     .hv-range-burn-hero .hero-rate b { font-variant-numeric:tabular-nums; font-size:15px; }
     .hv-range-burn-hero .hero-remaining { color:var(--hv-text-primary); font-weight:500; white-space:nowrap; }
     /* Mockup C3d: two columns with a hairline, not boxed cards. */
-    .hv-range-burn-hero .hero-comps { display:grid; grid-template-columns:1fr 1fr; gap:0; min-width:0; margin:0 16px; padding:2px 0 1px; }
+    .hv-range-burn-hero .hero-comps { display:grid; grid-template-columns:1fr; gap:0; min-width:0; margin:0 16px; padding:2px 0 1px; }
     .hv-range-burn-hero .comp { min-width:0; display:flex; flex-direction:column; align-items:center; gap:0; padding:0 14px; border:0; border-radius:0; background:transparent; }
     .hv-range-burn-hero .comp + .comp { padding:0 14px; border-left:1px solid var(--rb-rule); }
     .hv-range-burn-hero .comp small { font:600 13px/1.1 var(--hv-font); color:var(--hv-text-primary); letter-spacing:0; }
@@ -51583,15 +51578,9 @@ class Component extends DCLogic {
     const histKwh100 = totalHistEvKm > 0.5 && totalHistSocUsed > 0
       ? (packKwh * totalHistSocUsed / totalHistEvKm)
       : NaN;
-    // Badge: this charge's full-battery equivalent vs historical full-battery habit.
-    const diffAvg = isFinite(full100EqKm) && isFinite(allTimeAvg100) && allTimeAvg100 > 0
-      ? (full100EqKm / allTimeAvg100 - 1) : NaN;
-    const diffAvgText = isFinite(diffAvg) ? (pct(diffAvg) + ' vs suas cargas') : '';
-    const diffAvgClass = !isFinite(diffAvg) ? 'neutral' : (diffAvg >= 0 ? 'better' : (diffAvg >= -0.1 ? 'under' : 'alert'));
-
     // Remaining follows the Autonomia reference. History: all-time km per
     // full charge, applied to the SOC still in the pack. Off: the car's
-    // current EV range. This charge's burn stays on the solid line and the @100%.
+    // current EV range. The headline is km already driven plus that remaining.
     const sourceMode = this._rangeSourceMode || 'oem';
     const useHistRef = sourceMode === 'hist' || sourceMode === 'alt';
     let carRemain = NaN;
@@ -51618,7 +51607,13 @@ class Component extends DCLogic {
     const forecastEnd = fin(forecast.forecastEnd) ? forecast.forecastEnd
       : (fin(full100EqKm) && full100EqKm > xNow ? full100EqKm : NaN);
     const ref0 = fin(forecast.ref0) ? forecast.ref0 : NaN;
-    const refLegend = useHistRef ? 'Sua média' : 'Veículo';
+    const refLegend = useHistRef ? 'Histórico por carga' : 'Veículo';
+    const histFromStart = isFinite(allTimeAvg100) && allTimeAvg100 > 0
+      ? allTimeAvg100 * (fin(soc0) && soc0 > 0 ? soc0 / 100 : 1) : NaN;
+    const diffAvg = isFinite(forecastEnd) && isFinite(histFromStart) && histFromStart > 0
+      ? (forecastEnd / histFromStart - 1) : NaN;
+    const diffAvgText = isFinite(diffAvg) ? (pct(diffAvg) + ' vs histórico por carga') : '';
+    const diffAvgClass = !isFinite(diffAvg) ? 'neutral' : (diffAvg >= 0 ? 'better' : (diffAvg >= -0.1 ? 'under' : 'alert'));
 
     // Chart: X = EV km. The right edge is where the selected reference hits empty.
     const W = 600;
@@ -51731,7 +51726,6 @@ class Component extends DCLogic {
       rangeBurnSoc0Fill: batFill(soc0),
       rangeBurnSocNowFill: batFill(lastSoc),
       rangeBurnDriven: cur ? fmt(cur.evKm) : '—',
-      rangeBurnFull100: fmt(full100EqKm),
       rangeBurnForecast: fmt(forecastEnd),
       rangeBurnRemaining: fmt(remainKm),
       rangeBurnHistFull100: fmt(allTimeAvg100),
