@@ -53,7 +53,8 @@ assert.ok(method('_rangeBurnSeries').includes('plotPts') && method('_rangeBurnSe
 assert.ok(html.includes('hv-range-burn-hero') && html.includes('focusedRangeBurnKwh100') && html.includes('focusedRangeBurnFull100'), 'C3 hero and kWh/100 are in the popup');
 assert.ok(html.includes('{{ focusedRangeBurnFull100 }}</strong>') && html.includes('EV / carga'), 'planned C3 hero is the @100% equivalent, not current EV km');
 assert.ok(html.includes('focusedRangeBurnHistFull100') && html.includes('focusedRangeBurnRemaining') && html.includes('class="hv-rb-hyb"') && html.includes('height="240"'), 'hybrid stretch is a column between the chart horizontal lines');
-assert.ok(html.includes('Bateria real') && html.includes('Sua média') && !html.includes('>SOC</span>'), 'chart legend uses driver language, not SOC');
+assert.ok(html.includes('Bateria real') && method('_rangeBurnView').includes("'Sua média'") && method('_rangeBurnView').includes("'Veículo'") && html.includes('rangeBurnRefLegend') && !html.includes('>SOC</span>'), 'chart legend uses driver language, not SOC');
+assert.ok(method('_rangeBurnView').includes('this._rangeBurnForecast(') && method('_rangeBurnForecast').includes('allTimeAvg100') && method('_rangeBurnForecast').includes('carRemain') && html.includes('rangeBurnForecast') && html.includes('rangeBurnRemaining'), 'remaining follows all-time history or the car estimate, and this charge stays on the @100% figure');
 assert.ok(!html.includes('focusedRangeBurnVLineRefPath'), 'clean chart has no unexplained vertical reference line');
 assert.ok(html.includes('focusedRangeBurnUnitLo') && /diff-badge\.better[^{]*\{[^}]*background:\s*#22c55e/.test(html), 'C3 unit casing and solid badge match the mockup');
 assert.ok(/kind: 'ev', flex: Math\.max\(evKm/.test(html), 'mix bar aggregates to EV|híbrido totals');

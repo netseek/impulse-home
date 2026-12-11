@@ -29,7 +29,7 @@ vehicle `READY` state where relevant, and a pending state in the UI.
 | Modes | Selected mode-state keys are consumed; the native allow-list owns the supported body commands | A browser selection is local preview state; a native selection is only pending until the car sends a state update | Browser cards say `LOCAL PREVIEW · not a vehicle setting`. Android mode writes require `READY` plus the installed `TelemetryBridge.setCarData`; otherwise the controls are disabled and no bridge call is made. |
 | Graphs | Battery voltage and current, fuel consumption and selected aggregate consumption signals from `carTelemetry` | `_graphDemoValue()` produces animated desktop fallback curves; derived EV consumption is an estimate from pack power and speed | Every fallback readout says `DEMO · SIMULATED`; it is not vehicle history. |
 | Power | SOC, range, fuel level and `haval.power.flow` when published | `CAR_POWER_DEMO_PACKED` and the graph fallback animate when no bus signal exists | The source badge says `DEMO · SIMULATED · NOT VEHICLE` for the fallback, compact cards included. See [power-flow](../features/power-flow.md). |
-| Climate | The `car.hvac.*` keys (power, fan speed, driver and passenger temperature, AUTO, A/C, SYNC, air-cycle, blower mode, defrost, comfort curve) are read and written through the bridge by way of Impulse. The outside temperature is `car.basic.outside_temp`. The four-day forecast and an outdoor PM2.5 figure come from Open-Meteo (the PM2.5 tile labels its source) | The desktop browser has no bridge and shows persisted local preview values. The forecast is the only part that needs the network | A value that has not arrived is shown as unavailable, never as an invented temperature. Writes are debounced (about 320 ms) before they are sent; the card follows the values the car publishes. |
+| Climate | The `car.hvac.*` keys (power, fan speed, driver and passenger temperature, AUTO, A/C, SYNC, air-cycle, blower mode, defrost, comfort curve) are read and written through the bridge by way of Impulse. The outside temperature is `car.basic.outside_temp`. The four-day forecast, the next hours (temperature, sky, rain chance), feels-like, today's UV and an outdoor PM2.5 figure come from Open-Meteo (the PM2.5 tile labels its source) | The desktop browser has no bridge and shows persisted local preview values. The forecast is the only part that needs the network | A value that has not arrived is shown as unavailable, never as an invented temperature. Writes are debounced (about 320 ms) before they are sent; the card follows the values the car publishes. |
 | Energy (type `consumption`) | NOW: `instant_fuel_consumption` (vehicle) and pack kW. TRIP and HISTORY: trips recorded on the head unit by `TripRecorder`, read through `window.TripBridge` | The electric NOW figure is derived (pack kW divided by speed) and labelled `· EST`. A desktop without `TripBridge` shows `DEMO · SIMULATED · NOT VEHICLE` data | Trip and history figures are the viewer's own recording, labelled `RECORDED` / `RECORDING`, never presented as the car's trip computer. No trip yet reads `NO TRIP YET`; a trip that burned under 0.05 L shows no km/L. See [energy-workspace](../features/energy-workspace.md). |
 
 ## Climate and weather
@@ -41,7 +41,10 @@ that state moves on its own. The outside temperature is a vehicle signal (`car.b
 an outdoor PM2.5 figure are the external dependency: they come from
 [Open-Meteo](https://open-meteo.com/), the request carries only a position rounded to two decimals
 (about 1 km) and no key, and the manifest requests `INTERNET` and the location permissions for it.
-Nothing else about the car or the driver is part of that request.
+Nothing else about the car or the driver is part of that request. The wide climate popup adds the
+next five hours under the days: temperature and sky on the first line, the hour under a short rule,
+plus feels-like and today's UV. Precipitation probability is drops before the sky icon once it
+reaches 20% (one drop low, two medium from 40%, three high from 70%). Those fields ride the same request.
 
 ## What leaves the head unit
 
@@ -51,7 +54,7 @@ weather and place-name requests are not made, and no route is recorded.
 
 | Request | To | What it carries |
 |---|---|---|
-| Weather forecast and outdoor PM2.5 | `api.open-meteo.com`, `air-quality-api.open-meteo.com` | The position **rounded to two decimals** (about 1 km). Refreshed on a time limit, and again when the position moves by more than about 5 km. |
+| Weather forecast (days, next hours, feels-like, UV) and outdoor PM2.5 | `api.open-meteo.com`, `air-quality-api.open-meteo.com` | The position **rounded to two decimals** (about 1 km). Refreshed on a time limit, and again when the position moves by more than about 5 km. |
 | Place names for trips and the navigation card | `nominatim.openstreetmap.org` (OpenStreetMap) | The **precise position** (six decimals) of the trip ends and of the idle card, with an identifying `User-Agent`. At most one request a second for the whole process; for the idle card, only after the car has moved at least about 120 m. |
 | Trip map snapshots and the interactive map | `tile.openstreetmap.org` | The coordinates of the map tiles that cover the route, which reveal the area. Tiles are cached for 30 days; no bulk prefetch. |
 

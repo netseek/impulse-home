@@ -753,9 +753,9 @@ window.HavalSplash = (function () {
                   <div class="hv-range-burn-chart">
                     <div class="hv-range-burn-y"><span>{{ wg.rangeBurnYMax }}</span><span>{{ wg.rangeBurnYMid }}</span><span>0%</span></div>
                     <svg viewBox="0 0 600 240" preserveAspectRatio="none" aria-hidden="true"><path class="hv-rb-grid" d="M 0 120 H 600 M 0 239.5 H 600"></path><sc-for list="{{ wg.rangeBurnHybBands }}" as="hb" hint-placeholder-count="0"><rect class="hv-rb-hyb" x="{{ hb.x }}" y="0" width="{{ hb.w }}" height="240"></rect></sc-for><path class="hv-rb-area" d="{{ wg.rangeBurnSocArea }}"></path><path class="hv-rb-f0 ref" d="{{ wg.rangeBurnRef0Path }}"></path><path class="hv-rb-soc" d="{{ wg.rangeBurnSocPath }}"></path><path class="hv-rb-extrap" d="{{ wg.rangeBurnExtrapPath }}"></path><circle class="hv-rb-estimate" cx="598" cy="238" r="4"></circle></svg>
-                    <div class="hv-range-burn-x"><span>0</span><span>{{ wg.rangeBurnDriven }} {{ wg.rangeBurnUnitLo }}</span><span>{{ wg.rangeBurnFull100 }} {{ wg.rangeBurnUnitLo }} estimados</span></div>
+                    <div class="hv-range-burn-x"><span>0</span><span>{{ wg.rangeBurnDriven }} {{ wg.rangeBurnUnitLo }}</span><span>{{ wg.rangeBurnForecast }} {{ wg.rangeBurnUnitLo }} estimados</span></div>
                   </div>
-                  <div class="hv-range-burn-legend"><span class="soc"><i></i>Bateria real</span><span class="hist"><i></i>Sua média</span><sc-if value="{{ wg.rangeBurnHasMix }}" hint-placeholder-val="{{ false }}"><span class="motor"><i></i>Trecho híbrido</span></sc-if></div>
+                  <div class="hv-range-burn-legend"><span class="soc"><i></i>Bateria real</span><span class="hist"><i></i>{{ wg.rangeBurnRefLegend }}</span><sc-if value="{{ wg.rangeBurnHasMix }}" hint-placeholder-val="{{ false }}"><span class="motor"><i></i>Trecho híbrido</span></sc-if></div>
                 </div>
               </sc-if>
               <sc-if value="{{ wg.rangeIs2x2 }}" hint-placeholder-val="{{ false }}">
@@ -2308,9 +2308,9 @@ window.HavalSplash = (function () {
             <div class="hv-range-burn-chart">
               <div class="hv-range-burn-y"><span>{{ focusedRangeBurnYMax }}</span><span>{{ focusedRangeBurnYMid }}</span><span>0%</span></div>
               <svg viewBox="0 0 600 240" preserveAspectRatio="none" role="img" aria-label="Gráfico do ciclo elétrico"><path class="hv-rb-grid" d="M 0 120 H 600 M 0 239.5 H 600"></path><sc-for list="{{ focusedRangeBurnHybBands }}" as="hb" hint-placeholder-count="0"><rect class="hv-rb-hyb" x="{{ hb.x }}" y="0" width="{{ hb.w }}" height="240"></rect></sc-for><path class="hv-rb-area" d="{{ focusedRangeBurnSocArea }}"></path><path class="hv-rb-f0 ref" d="{{ focusedRangeBurnRef0Path }}"></path><path class="hv-rb-soc" d="{{ focusedRangeBurnSocPath }}"></path><path class="hv-rb-extrap" d="{{ focusedRangeBurnExtrapPath }}"></path><circle class="hv-rb-estimate" cx="598" cy="238" r="4"></circle></svg>
-              <div class="hv-range-burn-x"><span>0</span><span>{{ focusedRangeBurnDriven }} {{ focusedRangeBurnUnitLo }}</span><span>{{ focusedRangeBurnFull100 }} {{ focusedRangeBurnUnitLo }} estimados</span></div>
+              <div class="hv-range-burn-x"><span>0</span><span>{{ focusedRangeBurnDriven }} {{ focusedRangeBurnUnitLo }}</span><span>{{ focusedRangeBurnForecast }} {{ focusedRangeBurnUnitLo }} estimados</span></div>
             </div>
-            <div class="hv-range-burn-legend"><span class="soc"><i></i>Bateria real</span><span class="hist"><i></i>Sua média</span><sc-if value="{{ focusedRangeBurnHasMix }}" hint-placeholder-val="{{ false }}"><span class="motor"><i></i>Trecho híbrido</span></sc-if></div>
+            <div class="hv-range-burn-legend"><span class="soc"><i></i>Bateria real</span><span class="hist"><i></i>{{ focusedRangeBurnRefLegend }}</span><sc-if value="{{ focusedRangeBurnHasMix }}" hint-placeholder-val="{{ false }}"><span class="motor"><i></i>Trecho híbrido</span></sc-if></div>
           </div>
         </sc-if>
         <sc-if value="{{ focusedRangeShowGauges }}" hint-placeholder-val="{{ true }}">
@@ -2416,11 +2416,11 @@ window.HavalSplash = (function () {
                   <path class="hv-rb-extrap" d="{{ focusedRangeBurnExtrapPath }}"></path>
                   <circle class="hv-rb-estimate" cx="598" cy="238" r="4"></circle>
                 </svg>
-                <div class="hv-range-burn-x"><span>0</span><span>{{ focusedRangeBurnDriven }} {{ focusedRangeBurnUnitLo }}</span><span>{{ focusedRangeBurnFull100 }} {{ focusedRangeBurnUnitLo }} estimados</span></div>
+                <div class="hv-range-burn-x"><span>0</span><span>{{ focusedRangeBurnDriven }} {{ focusedRangeBurnUnitLo }}</span><span>{{ focusedRangeBurnForecast }} {{ focusedRangeBurnUnitLo }} estimados</span></div>
               </div>
               <div class="hv-range-burn-legend">
                 <span class="soc"><i></i>Bateria real</span>
-                <span class="hist"><i></i>Sua média</span>
+                <span class="hist"><i></i>{{ focusedRangeBurnRefLegend }}</span>
                 <sc-if value="{{ focusedRangeBurnHasMix }}" hint-placeholder-val="{{ false }}">
                   <span class="motor"><i></i>Trecho híbrido</span>
                 </sc-if>
@@ -7919,6 +7919,17 @@ window.HavalSplash = (function () {
     .hv-clim-wxsum { display: flex; flex-direction: column; gap: 3px; font: 600 18px/1.1 var(--hv-font); color: var(--hv-text-secondary); white-space: nowrap; }
     .hv-clim-hourly:empty { display: none; }
     .hv-clim-fday.on .hv-clim-fday-temp { font-weight: 600; opacity: 1; }
+    /* Next five hours: sky and temperature on the first line, the hour under a short rule.
+       Precipitation, from 20%, is drops before the sky: one low, two medium, three high. */
+    .hv-clim-hourly { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; }
+    .hv-clim-hourly:empty { display: none; }
+    .hv-clim-wxsum { display: flex; flex-direction: column; gap: 3px; flex: none; font: 600 18px/1.15 var(--hv-font); color: var(--hv-text-secondary); white-space: nowrap; }
+    .hv-clim-hour { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+    .hv-clim-hour-main { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .hv-clim-hour .hv-clim-fday-icon { width: 20px; height: 20px; }
+    .hv-clim-hour-sep { display: block; width: 18px; height: 1px; background: currentColor; opacity: .35; border-radius: 1px; }
+    .hv-clim-pops { display: flex; align-items: flex-end; gap: 1px; height: 15px; color: #63b7ff; flex: none; }
+    .hv-clim-pops svg { width: 8px; height: 14px; fill: currentColor; display: block; }
     .hv-clim-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; align-content: start; }
     .hv-clim-airtoggles { display: flex; align-items: center; justify-content: flex-start; gap: 28px; min-height: 58px; }
     .hv-clim-airtoggles .hv-clim-ib { min-width: 86px; }
@@ -45613,22 +45624,7 @@ class Component extends DCLogic {
       }
       const hrContainer = root.querySelector('[data-cv="hourly"]');
       if (hrContainer) {
-        let hHtml = '';
-        if (wx && Array.isArray(wx.hours) && wx.hours.length) {
-          const bits = [];
-          if (wx.feels != null) bits.push('<span>Sensação ' + wx.feels + '°</span>');
-          if (wx.uv != null) bits.push('<span>UV ' + wx.uv + (wx.uv >= 8 ? ' muito alto' : (wx.uv >= 6 ? ' alto' : (wx.uv >= 3 ? ' moderado' : ' baixo'))) + '</span>');
-          hHtml += bits.length ? '<div class="hv-clim-wxsum">' + bits.join('') + '</div>' : '';
-          wx.hours.slice(0, 4).forEach((x) => {
-            const ic = this._weatherIconFor(x.code);
-            hHtml += '<div class="hv-clim-hour"><span class="hv-clim-fday-name">' + x.h + '</span>'
-              + '<i class="hv-clim-fday-icon' + (ic ? '' : ' none') + '"'
-              + (ic ? ' style="-webkit-mask-image:url(./assets/ui/icons/weather/' + ic + '.png);mask-image:url(./assets/ui/icons/weather/' + ic + '.png)"' : '') + '></i>'
-              + '<span class="hv-clim-fday-temp">' + x.t + '°</span>'
-              + (x.p != null && x.p >= 20 ? '<span class="hv-clim-fday-rain">' + x.p + '%</span>' : '')
-              + '</div>';
-          });
-        }
+        const hHtml = this._climHourlyHtml(wx);
         if (hrContainer.innerHTML !== hHtml) hrContainer.innerHTML = hHtml;
       }
       root.querySelectorAll('[data-cp]').forEach((n) => {
@@ -45925,6 +45921,53 @@ class Component extends DCLogic {
     }, true);
   }
 
+  /**
+   * Precipitation chance as drops before the sky icon. Under 20% draws nothing.
+   * One drop is low (20–39), two is medium (40–69), three is high (70+).
+   */
+  _climRainMark(p) {
+    if (p == null || !isFinite(p) || p < 20) return '';
+    const n = p >= 70 ? 3 : (p >= 40 ? 2 : 1);
+    const level = n === 3 ? 'high' : (n === 2 ? 'mid' : 'low');
+    const label = n === 3 ? 'chuva alta' : (n === 2 ? 'chuva média' : 'chuva baixa');
+    const drop = '<svg viewBox="0 0 12 16" width="8" height="14" aria-hidden="true"><path d="M6 1.2C6 1.2 1 7.2 1 10.2a5 5 0 0 0 10 0C11 7.2 6 1.2 6 1.2z"/></svg>';
+    let drops = '';
+    for (let i = 0; i < n; i++) drops += drop;
+    return '<span class="hv-clim-pops ' + level + '" title="' + label + '" aria-label="' + label + '">' + drops + '</span>';
+  }
+
+  /**
+   * Wide-popup hour strip. Drops, sky and temperature share the top line; the
+   * hour sits under a short rule. Five hours, from the six the forecast keeps.
+   */
+  _climHourlyHtml(wx) {
+    if (!wx || !Array.isArray(wx.hours) || !wx.hours.length) return '';
+    let hHtml = '';
+    const bits = [];
+    if (wx.feels != null && isFinite(wx.feels)) bits.push('<span>Sensação ' + wx.feels + '°</span>');
+    if (wx.uv != null && isFinite(wx.uv)) {
+      const uvWord = wx.uv >= 8 ? ' muito alto' : (wx.uv >= 6 ? ' alto' : (wx.uv >= 3 ? ' moderado' : ' baixo'));
+      bits.push('<span>UV ' + wx.uv + uvWord + '</span>');
+    }
+    if (bits.length) hHtml += '<div class="hv-clim-wxsum">' + bits.join('') + '</div>';
+    const nHours = Math.min(wx.hours.length, 5);
+    for (let i = 0; i < nHours; i++) {
+      const x = wx.hours[i];
+      const ic = this._weatherIconFor(x.code);
+      hHtml += '<div class="hv-clim-hour">'
+        + '<span class="hv-clim-hour-main">'
+        + this._climRainMark(x.p)
+        + '<i class="hv-clim-fday-icon' + (ic ? '' : ' none') + '"'
+        + (ic ? ' style="-webkit-mask-image:url(./assets/ui/icons/weather/' + ic + '.png);mask-image:url(./assets/ui/icons/weather/' + ic + '.png)"' : '') + '></i>'
+        + '<span class="hv-clim-fday-temp">' + (x.t != null && isFinite(x.t) ? x.t + '°' : '—') + '</span>'
+        + '</span>'
+        + '<i class="hv-clim-hour-sep"></i>'
+        + '<span class="hv-clim-fday-name">' + x.h + '</span>'
+        + '</div>';
+    }
+    return hHtml;
+  }
+
   // ── Weather, for the AR CONDICIONADO rail card ──────────────────────────
   //
   // Open-Meteo: no key, CORS-open, and it answers with WMO codes. The car
@@ -46006,9 +46049,9 @@ class Component extends DCLogic {
       const hh = j.hourly;
       if (hh && Array.isArray(hh.time) && j.current.time) {
         const nowKey = String(j.current.time).slice(0, 13);
-        let at = hh.time.findIndex((x) => String(x).slice(0, 13) >= nowKey);
-        if (at >= 0) at += 1;
-        for (let i = at; at >= 0 && i < hh.time.length && hours.length < 6; i++) {
+        let atHour = hh.time.findIndex((x) => String(x).slice(0, 13) >= nowKey);
+        if (atHour >= 0) atHour += 1;
+        for (let i = atHour; atHour >= 0 && i < hh.time.length && hours.length < 6; i++) {
           hours.push({
             h: String(hh.time[i]).slice(11, 13) + 'h',
             code: Number(hh.weather_code ? hh.weather_code[i] : NaN),
@@ -51424,14 +51467,49 @@ class Component extends DCLogic {
   }
 
   /**
+   * Remaining EV km from the selected reference. History uses the all-time
+   * km per full charge times the SOC still in the pack. The car reference
+   * uses the remaining kilometres the car is quoting now. The dashed line
+   * is that same rate drawn from the start of the charge. This charge's own
+   * burn is not an input: actuals stay on the solid line.
+   * Pure: no `this`, so the node suite can run it on fixtures.
+   */
+  _rangeBurnForecast(o) {
+    const fin = (v) => v != null && typeof v === 'number' && isFinite(v);
+    const y = fin(o.yNow) ? Math.max(0, o.yNow) : NaN;
+    const x = fin(o.xNow) ? Math.max(0, o.xNow) : 0;
+    const share = fin(y) ? y / 100 : NaN;
+    const socShare = fin(o.soc0) && o.soc0 > 0 ? o.soc0 / 100 : NaN;
+    let remain = NaN;
+    let refFull = NaN;
+    if (o.useHist) {
+      if (fin(o.allTimeAvg100) && o.allTimeAvg100 > 0 && fin(share)) {
+        refFull = o.allTimeAvg100;
+        remain = share * refFull;
+      } else if (fin(o.hist0) && o.hist0 > 0 && fin(socShare) && fin(share)) {
+        refFull = o.hist0 / socShare;
+        remain = share * refFull;
+      }
+    } else if (fin(o.carRemain) && o.carRemain >= 0) {
+      remain = o.carRemain;
+      refFull = fin(share) && share > 0.01 ? o.carRemain / share : NaN;
+    } else if (fin(o.oem0) && o.oem0 > 0 && fin(socShare) && fin(share)) {
+      refFull = o.oem0 / socShare;
+      remain = share * refFull;
+    }
+    const ref0 = fin(refFull) && fin(socShare) ? refFull * socShare : (fin(refFull) ? refFull : NaN);
+    const forecastEnd = fin(remain) ? x + Math.max(0, remain) : NaN;
+    return { remainKm: remain, forecastEnd: forecastEnd, ref0: ref0 };
+  }
+
+  /**
    * The expanded range popup's forecast check. Y is battery %. X is EV km
-   * since the cycle began — the same unit as the two diagonals, which run
-   * from (0, soc0) to each starting forecast's empty point. Hybrid kilometres
-   * are a column between the 100% and 0% lines. A recharge while the engine is on is a step
-   * at the current EV km, and a lighter diagonal from there uses the car's
-   * range at that moment. The rate and the tendência count SOC that was
-   * spent, so a recharge does not shrink the denominator. Above a diagonal
-   * = lasting longer than that forecast. SVG in a fixed 600×240 box.
+   * since the cycle began. The solid line is this charge. The extrapolation
+   * and "ainda" follow `_rangeBurnForecast`: all-time history when that
+   * reference is on, otherwise the car's current EV range. Hybrid kilometres
+   * are a column between the 100% and 0% lines. The @100% figure counts SOC
+   * that was spent, so a recharge does not shrink the denominator.
+   * SVG in a fixed 600×240 box.
    */
   _rangeBurnView(now) {
     const unitKey = this._rangeDistanceUnit();
@@ -51470,7 +51548,6 @@ class Component extends DCLogic {
     const socRange = (fin(soc0) ? Math.round(soc0) : '—') + '% → ' + (fin(lastSoc) ? Math.round(lastSoc) : '—') + '%';
     const socUsedText = Math.round(socUsed > 0 ? socUsed : 0) + '% usado';
     const burnRate = socUsed > 0 && evKm > 0 ? (evKm / socUsed) : NaN;
-    const cycleProjKm = isFinite(burnRate) && fin(yNow) ? xNow + Math.max(0, yNow) * burnRate : NaN;
     const full100EqKm = isFinite(burnRate) ? Math.round(100 * burnRate) : NaN;
 
     const spec = (typeof this._energySpec === 'function' ? this._energySpec() : null) || { evRangeKm: 170, batteryKwh: 34 };
@@ -51512,23 +51589,44 @@ class Component extends DCLogic {
     const diffAvgText = isFinite(diffAvg) ? (pct(diffAvg) + ' vs suas cargas') : '';
     const diffAvgClass = !isFinite(diffAvg) ? 'neutral' : (diffAvg >= 0 ? 'better' : (diffAvg >= -0.1 ? 'under' : 'alert'));
 
-    // One reference line: historical when that toggle is on, else vehicle.
+    // Remaining follows the Autonomia reference. History: all-time km per
+    // full charge, applied to the SOC still in the pack. Off: the car's
+    // current EV range. This charge's burn stays on the solid line and the @100%.
     const sourceMode = this._rangeSourceMode || 'oem';
     const useHistRef = sourceMode === 'hist' || sourceMode === 'alt';
-    const ref0 = cur ? (useHistRef
-      ? (fin(cur.hist0) && cur.hist0 > 0 ? cur.hist0 : (fin(allTimeAvg100) ? allTimeAvg100 * (fin(soc0) ? soc0 / 100 : 1) : NaN))
-      : (fin(cur.oem0) && cur.oem0 > 0 ? cur.oem0 : NaN)) : NaN;
-    const refLegend = useHistRef ? 'ref. histórico' : 'ref. veículo';
+    let carRemain = NaN;
+    try {
+      const at = this._carSignalAt || {};
+      const stamp = Number(at[CAR_SIGNALS.evRange]) || 0;
+      const busLive = typeof this._carBusLive === 'function' && this._carBusLive();
+      const live = this._carNumber(this._powerLive && this._powerLive.evRange);
+      if (stamp && (busLive || now - stamp <= 120000) && isFinite(live) && live >= 0) carRemain = live;
+    } catch (e) {}
+    if (!isFinite(carRemain) && cur && fin(cur.lastOem) && cur.lastOem >= 0) carRemain = cur.lastOem;
+    const forecast = this._rangeBurnForecast({
+      useHist: useHistRef,
+      soc0: soc0,
+      yNow: yNow,
+      xNow: xNow,
+      allTimeAvg100: allTimeAvg100,
+      hist0: cur && fin(cur.hist0) ? cur.hist0 : NaN,
+      carRemain: carRemain,
+      oem0: cur && fin(cur.oem0) ? cur.oem0 : NaN,
+    });
+    const remainKm = fin(forecast.remainKm) ? forecast.remainKm
+      : (isFinite(burnRate) && fin(yNow) ? Math.max(0, yNow) * burnRate : NaN);
+    const forecastEnd = fin(forecast.forecastEnd) ? forecast.forecastEnd
+      : (fin(full100EqKm) && full100EqKm > xNow ? full100EqKm : NaN);
+    const ref0 = fin(forecast.ref0) ? forecast.ref0 : NaN;
+    const refLegend = useHistRef ? 'Sua média' : 'Veículo';
 
-    // Chart: X = EV km. Hybrid stretches are vertical bands at the EV km where they happened.
+    // Chart: X = EV km. The right edge is where the selected reference hits empty.
     const W = 600;
     const H = 240;
     const yMax = 100;
     let kmMax = Math.max(10, xNow);
     series.pts.forEach((p) => { kmMax = Math.max(kmMax, p.ev); });
-    [ref0, cycleProjKm, full100EqKm].forEach((v) => { if (fin(v)) kmMax = Math.max(kmMax, v); });
-    // The planned C3 chart ends at this charge's @100% equivalent.
-    if (fin(full100EqKm) && full100EqKm > xNow) kmMax = full100EqKm;
+    if (fin(forecastEnd) && forecastEnd > xNow + 0.5) kmMax = forecastEnd;
     else kmMax = Math.max(10, Math.ceil(kmMax / 10) * 10);
     const X = (km) => (km / kmMax * W).toFixed(1);
     const Y = (v) => (H - Math.max(0, Math.min(yMax, v)) / yMax * H).toFixed(1);
@@ -51549,8 +51647,8 @@ class Component extends DCLogic {
     const diag = (f0) => (fin(soc0) && fin(f0) && f0 > 0
       ? 'M ' + X(0) + ' ' + Y(soc0) + ' L ' + X(f0) + ' ' + Y(0)
       : '');
-    const extrapPath = hasSoc && fin(full100EqKm) && full100EqKm > xNow + 0.5 && plotTip && fin(plotTip.soc) && plotTip.soc > 1
-      ? 'M ' + X(xNow) + ' ' + Y(plotTip.soc) + ' L ' + X(full100EqKm) + ' ' + Y(0)
+    const extrapPath = hasSoc && fin(forecastEnd) && forecastEnd > xNow + 0.5 && plotTip && fin(plotTip.soc) && plotTip.soc > 1
+      ? 'M ' + X(xNow) + ' ' + Y(plotTip.soc) + ' L ' + X(forecastEnd) + ' ' + Y(0)
       : '';
     const ref0Path = diag(ref0);
     const vLine = (km) => (fin(km) && km > 0 ? ('M ' + X(km) + ' 0 V ' + H) : '');
@@ -51634,7 +51732,8 @@ class Component extends DCLogic {
       rangeBurnSocNowFill: batFill(lastSoc),
       rangeBurnDriven: cur ? fmt(cur.evKm) : '—',
       rangeBurnFull100: fmt(full100EqKm),
-      rangeBurnRemaining: fmt(fin(full100EqKm) ? Math.max(0, full100EqKm - evKm) : NaN),
+      rangeBurnForecast: fmt(forecastEnd),
+      rangeBurnRemaining: fmt(remainKm),
       rangeBurnHistFull100: fmt(allTimeAvg100),
       rangeBurnHistRealKm: isFinite(avgRealCycleKm) ? fmt(avgRealCycleKm) : '—',
       rangeBurnHistSocRange: avgRealRangeText,
