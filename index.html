@@ -745,9 +745,9 @@ window.HavalSplash = (function () {
                       <span class="hero-rate"><b>{{ wg.rangeBurnKwh100 }}</b> {{ wg.rangeBurnKwhUnit }}</span>
                       <span class="hero-remaining">ainda ~{{ wg.rangeBurnRemaining }} {{ wg.rangeBurnUnitLo }} EV</span>
                     </div>
-                    <div class="hero-comps">
-                      <div class="comp"><small>histórico por carga</small><strong>~{{ wg.rangeBurnHistFull100 }} <span>{{ wg.rangeBurnUnitLo }}</span></strong></div>
-                    </div>
+                  </div>
+                  <div class="hero-comps">
+                    <div class="comp"><small>histórico por carga</small><strong>~{{ wg.rangeBurnHistFull100 }} <span>{{ wg.rangeBurnUnitLo }}</span></strong></div>
                   </div>
                   <div class="hv-range-burn-chart">
                     <div class="hv-range-burn-y"><span>{{ wg.rangeBurnYMax }}</span><span>{{ wg.rangeBurnYMid }}</span><span>0%</span></div>
@@ -914,9 +914,9 @@ window.HavalSplash = (function () {
                       <li aria-label="Elétrico"><small title="Elétrico"><svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10h6V5H6zM4 21V5q0-.825.588-1.412T6 3h6q.825 0 1.413.588T14 5v7h1.25q.725 0 1.238.513T17 13.75v4.625q0 .425.35.775t.775.35q.45 0 .788-.35t.337-.775V9H19q-.425 0-.712-.288T18 8V6h.5V4.5h1V6h1V4.5h1V6h.5v2q0 .425-.288.713T21 9h-.25v9.375q0 1.05-.763 1.838T18.126 21q-1.075 0-1.85-.788t-.775-1.837V13.75q0-.125-.062-.187t-.188-.063H14V21zm4.5-2l2.5-4H9.5v-3L7 16h1.5z"/></svg></small><b><i data-en="tripEvEco">{{ wg.consumptionTripEvEco }}</i><u data-en="tripEvEcoUnit">{{ wg.consumptionTripEvEcoUnit }}</u></b></li>
                     </ul><div class="hv-energy-via {{ wg.consumptionSplitClass }}" data-en-cls="splitClass" data-en-base="hv-energy-via" aria-label="Cidade e estrada"><i><b data-en-w="splitCityW" style="width:{{ wg.consumptionSplitCityW }}"></b></i><small data-en="splitText">{{ wg.consumptionSplitText }}</small></div>
                     <ul class="hv-energy-tkv hv-energy-tkv-sub">
-                      <li aria-label="Gasolina"><small title="Gasolina"><svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 2h3c.28 0 .53.11.71.29l2.08 2.09l.8-.79C10 3.2 10.5 3 11 3h6c.5 0 1 .2 1.41.59l1 1C19.8 5 20 5.5 20 6v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8c0-.5.2-1 .59-1.41l.79-.8L5.59 4H3zm8 3v2h6V5zm.41 6l-2-2H8v1.41l2 2v3.18l-2 2V19h1.41l2-2h3.18l2 2H18v-1.41l-2-2v-3.18l2-2V9h-1.41l-2 2zm.59 2h2v2h-2z"/></svg></small><b data-en="tripFuelL">{{ wg.consumptionTripFuelL }}</b></li>
-                      <li aria-label="Bateria"><small title="Bateria"><svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 7h11a2 2 0 0 1 2 2v.5a.5.5 0 0 0 .5.5a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5a.5.5 0 0 0-.5.5v.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m1 3v4m3-4v4"/></svg></small><b data-en="tripKwh">{{ wg.consumptionTripKwh }}</b></li>
-                      <li aria-label="Recuperado"><small title="Recuperado"><svg class="hv-en-ico regen" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m21.82 15.42l-2.5 4.33c-.49.86-1.4 1.31-2.32 1.25h-2v2l-2.5-4.5L15 14v2h2.82l-2.22-3.85l4.33-2.5l1.8 3.12c.52.77.59 1.8.09 2.65M9.21 3.06h5c.98 0 1.83.57 2.24 1.39l1 1.74l1.73-1l-2.64 4.41l-5.15.09l1.73-1l-1.41-2.45l-2.21 3.85l-4.34-2.5l1.8-3.12c.41-.83 1.26-1.41 2.25-1.41m-4.16 16.7l-2.5-4.33c-.49-.85-.42-1.87.09-2.64l1-1.73l-1.73-1l5.14.08l2.65 4.42l-1.73-1L6.56 16H11v5H7.4a2.51 2.51 0 0 1-2.35-1.24"/></svg></small><b data-en="tripKwhIn">{{ wg.consumptionTripKwhIn }}</b></li>
+                      <li aria-label="Gasolina"><small title="Gasolina"><svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 2h3c.28 0 .53.11.71.29l2.08 2.09l.8-.79C10 3.2 10.5 3 11 3h6c.5 0 1 .2 1.41.59l1 1C19.8 5 20 5.5 20 6v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8c0-.5.2-1 .59-1.41l.79-.8L5.59 4H3zm8 3v2h6V5zm.41 6l-2-2H8v1.41l2 2v3.18l-2 2V19h1.41l2-2h3.18l2 2H18v-1.41l-2-2v-3.18l2-2V9h-1.41l-2 2zm.59 2h2v2h-2z"/></svg></small><b><i data-en="tripFuelLNum">{{ wg.consumptionTripFuelLNum }}</i><u>Litros</u></b></li>
+                      <li aria-label="Bateria"><small title="Bateria"><svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 7h11a2 2 0 0 1 2 2v.5a.5.5 0 0 0 .5.5a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5a.5.5 0 0 0-.5.5v.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m1 3v4m3-4v4"/></svg></small><b><i data-en="tripKwhNum">{{ wg.consumptionTripKwhNum }}</i><u>kWh</u></b></li>
+                      <li aria-label="Recuperado"><small title="Recuperado"><svg class="hv-en-ico regen" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m21.82 15.42l-2.5 4.33c-.49.86-1.4 1.31-2.32 1.25h-2v2l-2.5-4.5L15 14v2h2.82l-2.22-3.85l4.33-2.5l1.8 3.12c.52.77.59 1.8.09 2.65M9.21 3.06h5c.98 0 1.83.57 2.24 1.39l1 1.74l1.73-1l-2.64 4.41l-5.15.09l1.73-1l-1.41-2.45l-2.21 3.85l-4.34-2.5l1.8-3.12c.41-.83 1.26-1.41 2.25-1.41m-4.16 16.7l-2.5-4.33c-.49-.85-.42-1.87.09-2.64l1-1.73l-1.73-1l5.14.08l2.65 4.42l-1.73-1L6.56 16H11v5H7.4a2.51 2.51 0 0 1-2.35-1.24"/></svg></small><b><i data-en="tripKwhInNum">{{ wg.consumptionTripKwhInNum }}</i><u>kWh</u></b></li>
                     </ul>
                   </section>
                   <section class="hv-energy-zone hv-energy-g-chart">
@@ -1819,9 +1819,62 @@ window.HavalSplash = (function () {
             <p class="hv-studio-note" lang="pt-BR">{{ recStatus }}</p>
             <div class="hv-studio-actions"><button type="button" class="{{ recToggleClass }}" onClick="{{ recToggle }}">{{ recToggleLabel }}</button></div>
             <div class="hv-studio-label">DESTINO</div>
-            <div class="hv-studio-chip-row hv-studio-half-row">
+            <div class="hv-studio-chip-row hv-rec-dests">
               <sc-for list="{{ recDestItems }}" as="rt" hint-placeholder-count="2"><button type="button" class="hv-rec-dest {{ rt.cls }}" onClick="{{ rt.onClick }}" disabled="{{ rt.disabled }}"><strong>{{ rt.label }}</strong><small>{{ rt.sub }}</small></button></sc-for>
+              <button type="button" class="hv-rec-dest hv-rec-cloud" onClick="{{ recCloudOpen }}" aria-label="{{ recCloudAria }}">
+                <span class="hv-rec-cloud-marks" aria-hidden="true">
+                  <sc-if value="{{ recCloudDriveIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24"><path d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if>
+                  <sc-if value="{{ recCloudDropIcon }}" hint-placeholder-val="{{ true }}"><svg class="hv-rec-ico" viewBox="0 0 24 24"><path d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if>
+                </span>
+                <span class="hv-rec-cloud-copy"><strong>{{ recCloudLabel }}</strong><small>{{ recCloudSub }}</small></span>
+              </button>
             </div>
+            <sc-if value="{{ recCloudShow }}" hint-placeholder-val="{{ false }}">
+              <div class="hv-rec-cloud-banner {{ recCloudWarnClass }}" lang="pt-BR" role="status">
+                <sc-if value="{{ recCloudError }}" hint-placeholder-val="{{ false }}"><div>{{ recCloudError }}</div></sc-if>
+                <sc-if value="{{ recCloudPick }}" hint-placeholder-val="{{ false }}">
+                  <div>A cópia inclui o vídeo e a telemetria. A gravação continua no destino marcado.</div>
+                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudGoogle }}">Google Drive</button><button type="button" onClick="{{ recCloudDropbox }}">Dropbox</button><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudGoogleOn }}" hint-placeholder-val="{{ false }}">
+                  <div class="hv-rec-cloud-code">{{ recCloudCode }}</div>
+                  <div>No celular, abra {{ recCloudHost }} e digite este código.</div>
+                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudDropboxOn }}" hint-placeholder-val="{{ false }}">
+                  <sc-if value="{{ recCloudQrShow }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-cloud-qr" viewBox="0 0 100 100" role="img" aria-label="Código para o celular"><rect width="100" height="100" fill="#fff"></rect><g transform="{{ recCloudQrTransform }}"><path d="{{ recCloudQr }}" fill="#000"></path></g></svg></sc-if>
+                  <div>No celular, leia o código. O Dropbox mostra um código de autorização: digite-o aqui.</div>
+                  <input class="hv-rec-cloud-entry" type="text" value="{{ recCloudPaste }}" onInput="{{ recCloudPasteInput }}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Código do Dropbox">
+                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudSubmit }}">Confirmar</button><button type="button" onClick="{{ recCloudCancel }}">Cancelar</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudWifi }}" hint-placeholder-val="{{ false }}">
+                  <div>Enviar as cópias com o carro parado nesta rede?</div>
+                  <strong>Outra rede Wi-Fi</strong>
+                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudWifiSave }}">Lembrar esta rede</button><button type="button" onClick="{{ recCloudWifiOnce }}">Só desta vez</button><button type="button" onClick="{{ recCloudWifiNever }}">Agora não</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudReady }}" hint-placeholder-val="{{ false }}">
+                  <div>{{ recCloudReadyText }}</div>
+                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudSending }}" hint-placeholder-val="{{ false }}">
+                  <div class="hv-rec-cloud-send">{{ recCloudSendText }}</div>
+                  <div class="hv-rec-space"><i class="ours hv-rec-cloud-fill" style="{{ recCloudSendStyle }}"></i></div>
+                  <div>O vídeo no carro permanece.</div>
+                </sc-if>
+                <sc-if value="{{ recCloudNowifi }}" hint-placeholder-val="{{ false }}">
+                  <div>{{ recCloudNowifiText }}</div>
+                  <div class="hv-studio-actions"><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudExpired }}" hint-placeholder-val="{{ false }}">
+                  <div>O acesso expirou. Conecte de novo para continuar a cópia.</div>
+                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudRetry }}">Conectar de novo</button><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
+                </sc-if>
+                <sc-if value="{{ recCloudFull }}" hint-placeholder-val="{{ false }}">
+                  <div>A conta está cheia. A cópia parou. As gravações continuam no carro.</div>
+                  <div class="hv-studio-actions"><button type="button" class="on" onClick="{{ recCloudOpen }}">Tentar de novo</button><button type="button" onClick="{{ recCloudDisconnect }}">Desconectar</button></div>
+                </sc-if>
+              </div>
+            </sc-if>
             <sc-if value="{{ recMoveShow }}" hint-placeholder-val="{{ false }}">
               <div class="hv-rec-move" lang="pt-BR" role="status">
                 <div class="hv-rec-move-text">{{ recMoveText }}</div>
@@ -1860,6 +1913,7 @@ window.HavalSplash = (function () {
                   <button type="button" class="hv-rec-play" onClick="{{ rc.onPlay }}" aria-label="{{ rc.playLabel }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg><span class="hv-rec-when">{{ rc.when }}</span><span class="hv-rec-live">{{ rc.live }}</span></button>
                   <span class="hv-rec-size">{{ rc.length }}</span>
                   <span class="hv-rec-size">{{ rc.size }}</span>
+                  <span class="hv-rec-cloud-mark">{{ rc.cloud }}</span>
                   <button type="button" class="hv-rec-keep {{ rc.keepClass }}" onClick="{{ rc.onKeep }}" aria-label="{{ rc.keepLabel }}" title="{{ rc.keepLabel }}">★</button>
                   <button type="button" class="hv-rec-del {{ rc.delClass }}" onClick="{{ rc.onDelete }}" aria-label="{{ rc.delAria }}">{{ rc.delLabel }}</button>
                 </div>
@@ -2045,7 +2099,8 @@ window.HavalSplash = (function () {
 </template>
 <template id="hv-focusPanelView-template">
 <section class="hv-card-focus {{ focusedCardPopupClass }}" role="dialog" aria-label="{{ focusedCardTitle }}" onTouchStart="{{ desktopSwipeStart }}" onTouchMove="{{ desktopSwipeMove }}" onTouchEnd="{{ desktopSwipeEnd }}" onTouchCancel="{{ desktopSwipeCancel }}" onMouseDown="{{ desktopSwipeStart }}" onMouseMove="{{ desktopSwipeMove }}" onMouseUp="{{ desktopSwipeEnd }}">
-    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><button type="button" class="hv-pop-x" onClick="{{ closeFocusedCard }}" aria-label="Fechar">×</button><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="6 6 88 88" aria-hidden="true"><path fill-rule="evenodd" d="m75 63.043c3.6406 1.2891 6.25 4.75 6.25 8.832 0 5.1797-4.1953 9.375-9.375 9.375s-9.375-4.1953-9.375-9.375c0-4.082 2.6094-7.543 6.25-8.832v-31.793h6.25zm-3.125 5.707c-1.7266 0-3.125 1.3984-3.125 3.125s1.3984 3.125 3.125 3.125 3.125-1.3984 3.125-3.125-1.3984-3.125-3.125-3.125z"></path><path fill-rule="evenodd" d="m71.875 6.0586c8.6289 0 15.625 6.9961 15.625 15.625v34.891c3.8594 3.9414 6.25 9.3438 6.25 15.301 0 12.082-9.793 21.875-21.875 21.875s-21.875-9.793-21.875-21.875c0-5.957 2.3906-11.359 6.25-15.301v-34.891c0-8.6289 6.9961-15.625 15.625-15.625zm0 6.25c-5.1758 0-9.375 4.1953-9.375 9.375v37.613l-1.0391 0.92969c-3.2031 2.8633-5.2109 7.0234-5.2109 11.648 0 8.6289 6.9961 15.625 15.625 15.625s15.625-6.9961 15.625-15.625c0-4.625-2.0078-8.7852-5.2109-11.648l-1.0391-0.92969v-37.613c0-5.1797-4.1992-9.375-9.375-9.375z"></path><path d="m50 18.75h-20.91l-4.3047 20.074-9.1602 12.215v30.211h9.375v-11.539h18.75v6.25h-12.5v11.539h-21.875v-38.539l6.2539-8.3359h-6.2539v-6.25h9.9727l4.6875-21.875h25.965z"></path><path d="m46.875 59.375h-21.875v-6.25h21.875z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if></sc-if></header>
+    <header class="hv-card-focus-head {{ focusedCardHeadClass }}"><button type="button" class="hv-pop-x {{ focusedSettingsBackClass }}" onClick="{{ closeFocusedCard }}" aria-label="{{ focusedCloseAria }}"><sc-if value="{{ focusedSettingsBack }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg><span>VOLTAR</span></sc-if><sc-if value="{{ focusedSettingsBackOff }}" hint-placeholder-val="{{ true }}">×</sc-if></button><span class="hv-card-focus-title">{{ focusedCardTitle }}</span><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-tabs hv-energy-headtabs" role="tablist" aria-label="Visões de consumo"><button type="button" role="tab" class="{{ focusedConsumptionTabNowClass }}" aria-selected="{{ focusedConsumptionTabNowOn }}" onClick="{{ focusedConsumptionTabNow }}">AGORA</button><button type="button" role="tab" class="{{ focusedConsumptionTabTripsClass }}" aria-selected="{{ focusedConsumptionTabTripsOn }}" onClick="{{ focusedConsumptionTabTrips }}">VIAGENS</button><button type="button" role="tab" class="{{ focusedConsumptionTabHistoryClass }}" aria-selected="{{ focusedConsumptionTabHistoryOn }}" onClick="{{ focusedConsumptionTabHistory }}">HISTÓRICO</button></div><button type="button" class="hv-energy-gear {{ focusedConsumptionSettingsClass }}" onClick="{{ focusedConsumptionSettingsToggle }}" aria-label="Configurações de consumo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsRange }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-energy-gear {{ focusedRangeSettingsClass }}" onClick="{{ focusedRangeSettingsToggle }}" aria-label="Configurações de autonomia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button></sc-if><sc-if value="{{ focusedCardIsClimate }}" hint-placeholder-val="{{ false }}"><div class="hv-clim hv-clim-headx"><span class="cap meta"><span class="hv-clim-tq" title="Dentro"><svg viewBox="6 6 88 88" aria-hidden="true"><path fill-rule="evenodd" d="m75 63.043c3.6406 1.2891 6.25 4.75 6.25 8.832 0 5.1797-4.1953 9.375-9.375 9.375s-9.375-4.1953-9.375-9.375c0-4.082 2.6094-7.543 6.25-8.832v-31.793h6.25zm-3.125 5.707c-1.7266 0-3.125 1.3984-3.125 3.125s1.3984 3.125 3.125 3.125 3.125-1.3984 3.125-3.125-1.3984-3.125-3.125-3.125z"></path><path fill-rule="evenodd" d="m71.875 6.0586c8.6289 0 15.625 6.9961 15.625 15.625v34.891c3.8594 3.9414 6.25 9.3438 6.25 15.301 0 12.082-9.793 21.875-21.875 21.875s-21.875-9.793-21.875-21.875c0-5.957 2.3906-11.359 6.25-15.301v-34.891c0-8.6289 6.9961-15.625 15.625-15.625zm0 6.25c-5.1758 0-9.375 4.1953-9.375 9.375v37.613l-1.0391 0.92969c-3.2031 2.8633-5.2109 7.0234-5.2109 11.648 0 8.6289 6.9961 15.625 15.625 15.625s15.625-6.9961 15.625-15.625c0-4.625-2.0078-8.7852-5.2109-11.648l-1.0391-0.92969v-37.613c0-5.1797-4.1992-9.375-9.375-9.375z"></path><path d="m50 18.75h-20.91l-4.3047 20.074-9.1602 12.215v30.211h9.375v-11.539h18.75v6.25h-12.5v11.539h-21.875v-38.539l6.2539-8.3359h-6.2539v-6.25h9.9727l4.6875-21.875h25.965z"></path><path d="m46.875 59.375h-21.875v-6.25h21.875z"></path></svg></span><b data-cv="inside">—</b><span class="hv-clim-tq" title="Fora"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"></path></svg></span><b data-cv="outside">—</b> · <span data-cv="mode"></span></span></div></sc-if><sc-if value="{{ focusedCardIsConsumption }}" hint-placeholder-val="{{ false }}"><span class="hv-head-spacer"></span><sc-if value="{{ focusedConsumptionHeadDetail }}" hint-placeholder-val="{{ false }}"><div class="hv-energy-bartitle hv-energy-headtitle"><strong>{{ focusedConsumptionDetailTitle }}</strong><small data-en-live="{{ focusedConsumptionDetailLiveMeta }}">{{ focusedConsumptionDetailMeta }}</small></div></sc-if></sc-if></header>
+    <span class="hv-card-focus-badge {{ focusedCardBadgeClass }}">{{ focusedCardBadge }}</span>
         <sc-if value="{{ focusedConsumptionSettingsOpen }}" hint-placeholder-val="{{ false }}">
           <div class="hv-energy-settings slim-scrollbar" role="dialog" aria-label="Configurações de consumo">
             <section class="hv-energy-set-tall">
@@ -2189,7 +2244,7 @@ window.HavalSplash = (function () {
                 <li title="Distância da viagem"><svg class="hv-en-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.5 8.11c-.89 0-1.61-.72-1.61-1.61A1.61 1.61 0 0 1 6.5 4.89c.89 0 1.61.72 1.61 1.61A1.61 1.61 0 0 1 6.5 8.11M6.5 2C4 2 2 4 2 6.5c0 3.37 4.5 8.36 4.5 8.36S11 9.87 11 6.5C11 4 9 2 6.5 2m11 6.11a1.61 1.61 0 0 1-1.61-1.61a1.609 1.609 0 1 1 3.22 0a1.61 1.61 0 0 1-1.61 1.61m0-6.11C15 2 13 4 13 6.5c0 3.37 4.5 8.36 4.5 8.36S22 9.87 22 6.5C22 4 20 2 17.5 2m0 14c-1.27 0-2.4.8-2.82 2H9.32a3 3 0 0 0-3.82-1.83A3.003 3.003 0 0 0 3.66 20a3.017 3.017 0 0 0 3.84 1.83c.85-.3 1.5-.98 1.82-1.83h5.37c.55 1.56 2.27 2.38 3.81 1.83A3 3 0 0 0 20.35 18c-.43-1.2-1.57-2-2.85-2m0 4.5A1.5 1.5 0 0 1 16 19a1.5 1.5 0 0 1 1.5-1.5A1.5 1.5 0 0 1 19 19a1.5 1.5 0 0 1-1.5 1.5"/></svg><b><i data-en="tripKmValue">{{ focusedConsumptionTripKmValue }}</i><u>km</u></b></li>
                 <li title="Consumo de combustível da viagem"><svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18 10a1 1 0 0 1-1-1a1 1 0 0 1 1-1a1 1 0 0 1 1 1a1 1 0 0 1-1 1m-6 0H6V5h6m7.77 2.23l.01-.01l-3.72-3.72L15 4.56l2.11 2.11C16.17 7 15.5 7.93 15.5 9a2.5 2.5 0 0 0 2.5 2.5c.36 0 .69-.08 1-.21v7.21a1 1 0 0 1-1 1a1 1 0 0 1-1-1V14a2 2 0 0 0-2-2h-1V5a2 2 0 0 0-2-2H6c-1.11 0-2 .89-2 2v16h10v-7.5h1.5v5A2.5 2.5 0 0 0 18 21a2.5 2.5 0 0 0 2.5-2.5V9c0-.69-.28-1.32-.73-1.77"/></svg><b><i data-en="tripFuelEco">{{ focusedConsumptionTripFuelEco }}</i><u data-en="tripFuelEcoUnit">{{ focusedConsumptionTripFuelEcoUnit }}</u></b></li>
                 <li title="Consumo elétrico da viagem"><svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 10h6V5H6zM4 21V5q0-.825.588-1.412T6 3h6q.825 0 1.413.588T14 5v7h1.25q.725 0 1.238.513T17 13.75v4.625q0 .425.35.775t.775.35q.45 0 .788-.35t.337-.775V9H19q-.425 0-.712-.288T18 8V6h.5V4.5h1V6h1V4.5h1V6h.5v2q0 .425-.288.713T21 9h-.25v9.375q0 1.05-.763 1.838T18.126 21q-1.075 0-1.85-.788t-.775-1.837V13.75q0-.125-.062-.187t-.188-.063H14V21zm4.5-2l2.5-4H9.5v-3L7 16h1.5z"/></svg><b><i data-en="tripEvEco">{{ focusedConsumptionTripEvEco }}</i><u data-en="tripEvEcoUnit">{{ focusedConsumptionTripEvEcoUnit }}</u></b></li>
-                <li title="Combustível usado"><svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 2h3c.28 0 .53.11.71.29l2.08 2.09l.8-.79C10 3.2 10.5 3 11 3h6c.5 0 1 .2 1.41.59l1 1C19.8 5 20 5.5 20 6v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8c0-.5.2-1 .59-1.41l.79-.8L5.59 4H3zm8 3v2h6V5zm.41 6l-2-2H8v1.41l2 2v3.18l-2 2V19h1.41l2-2h3.18l2 2H18v-1.41l-2-2v-3.18l2-2V9h-1.41l-2 2zm.59 2h2v2h-2z"/></svg><b><i data-en="tripFuelLNum">{{ focusedConsumptionTripFuelLNum }}</i><u>L</u></b></li>
+                <li title="Combustível usado"><svg class="hv-en-ico fuel" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 2h3c.28 0 .53.11.71.29l2.08 2.09l.8-.79C10 3.2 10.5 3 11 3h6c.5 0 1 .2 1.41.59l1 1C19.8 5 20 5.5 20 6v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8c0-.5.2-1 .59-1.41l.79-.8L5.59 4H3zm8 3v2h6V5zm.41 6l-2-2H8v1.41l2 2v3.18l-2 2V19h1.41l2-2h3.18l2 2H18v-1.41l-2-2v-3.18l2-2V9h-1.41l-2 2zm.59 2h2v2h-2z"/></svg><b><i data-en="tripFuelLNum">{{ focusedConsumptionTripFuelLNum }}</i><u>Litros</u></b></li>
                 <li title="Energia da bateria"><svg class="hv-en-ico ev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 7h11a2 2 0 0 1 2 2v.5a.5.5 0 0 0 .5.5a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5a.5.5 0 0 0-.5.5v.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2m1 3v4m3-4v4"/></svg><b><i data-en="tripKwhNum">{{ focusedConsumptionTripKwhNum }}</i><u>kWh</u></b></li>
                 <li title="Energia recuperada"><svg class="hv-en-ico regen" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m21.82 15.42l-2.5 4.33c-.49.86-1.4 1.31-2.32 1.25h-2v2l-2.5-4.5L15 14v2h2.82l-2.22-3.85l4.33-2.5l1.8 3.12c.52.77.59 1.8.09 2.65M9.21 3.06h5c.98 0 1.83.57 2.24 1.39l1 1.74l1.73-1l-2.64 4.41l-5.15.09l1.73-1l-1.41-2.45l-2.21 3.85l-4.34-2.5l1.8-3.12c.41-.83 1.26-1.41 2.25-1.41m-4.16 16.7l-2.5-4.33c-.49-.85-.42-1.87.09-2.64l1-1.73l-1.73-1l5.14.08l2.65 4.42l-1.73-1L6.56 16H11v5H7.4a2.51 2.51 0 0 1-2.35-1.24"/></svg><b><i data-en="tripKwhInNum">{{ focusedConsumptionTripKwhInNum }}</i><u>kWh</u></b></li>
               </ul><div class="hv-energy-via {{ focusedConsumptionSplitClass }}" data-en-cls="splitClass" data-en-base="hv-energy-via" aria-label="Cidade e estrada"><i><b data-en-w="splitCityW" style="width:{{ focusedConsumptionSplitCityW }}"></b></i><small data-en="splitText">{{ focusedConsumptionSplitText }}</small></div>
@@ -2391,11 +2446,11 @@ window.HavalSplash = (function () {
                   <span class="hero-rate"><b>{{ focusedRangeBurnKwh100 }}</b> {{ focusedRangeBurnKwhUnit }}</span>
                   <span class="hero-remaining">ainda ~{{ focusedRangeBurnRemaining }} {{ focusedRangeBurnUnitLo }} EV</span>
                 </div>
-                <div class="hero-comps">
-                  <div class="comp">
-                    <small>histórico por carga</small>
-                    <strong>~{{ focusedRangeBurnHistFull100 }} <span>{{ focusedRangeBurnUnitLo }}</span></strong>
-                  </div>
+              </div>
+              <div class="hero-comps">
+                <div class="comp">
+                  <small>histórico por carga</small>
+                  <strong>~{{ focusedRangeBurnHistFull100 }} <span>{{ focusedRangeBurnUnitLo }}</span></strong>
                 </div>
               </div>
               <div class="hv-range-burn-chart">
@@ -3716,6 +3771,21 @@ window.HavalSplash = (function () {
     .hv-studio-chip-row button.hv-rec-dest { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; min-height: 56px; padding: 6px 14px; text-align: left; }
     .hv-studio-chip-row button.hv-rec-dest small { font-size: var(--hv-fp-label); font-weight: 400; color: var(--hv-text-secondary); }
     .hv-studio-chip-row button.hv-rec-dest:disabled { cursor: default; opacity: .55; }
+    .hv-studio-chip-row.hv-rec-dests { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .hv-rec-dests button.hv-rec-dest { width: 100%; min-width: 0; white-space: normal; }
+    .hv-rec-cloud { flex-direction: row; align-items: center; gap: 8px; }
+    .hv-rec-cloud-marks { display: flex; flex: none; gap: 4px; }
+    .hv-rec-ico { width: 22px; height: 22px; fill: currentColor; }
+    .hv-rec-cloud-copy { display: flex; flex-direction: column; min-width: 0; }
+    .hv-rec-cloud-copy strong, .hv-rec-cloud-copy small { overflow: hidden; text-overflow: ellipsis; }
+    .hv-rec-cloud-code { margin: 2px 0 8px; font-family: ui-monospace, monospace; font-size: 28px; font-weight: 600; letter-spacing: .08em; }
+    .hv-rec-cloud-qr { display: block; width: 148px; height: 148px; margin: 4px 0 8px; background: #fff; border-radius: 8px; }
+    .hv-rec-cloud-entry { box-sizing: border-box; width: 100%; min-height: 44px; margin: 8px 0 0; padding: 0 12px; border: 1px solid var(--hv-frost-edge); border-radius: 12px; background: var(--hv-control-fill, rgba(255,255,255,.06)); color: inherit; font: 600 var(--hv-fp-body)/1.2 var(--hv-font); }
+    .hv-rec-cloud-banner { margin: 0 0 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--hv-accent); font-size: var(--hv-fp-body); line-height: 1.4; }
+    .hv-rec-cloud-banner.warn { border-color: var(--hv-text-danger, #ff6b76); }
+    .hv-rec-cloud-banner .hv-studio-actions { margin: 10px 0 0; }
+    .hv-rec-cloud-mark { color: var(--hv-accent); font-size: var(--hv-fp-label); font-weight: 600; white-space: nowrap; }
+    .hv-rec-cloud-mark:empty { display: none; }
     .hv-rec-space { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: rgba(127,127,127,.22); margin: 8px 0 4px; }
     .hv-rec-space i { display: block; height: 100%; background: rgba(127,127,127,.6); }
     .hv-rec-space i.ours { background: var(--hv-accent); }
@@ -3725,7 +3795,7 @@ window.HavalSplash = (function () {
     .hv-rec-tab p.hv-studio-note { margin: 6px 0; }
     .hv-rec-list { margin: 10px 0 12px; }
     .hv-rec-row {
-      display: grid; grid-template-columns: minmax(0, 1fr) 84px 76px 48px minmax(48px, auto); align-items: center; gap: 10px;
+      display: grid; grid-template-columns: minmax(0, 1fr) 72px 68px auto 44px minmax(44px, auto); align-items: center; gap: 10px;
       min-height: 56px; border-bottom: 1px solid var(--hv-widget-border);
       font-size: var(--hv-fp-body); color: var(--hv-text-primary, inherit);
     }
@@ -7073,6 +7143,27 @@ window.HavalSplash = (function () {
        no stat strip, the two whole-car actions sit under the car, and the
        columns spread evenly top to bottom. Square, taller sliders. */
     .hv-hs-roof-pop.on { display:flex; flex-direction:column; }
+    /* Close and settings share the top-left. Windows and the roof cards keep
+       their place; the tyre column uses the row the title used to take. */
+    .hv-hs-roof-pop > .hv-hs-roof-head {
+      position:absolute; top:10px; left:12px; z-index:30; width:auto; margin:0; gap:8px;
+    }
+    .hv-hs-roof-pop > .hv-hs-roof-head .hv-hs-roof-close,
+    .hv-hs-roof-pop > .hv-hs-roof-head .hv-hs-roof-gear {
+      width:48px; height:48px; border-radius:14px;
+    }
+    .hv-hs-roof-pop > .hv-hs-roof-head .hv-hs-roof-close {
+      border-radius:50%; font-size:28px; color:#edf5fa; background:#222e38; border:1px solid rgba(255,255,255,.3);
+    }
+    .hv-hs-roof-pop.light > .hv-hs-roof-head .hv-hs-roof-close { color:#111820; background:#fff; border-color:rgba(0,0,0,.18); }
+    .hv-hs-roof-pop > .hv-hs-roof-head .hv-hs-roof-gear { background:rgba(127,145,160,.18); }
+    .hv-hs-roof-pop > .hv-hs-roof-head .hv-hs-roof-gear > svg { width:26px; height:26px; opacity:1; }
+    .hv-hs-roof-pop > .hv-hs-roof-mode { position:absolute; right:16px; top:16px; z-index:6; }
+    .hv-hs-roof-stack { grid-template-rows:46px minmax(0,1fr) minmax(0,1fr); }
+    .hv-hs-roof-stack > .hv-vehicle-window-panel { grid-row:2 / 4; }
+    .hv-hs-roof-stack > .hv-hs-roof-card[data-hs-roof-card="sunroof"] { grid-row:2; }
+    .hv-hs-roof-stack > .hv-hs-roof-card[data-hs-roof-card="curtain"] { grid-row:3; }
+    .hv-hs-roof-stack > .hv-hs-vehicle-stage { grid-row:1 / 4; }
     .hv-hs-roof-head { flex:0 0 auto; gap:10px; margin-bottom:12px; }
     .hv-hs-roof-head > div { justify-content:flex-start; padding-left:0; text-align:left; }
     .hv-hs-roof-pop h4 { font:600 var(--hv-fp-body)/1.2 var(--hv-font); letter-spacing:.02em; }
@@ -7107,7 +7198,7 @@ window.HavalSplash = (function () {
     .hv-hs-roof-pop .hv-hs-status-cfg .hv-energy-seg { background:var(--hv-control-fill,rgba(255,255,255,.08)); }
     .hv-hs-roof-pop .hv-hs-status-cfg .hv-energy-seg button.on { color:var(--hv-readable-accent,var(--hv-accent,#63d9e7)); }
     /* VOLTAR replaces × while a popup's settings are open (status + consumption). */
-    .hv-pop-back { display:inline-flex !important; align-items:center; gap:6px; width:auto !important; padding:0 14px 0 10px !important; border-radius:12px; font:600 var(--hv-fp-label)/1 var(--hv-font) !important; letter-spacing:.02em; }
+    .hv-pop-back { display:inline-flex !important; align-items:center; gap:6px; width:auto !important; padding:0 16px 0 12px !important; border-radius:14px !important; font:600 var(--hv-fp-label)/1 var(--hv-font) !important; letter-spacing:.02em; }
     .hv-pop-back svg { width:18px; height:18px; fill:currentColor; }
     @media (max-width: 640px) {
       .hv-hs-roof-pop { width: calc(100vw - 28px); padding-inline: 12px; }
@@ -8014,6 +8105,17 @@ window.HavalSplash = (function () {
     .hv-energy-glance .hv-energy-tkv-main,.hv-energy-glance .hv-energy-tkv-sub { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px 8px; text-align:center; }
     .hv-energy-glance .hv-energy-tkv-main li > b { display:flex; flex-direction:column; align-items:center; font-size:22px; line-height:1.1; }
     .hv-energy-glance .hv-energy-tkv-main li > b > u { margin:0; font-size:var(--hv-fp-label); }
+    /* 2x2 / 3x2 trip figures: the icon sits left of a two-line reading (value, then unit). */
+    .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv > li,
+    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv > li { display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:8px; text-align:left; }
+    .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv li > small,
+    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > small { display:flex; align-items:center; justify-content:center; flex:none; min-height:0; margin:0; }
+    .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv li > small .hv-en-ico,
+    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > small .hv-en-ico { width:22px; height:22px; }
+    .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv li > b,
+    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > b { display:flex; flex-direction:column; align-items:flex-start; margin:0; text-align:left; line-height:1.05; }
+    .hv-energy-2x2 .hv-energy-g-trip .hv-energy-tkv li > b > u,
+    .hv-energy-3x2 .hv-energy-g-trip .hv-energy-tkv li > b > u { display:block; margin:2px 0 0; font-size:15px !important; font-weight:600; line-height:1.15; color:var(--hv-text-secondary); }
     .hv-energy-glance .hv-energy-tkv-sub { margin-top:4px; padding-top:6px; }
     .hv-energy-glance .hv-energy-tkv-sub li > b { font-size:var(--hv-fp-body); }
     .hv-energy-glance .hv-energy-tkv li > small { font-size:var(--hv-fp-label); }
@@ -8337,7 +8439,7 @@ window.HavalSplash = (function () {
     .hv-pop-grow { left:calc(var(--hv-pop-left, 24px) + var(--hv-pop-width, 900px) - 22px); top:var(--hv-pop-top, 60px); height:var(--hv-pop-height, 460px); width:54px; padding-left:22px; border-radius:0 22px 22px 0;
       box-shadow:inset 30px 0 14px -10px rgba(0,0,0,.2),6px 8px 22px rgba(0,0,0,.16); }
     /* Compact: a floating pill over the popup's bottom edge (owner, 2026-09-19). */
-    .hv-pop-shrink { z-index:86; left:calc(var(--hv-pop-left, 24px) + var(--hv-pop-wide-width, 1800px) / 2); top:calc(var(--hv-pop-top, 60px) + var(--hv-pop-height, 460px) - 18px); height:36px; padding:0 18px 0 14px; transform:translateX(-50%); border-radius:999px; font:600 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em;
+    .hv-pop-shrink { z-index:86; left:calc(var(--hv-pop-left, 24px) + var(--hv-pop-wide-width, 1800px) / 2); top:calc(var(--hv-pop-top, 60px) + var(--hv-pop-height, 460px) - 24px); height:48px; padding:0 20px 0 16px; transform:translateX(-50%); border-radius:999px; font:600 var(--hv-fp-label)/1 var(--hv-font); letter-spacing:.02em;
       box-shadow:0 6px 18px rgba(0,0,0,.22); }
     .hv-pop-grow > svg,.hv-pop-shrink > svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; opacity:.8; }
     .hv-pop-shrink > svg { width:14px; height:14px; }
@@ -8884,20 +8986,20 @@ window.HavalSplash = (function () {
     .hv-range-card.face-chart .hv-range-burn-hero .diff-badge { padding:4px 8px; font-size:12px; }
     .hv-range-card.face-chart .hv-range-burn-hero .hero-mix,
     .hv-range-card.face-chart .hv-range-burn-hero .hero-meta,
-    .hv-range-card.face-chart .hv-range-burn-hero .hero-comps { margin:0; padding:2px 2px; }
+    .hv-range-card.face-chart .hero-comps { margin:0; padding:0 2px; }
     .hv-range-card.face-chart .hv-range-burn-hero .hero-mix-sum { font-size:12px; }
     .hv-range-card.face-chart .hv-range-burn-hero .hero-meta { font-size:12px; gap:6px; }
     .hv-range-card.face-chart .hv-range-burn-hero .hero-rate b { font-size:13px; }
-    .hv-range-card.face-chart .hv-range-burn-hero .comp { padding:0 8px; }
-    .hv-range-card.face-chart .hv-range-burn-hero .comp small { font-size:11px; }
-    .hv-range-card.face-chart .hv-range-burn-hero .comp strong { font-size:16px; }
+    .hv-range-card.face-chart .hero-comps .comp { padding:0 8px; }
+    .hv-range-card.face-chart .hero-comps .comp small { font-size:11px; }
+    .hv-range-card.face-chart .hero-comps .comp strong { font-size:14px; }
     .hv-range-card.face-chart .hv-range-burn-chart { flex:1 1 auto; min-height:48px; margin:0; }
     .hv-range-card.face-chart .hv-range-burn-chart > svg { overflow:hidden; }
     .hv-range-card.face-chart .hv-range-burn-legend { font-size:12px; gap:4px 14px; padding-top:2px; }
     .hv-range-card-1x1.face-chart { display:flex; flex-direction:column; padding:6px; }
     .hv-range-card-1x1.face-chart .hv-range-burn-hero .hero-main > strong { font-size:24px; }
     .hv-range-card-1x1.face-chart .hv-range-burn-hero .hero-unit { font-size:12px; }
-    .hv-range-card-1x1.face-chart .hv-range-burn-hero .hero-comps { display:none; }
+    .hv-range-card-1x1.face-chart .hero-comps { display:none; }
     .hv-range-card-1x1.face-chart .hv-range-burn-y,
     .hv-range-card-1x1.face-chart .hv-range-burn-x,
     .hv-range-card-2x1.face-chart .hv-range-burn-y,
@@ -9107,6 +9209,24 @@ window.HavalSplash = (function () {
     .hv-range-focus.wide > .hv-range-burn {
       flex:1 1 auto; min-width:0; min-height:0; width:auto; max-width:none; align-self:stretch;
     }
+    /* Wide Autonomia: close and settings sit over the left, the total and the
+       12V pill sit under them on the popup, and only the two gauges stay in a
+       card. Ciclo keeps a card and runs to the top of the frame. */
+    .hv-card-focus.range-popup.wide .hv-range-focus { height:100%; }
+    .hv-card-focus.range-popup.wide .hv-range-2x2-body {
+      background:none; border:0; box-shadow:none; padding:56px 0 0; gap:10px;
+    }
+    .hv-card-focus.range-popup.wide .hv-range-2x2-top { border-bottom:0; padding-bottom:2px; }
+    .hv-card-focus.range-popup.wide .hv-range-legend-focus {
+      flex:1; min-height:0; margin:0; padding:14px; border-radius:18px; align-content:stretch;
+      background:linear-gradient(140deg,rgba(255,255,255,.065),rgba(255,255,255,.018));
+    }
+    #hv-root.hv-widgets-light .hv-card-focus.range-popup.wide .hv-range-2x2-body,
+    #hv-root.light .hv-card-focus.range-popup.wide .hv-range-2x2-body { background:none; border:0; }
+    #hv-root.hv-widgets-light .hv-card-focus.range-popup.wide .hv-range-legend-focus,
+    #hv-root.light .hv-card-focus.range-popup.wide .hv-range-legend-focus {
+      background:rgba(255,255,255,.52); border:1px solid var(--hv-widget-border);
+    }
     /* Ciclo elétrico — mockup C3d type inside the dedicated wide card. */
     .hv-range-burn { flex:1 1 auto; min-width:0; min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:2px; padding:4px 14px 16px; border-radius:18px; background:linear-gradient(140deg,rgba(255,255,255,.065),rgba(255,255,255,.018)); box-sizing:border-box; --rb-hist:var(--hv-readable-accent,var(--hv-accent,#00b4d8)); --rb-oem:var(--hv-widget-fg,#edf5fa); --rb-rule:var(--hv-widget-border); }
     .hv-range-burn-head { display:flex; align-items:center; gap:8px; flex:0 0 auto; height:22px; font:600 16px/1.1 var(--hv-font); letter-spacing:0; }
@@ -9149,14 +9269,14 @@ window.HavalSplash = (function () {
     .hv-range-burn-hero .hero-rate { color:var(--rb-hist); font-weight:700; flex:0 0 auto; }
     .hv-range-burn-hero .hero-rate b { font-variant-numeric:tabular-nums; font-size:15px; }
     .hv-range-burn-hero .hero-remaining { color:var(--hv-text-primary); font-weight:500; white-space:nowrap; }
-    /* Mockup C3d: two columns with a hairline, not boxed cards. */
-    .hv-range-burn-hero .hero-comps { display:grid; grid-template-columns:1fr; gap:0; min-width:0; margin:0 16px; padding:2px 0 1px; }
-    .hv-range-burn-hero .comp { min-width:0; display:flex; flex-direction:column; align-items:center; gap:0; padding:0 14px; border:0; border-radius:0; background:transparent; }
-    .hv-range-burn-hero .comp + .comp { padding:0 14px; border-left:1px solid var(--rb-rule); }
-    .hv-range-burn-hero .comp small { font:600 13px/1.1 var(--hv-font); color:var(--hv-text-primary); letter-spacing:0; }
-    .hv-range-burn-hero .comp strong { font:700 20px/1.05 var(--hv-font); font-variant-numeric:tabular-nums; letter-spacing:-.02em; color:var(--hv-text-primary); }
-    .hv-range-burn-hero .comp strong > span { font-size:13px; font-weight:500; letter-spacing:0; color:var(--hv-text-primary); margin-left:2px; }
-    .hv-range-burn-hero .comp em { font:500 12px/1.2 var(--hv-font); font-style:normal; color:var(--hv-text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    /* One line on the chart, so the plot keeps the height a stacked figure used to take. */
+    .hv-range-burn .hero-comps, .hv-range-widget-ciclo > .hero-comps { flex:0 0 auto; display:flex; justify-content:center; align-items:baseline; gap:8px; min-width:0; margin:0 20px 2px; padding:0; }
+    .hero-comps .comp { min-width:0; display:flex; flex-direction:row; align-items:baseline; justify-content:center; gap:8px; padding:0; border:0; border-radius:0; background:transparent; }
+    .hero-comps .comp + .comp { padding:0 14px; border-left:1px solid var(--rb-rule); }
+    .hero-comps .comp small { font:600 13px/1.1 var(--hv-font); color:var(--hv-text-primary); letter-spacing:0; }
+    .hero-comps .comp strong { font:700 15px/1.05 var(--hv-font); font-variant-numeric:tabular-nums; letter-spacing:-.02em; color:var(--hv-text-primary); }
+    .hero-comps .comp strong > span { font-size:13px; font-weight:500; letter-spacing:0; color:var(--hv-text-primary); margin-left:2px; }
+    .hero-comps .comp em { font:500 12px/1.2 var(--hv-font); font-style:normal; color:var(--hv-text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .hv-range-burn-chart { min-height:0; }
     .hv-rb-extrap { stroke:var(--rb-hist); stroke-width:2.4; stroke-dasharray:5 5; opacity:.55; }
     .hv-range-burn-row > b { font-size:var(--hv-fp-body); font-variant-numeric:tabular-nums; }
@@ -9221,8 +9341,8 @@ window.HavalSplash = (function () {
       box-shadow: 0 1px 0 rgba(255,255,255,.65) inset;
       --rb-rule: rgba(20, 28, 40, 0.10);
     }
-    #hv-root.hv-widgets-light .hv-range-burn-hero .comp + .comp,
-    #hv-root.light .hv-range-burn-hero .comp + .comp {
+    #hv-root.hv-widgets-light .hero-comps .comp + .comp,
+    #hv-root.light .hero-comps .comp + .comp {
       border-left-color: var(--rb-rule);
     }
     #hv-root.hv-widgets-light .hv-range-burn-hero .hero-main > strong,
@@ -9650,6 +9770,12 @@ window.HavalSplash = (function () {
     .hv-status-console-stack > .hv-hs-vehicle-stage > .hv-hs-roof-footer { margin-top:0; }
     /* Bottom rows line up across all three columns (popup and widget): the car column pads like a card, and the roof cards push their presets down. */
     .hv-hs-roof-stack > .hv-hs-vehicle-stage { padding-bottom:11px; box-sizing:border-box; }
+    /* Popup: the window and roof cards sit just under the close and settings
+       buttons, the car drops a little, and the trunk button shares the cards' bottom edge. */
+    .hv-hs-roof-pop .hv-hs-roof-stack > .hv-hs-vehicle-stage { justify-content:flex-start; padding-bottom:0; }
+    .hv-hs-roof-pop .hv-hs-vehicle-stage .hv-hs-vehicle-art { margin-top:18px; }
+    .hv-hs-roof-pop .hv-hs-vehicle-stage > .hv-hs-roof-footer { margin-top:auto; grid-template-columns:minmax(0,1fr); }
+    .hv-hs-roof-pop > .hv-hs-roof-head .hv-hs-roof-close.hv-pop-back { width:auto; height:48px; padding:0 16px 0 12px; border-radius:14px; font-size:15px; }
     .hv-hs-roof-stack > .hv-hs-roof-card { justify-content:space-between; }
     .hv-status-console-stack > .hv-hs-roof-card { justify-content:space-between; }
     .hv-hs-roof-stack > .hv-hs-roof-card .hv-hs-roof-presets { align-items:end; }
@@ -9850,8 +9976,8 @@ window.HavalSplash = (function () {
     .hv-card-focus .hv-energy-faixa-trip { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 14px 16px; }
     .hv-card-focus .hv-energy-faixa-trip li { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
     .hv-card-focus .hv-energy-faixa-trip .hv-en-ico { width: 22px; height: 22px; flex: none; }
-    .hv-card-focus .hv-energy-faixa-trip b { flex-direction: row; align-items: baseline; gap: 6px; font-size: 44px; line-height: 1.05; }
-    .hv-card-focus .hv-energy-faixa-trip b > u { font-size: 15px !important; }
+    .hv-card-focus .hv-energy-faixa-trip b { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 44px; line-height: 1.05; }
+    .hv-card-focus .hv-energy-faixa-trip b > u { font-size: 16px !important; }
     .hv-card-focus .hv-energy-faixa-trip b > i { font-style: normal; }
     /* AGORA: the two big readings and the six trip figures share one two-column grid, so they line up. */
     .hv-card-focus .hv-energy-focus .hv-energy-faixa, .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; width: 100%; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; box-sizing: border-box; }
@@ -9860,7 +9986,7 @@ window.HavalSplash = (function () {
     .hv-card-focus .hv-energy-focus .hv-energy-faixa-hero > .hv-en-ico { width: 36px; height: 36px; flex: none; }
     .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip .hv-en-ico { width: 20px; height: 20px; margin: 0 8px; }
     .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip b { font-size: 32px; }
-    .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip b > u { font-size: 14px !important; }
+    .hv-card-focus .hv-energy-focus .hv-energy-faixa-trip b > u { font-size: 16px !important; }
     .hv-card-focus .hv-energy-trips { grid-template-columns: minmax(292px, .55fr) minmax(0, 1.5fr); }
     .hv-card-focus .hv-energy-list { gap: 10px; }
     .hv-card-focus .hv-energy-list > button { flex: none; row-gap: 4px; padding: 10px 12px; }
@@ -9915,8 +10041,69 @@ window.HavalSplash = (function () {
     .hv-energy-avgrow u { font: 600 18px/1 var(--hv-font); text-decoration: none; white-space: nowrap; color: var(--hv-text-secondary); }
     .hv-energy-avgrow i.avg { display: block; width: 22px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #f2994a 0 45%, transparent 45% 55%, #63d9e7 55% 100%); }
     .hv-card-focus-head.no-title > .hv-card-focus-title { display: none; }
-    /* Close sits on the popup's bottom-left corner, outside the content; settings is one gear at the
-       header's right end. A popup with nothing else to say in its header drops the row. */
+    /* DEMO is a centred mark: visible for 2s of every 12s, then gone. Opacity
+       only, so it stays off the main thread. Reduced motion keeps it shown. */
+    @keyframes hv-demo-pulse {
+      0% { opacity: 0; }
+      1.2% { opacity: 1; }
+      15.5% { opacity: 1; }
+      16.7% { opacity: 0; }
+      100% { opacity: 0; }
+    }
+    #hv-root .hv-card-focus > .hv-card-focus-badge.demo,
+    #hv-root .hv-card-focus.headless > .hv-card-focus-badge.demo,
+    .hv-hs-roof-pop > .hv-hs-roof-mode.demo {
+      position: absolute; left: 50%; right: auto; top: 50%; bottom: auto; z-index: 28;
+      transform: translate(-50%, -50%); margin: 0; pointer-events: none;
+      min-height: 36px; padding: 0 16px; border-radius: 999px;
+      font: 700 20px/1 var(--hv-font); letter-spacing: .16em; color: #f0bd65;
+      background: rgba(12, 18, 24, .82); box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+      animation: hv-demo-pulse 12s linear infinite;
+    }
+    #hv-root.hv-widgets-light .hv-card-focus > .hv-card-focus-badge.demo,
+    #hv-root.hv-widgets-light .hv-card-focus.headless > .hv-card-focus-badge.demo,
+    .hv-hs-roof-pop.light > .hv-hs-roof-mode.demo { color: #80500c; background: rgba(255, 255, 255, .94); }
+    @media (prefers-reduced-motion: reduce) {
+      #hv-root .hv-card-focus > .hv-card-focus-badge.demo,
+      #hv-root .hv-card-focus.headless > .hv-card-focus-badge.demo,
+      .hv-hs-roof-pop > .hv-hs-roof-mode.demo { animation: none; opacity: 1; }
+    }
+    /* Autonomia and Consumo: close and the gear lead the top-left. On the wide
+       frame that cluster leaves the flow so the right card can reach the top. */
+    #hv-root .hv-card-focus.range-popup .hv-card-focus-head > button.hv-pop-x,
+    #hv-root .hv-card-focus.consumption-popup .hv-card-focus-head > button.hv-pop-x {
+      position: static; left: auto; bottom: auto; width: 48px; height: 48px;
+    }
+    #hv-root .hv-card-focus.range-popup .hv-card-focus-head > button.hv-pop-x.hv-pop-back,
+    #hv-root .hv-card-focus.consumption-popup .hv-card-focus-head > button.hv-pop-x.hv-pop-back {
+      width: auto; padding: 0 16px 0 12px; border-radius: 14px; font-size: 15px;
+    }
+    #hv-root .hv-card-focus.range-popup .hv-card-focus-head .hv-energy-gear,
+    #hv-root .hv-card-focus.consumption-popup .hv-card-focus-head .hv-energy-gear {
+      order: 1; margin-left: 0;
+    }
+    #hv-root .hv-card-focus.consumption-popup .hv-card-focus-head .hv-energy-headtabs { order: 2; margin-left: 6px; }
+    #hv-root .hv-card-focus.consumption-popup .hv-card-focus-head .hv-head-spacer { order: 5; }
+    #hv-root .hv-card-focus.consumption-popup .hv-card-focus-head .hv-energy-headtitle { order: 6; }
+    #hv-root .hv-card-focus.consumption-popup.wide .hv-card-focus-head .hv-head-spacer { display: none; }
+    #hv-root .hv-card-focus.range-popup.wide .hv-card-focus-head,
+    #hv-root .hv-card-focus.consumption-popup.wide .hv-card-focus-head {
+      position: absolute; top: 8px; left: 12px; right: auto; width: auto; height: auto;
+      z-index: 30; margin: 0; background: transparent; pointer-events: none;
+    }
+    #hv-root .hv-card-focus.range-popup.wide .hv-card-focus-head > *,
+    #hv-root .hv-card-focus.consumption-popup.wide .hv-card-focus-head > * { pointer-events: auto; }
+    .hv-card-focus.consumption-popup.wide .hv-energy-focus { height: 100%; }
+    /* The source line stays on the left, under the tabs. It must not push the
+       right column down. */
+    .hv-card-focus.consumption-popup.wide .hv-energy-focus > .hv-energy-bar {
+      position: absolute; top: 48px; left: 10px; z-index: 4; width: max-content; max-width: 46%; margin: 0;
+    }
+    .hv-card-focus.consumption-popup.wide .hv-energy-now2 > .hv-energy-z-instant,
+    .hv-card-focus.consumption-popup.wide .hv-energy-tripcol,
+    .hv-card-focus.consumption-popup.wide .hv-energy-history { padding-top: 78px; }
+    /* Other popups: close stays on the bottom-left corner, outside the content.
+       A popup with nothing else to say in its header drops the row. */
     #hv-root .hv-card-focus { overflow: visible; }
     #hv-root .hv-card-focus-head > button.hv-pop-x { position: absolute; left: -24px; bottom: -22px; z-index: 40; width: 52px; height: 52px; padding: 0; border-radius: 50%; font-size: 30px; line-height: 1; color: #edf5fa; background: #222e38; border: 1px solid rgba(255,255,255,.3); box-shadow: 0 4px 14px rgba(0,0,0,.4); }
     #hv-root.hv-widgets-light .hv-card-focus-head > button.hv-pop-x { color: #111820; background: #fff; border-color: rgba(0,0,0,.18); }
@@ -9926,6 +10113,13 @@ window.HavalSplash = (function () {
     #hv-root .hv-card-focus.headless .hv-card-focus-head { height: 0; }
     #hv-root .hv-card-focus.headless .hv-card-focus-badge.on { position: absolute; right: 24px; top: -13px; z-index: 40; background: #222e38; }
     #hv-root.hv-widgets-light .hv-card-focus.headless .hv-card-focus-badge.on { background: #fff; }
+    #hv-root .hv-card-focus.headless > .hv-card-focus-badge.demo {
+      left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); z-index: 28;
+      background: rgba(12, 18, 24, .82);
+    }
+    #hv-root.hv-widgets-light .hv-card-focus.headless > .hv-card-focus-badge.demo {
+      color: #80500c; background: rgba(255, 255, 255, .94);
+    }
     #hv-root .hv-card-focus.headless .hv-driving-focus { max-height: 100%; }
     #hv-root .hv-card-focus.headless .hv-status-focus-canonical { height: 100%; }
     /* Chart span ("ÚLTIMOS 10 MIN") is not repeated over the curve; the legend stays. */
@@ -9954,7 +10148,23 @@ window.HavalSplash = (function () {
     .hv-media.cover.offline .hv-media-source { text-align: center; color: var(--hv-text-tertiary); }
     .hv-media.cover.no-art.offline > .hv-media-art > svg { display: block; position: absolute; left: 50%; top: 36%; width: 56px; height: 56px; transform: translate(-50%, -50%); color: var(--hv-text-tertiary); opacity: .6; }
     /* CONSUMO 2x2+: VIAGEM ATUAL is a small centred label over the trip figures. */
-    .hv-energy-glance .hv-energy-g-trip > .hv-energy-zlabel { justify-content: center; font-size: 18px; letter-spacing: .06em; color: var(--hv-text-tertiary); }
+    .hv-energy-2x2 .hv-energy-g-trip > .hv-energy-zlabel,
+    .hv-energy-3x2 .hv-energy-g-trip > .hv-energy-zlabel { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; letter-spacing: 0; text-align: left; color: var(--hv-text-tertiary); }
+    .hv-energy-2x2 .hv-energy-g-trip > .hv-energy-zlabel > span,
+    .hv-energy-3x2 .hv-energy-g-trip > .hv-energy-zlabel > span { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+    .hv-energy-2x2 .hv-energy-g-trip > .hv-energy-zlabel > em,
+    .hv-energy-3x2 .hv-energy-g-trip > .hv-energy-zlabel > em { font-style: normal; font-size: 16px; font-weight: 600; letter-spacing: 0; color: var(--hv-text-primary); }
+    /* Levels: the percent and the change share a line; the bar runs under them. */
+    .hv-energy-2x2 .hv-energy-g-levels .hv-energy-level,
+    .hv-energy-3x2 .hv-energy-g-levels .hv-energy-level { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+    .hv-energy-2x2 .hv-energy-g-levels .hv-energy-level > .hv-energy-lrow,
+    .hv-energy-3x2 .hv-energy-g-levels .hv-energy-level > .hv-energy-lrow { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .hv-energy-2x2 .hv-energy-g-levels .hv-energy-level > .hv-energy-ltrack,
+    .hv-energy-3x2 .hv-energy-g-levels .hv-energy-level > .hv-energy-ltrack { width: 100%; height: 7px; }
+    .hv-energy-2x2 .hv-energy-g-levels .hv-energy-lrow > b,
+    .hv-energy-3x2 .hv-energy-g-levels .hv-energy-lrow > b { font-size: 20px; }
+    .hv-energy-2x2 .hv-energy-g-levels .hv-energy-lrow > span,
+    .hv-energy-3x2 .hv-energy-g-levels .hv-energy-lrow > span { font-size: 14px; }
     /* Live figures captioned by the pump / plug, like the popup's hero row. */
     /* A small muted icon left of each live figure: no COMBUSTÍVEL / ELÉTRICO caption. */
     .hv-energy-instant > .hv-energy-imetric { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; }
@@ -26389,11 +26599,14 @@ class Component extends DCLogic {
 
     const roofPop = document.createElement('div');
     roofPop.className = 'hv-hs-roof-pop';
+    roofPop.setAttribute('role', 'dialog');
+    roofPop.setAttribute('aria-label', 'Status do veículo');
     roofPop.innerHTML =
       '<div class="hv-hs-roof-head">' +
         '<button type="button" class="hv-hs-roof-close" aria-label="Fechar controles do veículo" data-hs-roof-close>×</button>' +
-        '<div><h4>STATUS DO VEÍCULO</h4><button type="button" class="hv-energy-gear hv-hs-roof-gear" aria-label="Configurações de status" data-hs-status-cfg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button><span class="hv-hs-roof-mode" data-hs-vehicle-source>INDISPONÍVEL</span></div>' +
+        '<button type="button" class="hv-energy-gear hv-hs-roof-gear" aria-label="Configurações de status" data-hs-status-cfg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path></svg></button>' +
       '</div>' +
+      '<span class="hv-hs-roof-mode" data-hs-vehicle-source>INDISPONÍVEL</span>' +
       '<div class="hv-energy-settings hv-hs-status-cfg slim-scrollbar" role="dialog" aria-label="Configurações de status" data-hs-status-cfg-panel>' +
         '<section><p class="hv-energy-zlabel">UNIDADES DOS PNEUS</p>' +
           '<div class="hv-energy-setrow"><small>PRESSÃO</small><div class="hv-energy-seg"><button type="button" data-hs-pressure-unit="bar">BAR</button><button type="button" data-hs-pressure-unit="kpa">kPa</button><button type="button" data-hs-pressure-unit="psi">PSI</button></div></div>' +
@@ -26449,8 +26662,7 @@ class Component extends DCLogic {
             '<i class="hv-hs-vehicle-tire-mark fl" data-hs-vehicle-tire-mark="front-left"></i><i class="hv-hs-vehicle-tire-mark fr" data-hs-vehicle-tire-mark="front-right"></i><i class="hv-hs-vehicle-tire-mark rl" data-hs-vehicle-tire-mark="rear-left"></i><i class="hv-hs-vehicle-tire-mark rr" data-hs-vehicle-tire-mark="rear-right"></i>' +
             '<i class="hv-hs-vehicle-tire fl" data-hs-vehicle-tire="front-left"><strong>—</strong><em></em><small>—</small></i><i class="hv-hs-vehicle-tire fr" data-hs-vehicle-tire="front-right"><strong>—</strong><em></em><small>—</small></i><i class="hv-hs-vehicle-tire rl" data-hs-vehicle-tire="rear-left"><strong>—</strong><em></em><small>—</small></i><i class="hv-hs-vehicle-tire rr" data-hs-vehicle-tire="rear-right"><strong>—</strong><em></em><small>—</small></i>' +
           '</div>' +
-          '<div class="hv-hs-roof-footer" aria-label="Controles gerais do veículo">' +
-            '<button type="button" data-hs-toggle-all="roof" data-hs-toggle-action="close">FECHAR TETO + CORTINA</button>' +
+          '<div class="hv-hs-roof-footer" aria-label="Porta-malas">' +
             '<button type="button" data-hs-toggle-all="trunk" data-hs-toggle-action="close">FECHAR PORTA-MALAS</button>' +
           '</div>' +
         '</div>' +
@@ -43094,6 +43306,7 @@ class Component extends DCLogic {
       // fixed frame their layouts were built against.
       focusedCardPopupClass: (type ? 'on' : '') + (type === 'driving' ? ' fit' : '')
         + (type === 'power' ? ' power-popup fit' : '')
+        + (type === 'consumption' ? ' consumption-popup' : '')
         + (type === 'consumption' && this._energyPopupWideOn() ? ' wide' : '')
         + (type === 'climate' && this._climatePopupWideOn() ? ' wide' : '')
         + (type === 'driving' || type === 'status' || type === 'power' ? ' headless' : '')
@@ -43113,8 +43326,21 @@ class Component extends DCLogic {
       // No card popup prints its name: the content says what it is (CONSUMO's tabs,
       // the climate readout, the driving sections), and the row keeps × and badges.
       focusedCardHeadClass: type ? 'no-title' : '',
+      focusedSettingsBack: (type === 'consumption' && !!s.energySettingsOpen) || (type === 'range' && !!s.rangeSettingsOpen),
+      focusedSettingsBackOff: !((type === 'consumption' && !!s.energySettingsOpen) || (type === 'range' && !!s.rangeSettingsOpen)),
+      focusedSettingsBackClass: ((type === 'consumption' && !!s.energySettingsOpen) || (type === 'range' && !!s.rangeSettingsOpen)) ? 'hv-pop-back' : '',
+      focusedCloseAria: ((type === 'consumption' && !!s.energySettingsOpen) || (type === 'range' && !!s.rangeSettingsOpen)) ? 'Voltar' : 'Fechar',
       closeFocusedCard: () => {
         if (this._desktopClickSuppressed()) return;
+        const st = this.state;
+        if (st.focusedCardType === 'consumption' && st.energySettingsOpen) {
+          this._setEnergySettingsOpen(false);
+          return;
+        }
+        if (st.focusedCardType === 'range' && st.rangeSettingsOpen) {
+          this._setRangeSettingsOpen(false);
+          return;
+        }
         this._closeFocusedCard();
       },
       // The expand tab, the compact pill and the two full-pane overlays are
@@ -43358,8 +43584,8 @@ class Component extends DCLogic {
       desksTabWidgetsClass: tab === 'widgets' ? 'on' : '',
       desksTabAppearanceClass: tab === 'appearance' ? 'on' : '',
       desksTabDataClass: tab === 'data' ? 'on' : '',
-      // Only camera recording lives in Dados for now, and it needs Impulse's camera stream.
-      desksShowData: this._streamWidgetsOffered() || tab === 'data',
+      // Recordings and the cloud copy need the app bridge. The live picture still needs Impulse.
+      desksShowData: !!this._recorderBridge() || this._streamWidgetsOffered() || tab === 'data',
       desksOpenData: (ev) => {
         this._cardControlEvent(ev);
         this._desksSession = false;
@@ -44588,6 +44814,18 @@ class Component extends DCLogic {
     const tabOpen = this.state.desktopStudioOpen && this.state.desktopStudioTab === 'data';
     // While a move runs only its byte count changes: paint that, without a React commit.
     const rest = (o) => JSON.stringify(Object.assign({}, o, { moveDone: 0 }));
+    if (next.cloud === 'sending' && next.move !== 'running') {
+      const quiet = (o) => JSON.stringify(Object.assign({}, o, { moveDone: 0, cloudDone: 0 }));
+      if (quiet(next) === quiet(before)) {
+        const fill = document.querySelector('.hv-rec-cloud-fill');
+        const text = document.querySelector('.hv-rec-cloud-send');
+        if (fill) fill.style.width = this._recCloudPct(next) + '%';
+        let node = text;
+        while (node && node.firstChild) node = node.firstChild;
+        if (node && node.nodeType === 3) node.nodeValue = this._recCloudSendText(next);
+        return;
+      }
+    }
     if (next.move === 'running' && rest(next) === rest(before)) {
       const fill = document.querySelector('.hv-rec-move-fill');
       const text = document.querySelector('.hv-rec-move-text');
@@ -44598,7 +44836,8 @@ class Component extends DCLogic {
       if (node && node.nodeType === 3) node.nodeValue = this._recMoveRunningText(next);
       return;
     }
-    if (tabOpen && (next.segments !== before.segments || next.move !== before.move || next.usb !== before.usb)) {
+    if (tabOpen && (next.segments !== before.segments || next.move !== before.move || next.usb !== before.usb
+        || next.cloud !== before.cloud || next.cloudPending !== before.cloudPending)) {
       this._refreshRecordings(true);
     }
     if (tabOpen || next.mode !== before.mode) this._uiOnlySetState((st) => ({ recRev: (st.recRev || 0) + 1 }));
@@ -44726,6 +44965,122 @@ class Component extends DCLogic {
     return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
   }
 
+  _cloudAct(action, ev) {
+    this._cardControlEvent(ev);
+    const b = this._recorderBridge();
+    if (b && typeof b.cloudRecorder === 'function') { try { b.cloudRecorder(action); } catch (e) {} }
+    this._recorderJson = null;
+    setTimeout(() => this._pollRecorder(), 200);
+  }
+
+  _recCloudPct(st) {
+    const total = Number(st.cloudTotal) || 0;
+    return total ? Math.min(100, Math.round(100 * (Number(st.cloudDone) || 0) / total)) : 0;
+  }
+
+  _recCloudSendText(st) {
+    const who = st.cloudProvider === 'dropbox' ? 'Dropbox' : 'Google Drive';
+    return 'Enviando para o ' + who + '… ' + this._recCloudPct(st) + ' % ('
+      + this._fmtBytes(st.cloudDone) + ' de ' + this._fmtBytes(st.cloudTotal) + ').';
+  }
+
+  _recCloudErrorText(key) {
+    if (key === 'nokey-gdrive') return 'O Google Drive ainda não está configurado nesta versão.';
+    if (key === 'nokey-dropbox') return 'O Dropbox ainda não está configurado nesta versão.';
+    if (key === 'denied') return 'O acesso foi recusado.';
+    if (key === 'expired') return 'O código expirou. Tente de novo.';
+    if (key === 'network') return 'Sem rede para conectar. Tente de novo.';
+    if (key === 'rejected') return 'A conta recusou esta versão.';
+    if (key === 'badcode') return 'O código não foi aceito. Confira e tente de novo.';
+    return '';
+  }
+
+  _recCloudFields(st) {
+    const phase = st.cloud || 'off';
+    const provider = st.cloudProvider || '';
+    const who = provider === 'dropbox' ? 'Dropbox' : (provider === 'gdrive' ? 'Google Drive' : '');
+    const pending = Number(st.cloudPending) || 0;
+    const fila = pending === 1 ? '1 na fila' : pending + ' na fila';
+    let label = 'Conectar nuvem';
+    let sub = 'Drive e Dropbox';
+    let driveIcon = true;
+    let dropIcon = true;
+    if (who) {
+      label = who;
+      driveIcon = provider !== 'dropbox';
+      dropIcon = provider === 'dropbox';
+      if (phase === 'sending') sub = this._recCloudPct(st) + ' %';
+      else if (phase === 'expired') sub = 'Conectar de novo';
+      else if (phase === 'full') sub = 'Conta cheia';
+      else if (phase === 'nowifi') sub = 'À espera da rede';
+      else if (phase === 'wifi') sub = 'Confirmar rede';
+      else if (phase === 'google') sub = 'Digite o código';
+      else if (phase === 'dropbox') sub = 'Código no celular';
+      else sub = pending ? fila : 'em dia';
+    } else if (phase === 'pick') sub = 'Escolha a conta';
+    const errOn = phase === 'pick' || phase === 'google' || phase === 'dropbox';
+    const size = Number(st.cloudQrSize) || 0;
+    let ready = 'Em dia. O vídeo no carro permanece.';
+    if (st.cloudWait === 'recording') {
+      ready = (pending ? fila + '. ' : '') + 'Envia quando a gravação parar. O vídeo no carro permanece.';
+    } else if (pending) {
+      ready = 'Envia com o carro parado, nesta rede. '
+        + (pending === 1 ? '1 gravação por enviar. ' : pending + ' gravações por enviar. ')
+        + 'O vídeo no carro permanece.';
+    }
+    return {
+      recCloudOpen: (ev) => this._cloudAct('connect', ev),
+      recCloudCancel: (ev) => this._cloudAct('cancel', ev),
+      recCloudGoogle: (ev) => this._cloudAct('google', ev),
+      recCloudDropbox: (ev) => this._cloudAct('dropbox', ev),
+      recCloudDisconnect: (ev) => this._cloudAct('disconnect', ev),
+      recCloudWifiSave: (ev) => this._cloudAct('wifi-save', ev),
+      recCloudWifiOnce: (ev) => this._cloudAct('wifi-once', ev),
+      recCloudWifiNever: (ev) => this._cloudAct('wifi-never', ev),
+      recCloudRetry: (ev) => this._cloudAct(this._recorderState().cloudProvider === 'dropbox' ? 'dropbox' : 'google', ev),
+      recCloudSubmit: (ev) => {
+        this._cardControlEvent(ev);
+        const code = (this._cloudPaste || '').trim();
+        if (!code) return;
+        const b = this._recorderBridge();
+        if (b && typeof b.cloudRecorderCode === 'function') { try { b.cloudRecorderCode(code); } catch (e) {} }
+        this._cloudPaste = '';
+        this._recorderJson = null;
+        setTimeout(() => this._pollRecorder(), 200);
+      },
+      recCloudPasteInput: (e) => { this._cloudPaste = e && e.target ? e.target.value : ''; },
+      recCloudPaste: this._cloudPaste || '',
+      recCloudAria: label + ', ' + sub,
+      recCloudLabel: label,
+      recCloudSub: sub,
+      recCloudDriveIcon: driveIcon,
+      recCloudDropIcon: dropIcon,
+      recCloudShow: phase !== 'off',
+      recCloudWarnClass: (phase === 'expired' || phase === 'full') ? 'warn' : '',
+      recCloudError: errOn ? this._recCloudErrorText(st.cloudError) : '',
+      recCloudPick: phase === 'pick',
+      recCloudGoogleOn: phase === 'google',
+      recCloudDropboxOn: phase === 'dropbox',
+      recCloudCode: st.cloudCode || '…',
+      recCloudHost: st.cloudHost || 'a página indicada',
+      recCloudQrShow: phase === 'dropbox' && !!st.cloudQr && size > 0,
+      recCloudQr: st.cloudQr || '',
+      recCloudQrTransform: 'scale(' + (size ? (100 / size).toFixed(4) : '1') + ')',
+      recCloudWifi: phase === 'wifi',
+      recCloudReady: phase === 'ready',
+      recCloudReadyText: ready,
+      recCloudSending: phase === 'sending',
+      recCloudSendText: this._recCloudSendText(st),
+      recCloudSendStyle: 'width:' + this._recCloudPct(st) + '%',
+      recCloudNowifi: phase === 'nowifi',
+      recCloudNowifiText: (pending
+        ? (pending === 1 ? '1 gravação por enviar. ' : pending + ' gravações por enviar. ')
+        : '') + 'Sem a rede escolhida. A cópia espera o carro parar nela.',
+      recCloudExpired: phase === 'expired',
+      recCloudFull: phase === 'full',
+    };
+  }
+
   _recorderStatusText(st) {
     if (st.state === 'recording') {
       const d = new Date(Number(st.since) || Date.now());
@@ -44754,6 +45109,7 @@ class Component extends DCLogic {
       recStatus: this._recorderStatusText(st),
       recToggleLabel: on ? 'Parar' : 'Gravar agora',
       ...this._recStorageFields(st, list),
+      ...this._recCloudFields(st),
       recToggleClass: on ? 'on' : '',
       recToggle: (ev) => this._toggleRecording(ev),
       recDayItems: REC_DAY_CHOICES.map((d) => ({
@@ -44787,6 +45143,7 @@ class Component extends DCLogic {
           live: c.live ? '● gravando' : '',
           length: this._fmtRecLength(z - a),
           size: (c.usb ? 'USB ' : '') + this._fmtBytes(c.bytes),
+          cloud: c.cloud === 'sent' ? 'enviada' : c.cloud === 'sending' ? 'enviando' : c.cloud === 'queued' ? 'na fila' : '',
           playLabel: 'Assistir à gravação de ' + when,
           onPlay: (ev) => {
             this._cardControlEvent(ev);

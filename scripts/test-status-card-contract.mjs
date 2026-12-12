@@ -127,9 +127,17 @@ assert.match(html, /case 'openVehicleStatus':\s*this\._openRoofLevelPopup\(\)/, 
 const popupMarkup = html.slice(html.indexOf('roofPop.innerHTML ='), html.indexOf('// Keep this control surface'));
 assert.equal((popupMarkup.match(/vehicle-status\/base\.png/g) || []).length, 1, 'popup must contain exactly one base car');
 assert.equal((popupMarkup.match(/data-hs-vehicle-source/g) || []).length, 1,
-  'popup must expose exactly one provenance badge beside its title');
-all(popupMarkup, ['STATUS DO VEÍCULO', 'VIDROS', '↖', '↗', '↙', '↘', 'TETO SOLAR', 'CORTINA', 'FECHAR', 'ABRIR'],
+  'popup must expose exactly one provenance badge');
+all(popupMarkup, ['VIDROS', '↖', '↗', '↙', '↘', 'TETO SOLAR', 'CORTINA', 'FECHAR', 'ABRIR'],
   'canonical popup must present its controls in PT-BR');
+assert.ok(!popupMarkup.includes('<h4>STATUS DO VEÍCULO</h4>'),
+  'status popup does not print a title');
+assert.ok(popupMarkup.indexOf('data-hs-roof-close') < popupMarkup.indexOf('data-hs-status-cfg')
+  && popupMarkup.indexOf('data-hs-status-cfg') < popupMarkup.indexOf('hv-hs-roof-mode'),
+  'close and settings lead the status popup, and the provenance mark is not in that row');
+assert.match(html, /@keyframes hv-demo-pulse/, 'demo mark uses a css pulse');
+assert.match(html, /animation: hv-demo-pulse 12s linear infinite/, 'demo mark cycles over 12s');
+assert.match(html, /\.hv-pop-shrink \{[^}]*height:48px/, 'compact control is taller');
 assert.ok(!popupMarkup.includes('TOQUE PARA ABRIR OU FECHAR'),
   'window controls must rely on their action labels instead of redundant help copy');
 assert.ok(!popupMarkup.includes('roof-top-view-v1.png'), 'popup must not contain a second roof-only car');
@@ -151,8 +159,10 @@ assert.equal((popupMarkup.match(/data-hs-roof-context="secondary" data-hs-roof-a
   'the right-hand action below both roof sliders must always be open');
 assert.ok(!popupMarkup.includes('data-hs-roof-toggle='),
   'popup must not retain the redundant fourth roof control beside either slider');
-assert.equal((popupMarkup.match(/data-hs-toggle-all=/g) || []).length, 2,
-  'popup must keep exactly the roof and tailgate whole-car toggles under the car');
+assert.equal((popupMarkup.match(/data-hs-toggle-all=/g) || []).length, 1,
+  'popup keeps a single trunk toggle under the car');
+assert.ok(popupMarkup.includes('data-hs-toggle-all="trunk"') && !popupMarkup.includes('data-hs-toggle-all="roof"'),
+  'the combined roof-and-curtain footer button is gone');
 assert.ok(!popupMarkup.includes('data-hs-roof-close-all') && !popupMarkup.includes('data-hs-roof-open-all'),
   'popup must not retain separate one-way roof footer buttons');
 const envelope = block(html, '  _statusEnvelopeSnapshot(');

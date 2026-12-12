@@ -29,6 +29,7 @@ card fits three days.
 Rail cards have no title strip and no DEMO badge: the content fills the card, and only the
 chevron (or the source app chip on NAVIGATION and MEDIA) sits in the top-right corner.
 Light muted text uses `#526171`. Do not add per-frame typography work or hide state through opacity.
+The popup DEMO mark is the exception: it is shown for 2s and hidden for 10s.
 
 ## card — the bottom rail
 
@@ -177,8 +178,18 @@ So `_drivingWidgetView()` returning `drivingGroups` reaches the popup markup as
 the popup's data in the widget view builder and let the prefixing carry it.
 
 A popup needs: a `focusedCardIs<Type>` flag and a title in
-`_focusedCardRenderFields`, its branch in the `view` selection, and one
+`_focusedCardRenderFields` (the title is the dialog name; the frame does not
+print it), its branch in the `view` selection, and one
 `<sc-if value="{{ focusedCardIs<Type> }}">` block.
+
+Autonomia, Consumo and the vehicle-status popup keep close and settings
+together at the top-left, and the rest of the frame uses the full height.
+On the wide Autonomia and Consumo frames the right card runs to the top of
+the popup; the left side clears the two buttons. The vehicle-status popup
+leaves the window and roof cards where they are and gives the freed row to
+the tyre column. When the data is simulated, DEMO is one centred mark that
+is shown for 2s and hidden for 10s (a CSS opacity cycle, not a timer).
+Reduced motion leaves that mark visible.
 
 ## How the three connect
 
