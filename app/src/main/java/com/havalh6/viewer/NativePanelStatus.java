@@ -45,7 +45,6 @@ final class NativePanelStatus {
     private static final String TEMP_PREF = "h6_tire_temperature_unit";
     private static final String PREVIEW_ROOF = "app.viewer.body.preview.";
     private static final int ALERT = 0xffdf7964;
-    private static final double PSI_PER_BAR = 14.5037738;
 
     private NativePanelStatus() {}
 
@@ -1203,7 +1202,7 @@ final class NativePanelStatus {
 
     static double pressureBar(double pressure) {
         if (pressure >= 1 && pressure <= 5) return pressure;
-        if (pressure >= 15 && pressure <= 72) return pressure / PSI_PER_BAR;
+        if (pressure >= 15 && pressure <= 72) return pressure / NativePanelData.PSI_PER_BAR;
         if (pressure >= 100 && pressure <= 500) return pressure / 100;
         return Double.NaN;
     }
@@ -1381,10 +1380,7 @@ final class NativePanelStatus {
             return t >= -50 && t <= 150 ? t : Double.NaN;
         }
         String pressure(int i) {
-            double bar = bar(i);
-            if (pressureUnit.equals("kpa")) return NativePanelData.format(NativePanelData.truncate(bar * 100, 0), 0);
-            if (pressureUnit.equals("psi")) return NativePanelData.format(NativePanelData.truncate(bar * PSI_PER_BAR, 1), 1);
-            return NativePanelData.format(NativePanelData.truncate(bar, 1), 1);
+            return NativePanelData.formatTirePressure(bar(i), pressureUnit);
         }
         String unit() { return pressureUnit.equals("kpa") ? "kPa" : pressureUnit.equals("psi") ? "PSI" : "BAR"; }
         String temperature(int i) {
