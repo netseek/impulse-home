@@ -9,6 +9,7 @@ final class NativePanelData {
     private static final Locale PT = new Locale("pt", "BR");
     private static final Pattern NUMBER_PREFIX = Pattern.compile(
             "[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?");
+    static final double PSI_PER_BAR = 14.5037738;
     static final String DASH = "—";
 
     private NativePanelData() {}
@@ -68,6 +69,13 @@ final class NativePanelData {
         if (!finite(value)) return DASH;
         if (digits == 0) return Long.toString(Math.round(value));
         return String.format(PT, digits == 1 ? "%.1f" : "%.2f", value);
+    }
+
+    static String formatTirePressure(double bar, String unit) {
+        // Round only after converting the full reading to PSI.
+        if ("psi".equals(unit)) return format(bar * PSI_PER_BAR, 1);
+        if ("kpa".equals(unit)) return format(truncate(bar * 100, 0), 0);
+        return format(truncate(bar, 1), 1);
     }
 
     static double clamp(double v, double min, double max) { return Math.min(max, Math.max(min, v)); }

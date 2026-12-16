@@ -1,43 +1,40 @@
-/*
- * PSI tyre readouts must match the instrument cluster: convert full-precision
- * bar, then round to one decimal. Truncating after convert sits ~0.1 low;
- * rounding bar first (OEM phone app) collapses nearby corners onto one value.
- */
+// Exercise the same Java formatter the native panel calls, without Android or a device.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
-const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const html = readFileSync(resolve(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
+const viewer = resolve(import.meta.dirname, '../app/src/main/java/com/havalh6/viewer');
+const status = readFileSync(join(viewer, 'NativePanelStatus.java'), 'utf8');
+assert.match(status, /return NativePanelData\.formatTirePressure\(bar\(i\), pressureUnit\);/);
+const out = mkdtempSync(join(tmpdir(), 'tire-pressure-'));
+try {
+  const test = join(out, 'TirePressureTest.java');
+  writeFileSync(test, `package com.havalh6.viewer;
+class TirePressureTest {
+    static void check(double bar, String unit, String expected) {
+        String actual = NativePanelData.formatTirePressure(bar, unit);
+        if (!expected.equals(actual))
+            throw new AssertionError(bar + " bar in " + unit + ": expected " + expected + ", got " + actual);
+    }
 
-const helpers = html.match(
-  /function truncateTo\(value, decimals\) \{[\s\S]*?\n\}\n\nfunction roundTo\(value, decimals\) \{[\s\S]*?\n\}\n\n\/\*\*[\s\S]*?\*\/\nfunction formatTirePressure\(bar, unit\) \{[\s\S]*?\n\}/,
-);
-assert.ok(helpers, 'truncateTo, roundTo and formatTirePressure stay adjacent top-level helpers');
-
-const load = (src) => vm.runInNewContext(`${src}\n({ truncateTo, roundTo, formatTirePressure })`);
-const { formatTirePressure, truncateTo, roundTo } = load(helpers[0]);
-
-assert.equal(formatTirePressure(2.316, 'psi'), '33.6', 'cluster front corners (~2.32 bar)');
-assert.equal(formatTirePressure(2.282, 'psi'), '33.1', 'cluster rear that is slightly lower');
-assert.equal(formatTirePressure(2.48922, 'psi'), '36.1', 'OEM capture sample stays one-decimal PSI');
-assert.notEqual(formatTirePressure(2.316, 'psi'), '33.3', 'must not round bar to 0.1 before convert');
-assert.notEqual(truncateTo(2.316 * 14.5037738, 1), '33.6', 'truncate after convert is the old low reading');
-assert.equal(roundTo(2.316 * 14.5037738, 1), '33.6');
-
-assert.equal(formatTirePressure(2.48922, 'bar'), '2.4', 'bar still truncates toward zero');
-assert.equal(formatTirePressure(2.48922, 'kpa'), '248', 'kPa still truncates toward zero');
-assert.equal(formatTirePressure(Number.NaN, 'psi'), '—');
-assert.equal(formatTirePressure(undefined, 'psi'), '—');
-
-assert.throws(() => {
-  const broken = load(helpers[0].replace(
-    'if (unit === \'psi\') return roundTo(Number(bar) * 14.5037738, 1);',
-    'if (unit === \'psi\') return truncateTo(Number(bar) * 14.5037738, 1);',
-  ));
-  assert.equal(broken.formatTirePressure(2.316, 'psi'), '33.6');
-}, /Expected values to be strictly equal|33\.6/, 'negative control: truncate must not pass the cluster sample');
-
+    public static void main(String[] args) {
+        // 2.316 gives 33,5 if truncated after conversion or 33,4 if bar is rounded first.
+        check(2.316, "psi", "33,6");
+        check(2.282, "psi", "33,1");
+        check(2.48922, "psi", "36,1");
+        check(2.48922, "bar", "2,4");
+        check(2.48922, "kpa", "248");
+        check(Double.NaN, "psi", "—");
+        check(Double.POSITIVE_INFINITY, "psi", "—");
+    }
+}
+`);
+  execFileSync('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-encoding', 'UTF-8',
+    '-d', out, join(viewer, 'NativePanelData.java'), test], { stdio: 'inherit' });
+  execFileSync('java', ['-cp', out, 'com.havalh6.viewer.TirePressureTest'], { stdio: 'inherit' });
+} finally {
+  rmSync(out, { recursive: true, force: true });
+}
 console.log('tire-pressure-format: ok');
