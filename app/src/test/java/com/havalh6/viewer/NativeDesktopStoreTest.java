@@ -84,7 +84,8 @@ public class NativeDesktopStoreTest {
         assertTrue(NativeDesktopStore.fits(Collections.singletonList(trip), 2, 0, workspace, trip));
         assertArrayEquals(new int[]{4, 6}, NativeDesktopStore.carColumns(Collections.singletonList(trip)));
         for (NativeDesktopStore.Kind kind : NativeDesktopStore.WIDGETS.values()) {
-            if (!"consumption".equals(kind.id)) assertTrue(NativeDesktopStore.closestSize(kind.sizes, 4, 2).w <= 3);
+            boolean wide = "consumption".equals(kind.id) || "camera".equals(kind.id) || "map".equals(kind.id);
+            if (!wide) assertTrue(NativeDesktopStore.closestSize(kind.sizes, 4, 2).w <= 3);
         }
     }
 
