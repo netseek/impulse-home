@@ -350,6 +350,9 @@ final class NativePanels {
             case "media":
             case "navigation":
             case "profile": NativePanelGlance.build(panel); break;
+            // CÂMERA and MAPA draw Impulse's streams (NativePanelStream).
+            case "camera":
+            case "map": NativePanelStream.build(panel, widget); break;
             default:
                 panel.title(title(panelType));
                 panel.label("Indisponível", 15, false);
@@ -389,6 +392,8 @@ final class NativePanels {
             case "media": return "Mídia";
             case "navigation": return "Navegação";
             case "profile": return "Perfil";
+            case "camera": return "Câmera 360°";
+            case "map": return "Mapa";
             default: return type == null ? "" : type;
         }
     }
