@@ -15,25 +15,31 @@ for working in this repository. Every document under `docs/` is listed here, and
 
 ## Engineering notes
 
-Hard-won facts about this hardware. Everything here was measured on the car, not assumed.
+Measurements identify the device and build used for each result.
 
 | Document | What it covers |
 |---|---|
-| [measuring-and-performance](engineering/measuring-and-performance.md) | The one rule (measure on the car), how to read the diagnostics, why a hot signal must never reach React, cold start, things that look like wins and are not |
-| [rendering-and-boot](engineering/rendering-and-boot.md) | The boot intro and hand-off, the transparent canvas and additive blending, post-boot swaps, x-ray as a second model, the tone grade |
+| [measuring-and-performance](engineering/measuring-and-performance.md) | Read-only head unit sampling, frame timing and comparison methodology |
+| [rendering-and-boot](engineering/rendering-and-boot.md) | Direct launch, cached frames, camera, Filament lighting and paint materials |
 | [wheels](engineering/wheels.md) | Spin as a sampling problem, rim fitting and balance, the blur sprite and its two layers, measuring without fooling yourself |
 | [vehicle-data-and-impulse](engineering/vehicle-data-and-impulse.md) | Refuel detection, the fuel-litres derivation, hazard and mirror findings, the navigation card's geocoder, the range forecast ledger |
 | [assets-build-and-devices](engineering/assets-build-and-devices.md) | The asset bundle, retiring and editing models, standalone bodies, reaching the car and the emulator |
+| [state-machines](engineering/state-machines.md) | Field inventory, TLA+ models, Java replay, regression witnesses and scope |
+| [Baseline and audit ledger](LEDGER.md) | Build, coverage, performance samples, module review, open findings and mutation results |
 | [testing](engineering/testing.md) | The test base, the lists that shape a run, CI, and how to keep it current |
-| [cluster-ab-plan](engineering/cluster-ab-plan.md) | A measured A/B procedure for the cluster-lag investigation |
+
+## Emulator measurements
+
+| Document | What it covers |
+|---|---|
+| [Android 9 performance](engineering/performance-android-9.md) | Official 1.0.2 and native preview at 1920 × 720 in DEMO mode, including startup, restored camera, 3D rendering, CPU, memory and interactions |
 
 ## Architecture
 
 | Document | What it covers |
 |---|---|
 | [ui-surfaces](architecture/ui-surfaces.md) | The vocabulary: card (native rail), widget (the board), popup (the focused workspace) and how they connect |
-| [android-shell](architecture/android-shell.md) | The Android host: WebView, bridges, broadcasts, the settings it persists |
-| [modularization](architecture/modularization.md) | The plan for breaking `index.html` into modules without a runtime cost |
+| [android-shell](architecture/android-shell.md) | Native Android build, Filament, desktop, broadcasts, preference migration and emulator tests |
 
 ## Features
 
@@ -41,8 +47,12 @@ Hard-won facts about this hardware. Everything here was measured on the car, not
 |---|---|
 | [media-card](features/media-card.md) | Now playing, transport and the app behind it |
 | [driving-card](features/driving-card.md) | Drive mode, power mode and energy recovery |
-| [clock-card](features/clock-card.md) | The four faces, their settings, and how native and web share one drawing |
+| [clock-card](features/clock-card.md) | Four clock faces, settings, Canvas rendering and scheduling |
 | [energy-workspace](features/energy-workspace.md) | Instant, trip and history data: the recorder, the maps, the insights |
+| [city-and-road-consumption](features/city-and-road-consumption.md) | City / road detection from the speed pattern, consumption and share per class |
+| [trips-and-recordings](features/trips-and-recordings.md) | The plan for one trip player joining camera recordings and trip consumption |
+| [camera-recordings](features/camera-recordings.md) | Where clips are written, and the copy into the driver's Drive or Dropbox |
+| [trip-viewer](features/trip-viewer.md) | The trips, their consumption and their video on a PC: one page on the USB stick or beside the cloud copies |
 | [power-flow](features/power-flow.md) | The chassis overlay: data contract, SOC modules, flow and motion |
 
 ## Vehicle data

@@ -32,25 +32,41 @@ Print the certificate fingerprint you will publish and pin:
 keytool -list -v -keystore impulse-home-release.jks -alias impulse-home | grep SHA256
 ```
 
-### 2. Repository secrets and variable
+### 2. Secrets and variable
 
-Settings -> Secrets and variables -> Actions:
+The release job runs in the `release` environment (Settings -> Environments), whose deployment
+policy accepts `v*` tags only. Everything that signs or ships the APK is an environment secret
+there, so a collaborator with write access cannot read it from a branch or a pull request.
+`ASSETS_TOKEN` stays a repository secret because CI reads it too.
 
-| Name | Kind | Value |
-|---|---|---|
-| `KEYSTORE_BASE64` | secret | `base64 -w0 impulse-home-release.jks` |
-| `KEYSTORE_PASSWORD` | secret | store password |
-| `KEY_ALIAS` | secret | `impulse-home` |
-| `KEY_PASSWORD` | secret | key password |
-| `ASSETS_TOKEN` | secret | fine-grained PAT, **read-only** `Contents` on `haval-h6-assets` only |
-| `RELEASE_SIGNER_SHA256` | variable | the fingerprint above, no colons; the workflow refuses to publish if the key differs |
+| Name | Where | Kind | Value |
+|---|---|---|---|
+| `KEYSTORE_BASE64` | `release` environment | secret | `base64 -w0 impulse-home-release.jks` |
+| `KEYSTORE_PASSWORD` | `release` environment | secret | store password |
+| `KEY_ALIAS` | `release` environment | secret | `impulse-home` |
+| `KEY_PASSWORD` | `release` environment | secret | key password |
+| `DRIVE_TV_CLIENT_ID`, `DRIVE_TV_CLIENT_SECRET` | `release` environment | secret | the Google client of type "TVs and limited input devices" (cloud copy); missing, the Nuvem card says Indisponível |
+| `DROPBOX_APP_KEY` | `release` environment | secret | the Dropbox app's key (no secret: PKCE) |
+| `ASSETS_TOKEN` | repository | secret | fine-grained PAT, **read-only** `Contents` on `haval-h6-assets` only |
+| `RELEASE_SIGNER_SHA256` | repository | variable | the fingerprint above, no colons; the workflow refuses to publish if the key differs |
 
 ### 3. Branch protection on `main`
 
 Require a pull request, require the `tests` and `android` checks, block force
 pushes. `CODEOWNERS` then makes you the required reviewer.
 
+Two rulesets (Settings -> Rules) complete it, both with repository admins as the only bypass:
+
+- **Release tags:** `refs/tags/v*` cannot be created, moved or deleted. Together with the
+  environment's tag policy, only an admin can start a signed release.
+- **Release branches:** `preview` and `feat/release-*` need a pull request and cannot be deleted
+  or force-pushed.
+
 ## The key-rotation lineage
+
+The release workflow selects the newest installed Android build tools
+directory containing executable copies of both `zipalign` and `apksigner`.
+It uses that directory for alignment, signing and verification.
 
 The first builds of this app were signed with a debug key. `release/signing-lineage.bin` proves to
 Android that the release key is that key's successor, so a device that still has the old build
@@ -88,6 +104,8 @@ git tag v1.2.0 && git push origin v1.2.0
 ```
 
 * `v1.2.0` is a stable release; `v1.2.0-preview.1` is a pre-release.
+* Use decimal components without leading zeros. Minor and patch each range from 0 to 99.
+  The computed code must be between 1 and 2,147,483,647 inclusive.
 * `versionCode` is `major*10000 + minor*100 + patch` (1.2.0 -> 10200). A preview
   and its stable release share a `versionCode`, so promoting `1.2.0-preview.3` to
   `1.2.0` is not an upgrade for Android: bump the patch number instead.

@@ -1,59 +1,82 @@
 package com.havalh6.viewer;
 
-/**
- * Main-thread telemetry calls share one renderer task. Keep every arrival in
- * order because repeated keys can carry edges rather than just current state.
- * Pure Java so escaping can be tested without Android's JSON stubs.
- */
+import java.util.ArrayDeque;
+import java.util.function.Predicate;
+
+/** FIFO on the main looper. A repeated key can represent a pulse, so retain both edges. */
 final class TelemetryBatch {
-    private final StringBuilder calls = new StringBuilder();
-    private boolean flushPending;
-    private static final String HEX = "0123456789abcdef";
-
-    /** Only the first arrival posts work; later arrivals share that pending flush. */
-    boolean add(String key, String value) {
-        boolean postFlush = !flushPending;
-        flushPending = true;
-        calls.append("window.onCarDataUpdate(");
-        appendLiteral(key);
-        calls.append(',');
-        appendLiteral(value);
-        calls.append(");");
-        return postFlush;
+    /** Broadcasts may originate outside the companion. Local UI flags never travel on this channel. */
+    static boolean acceptsBroadcast(String key, String value) {
+        return key != null && !key.isEmpty() && key.length() <= 256
+                && value != null && value.length() <= 65536
+                && !"app.viewer.demo".equals(key) && !"app.viewer.climate_handoff".equals(key);
     }
 
-    /** Empty drains do not schedule any renderer work; each call is sent once. */
-    String drain() {
-        flushPending = false;
-        if (calls.length() == 0) return null;
-        String script = "if(window.onCarDataUpdate){" + calls + "}";
-        calls.setLength(0);
-        return script;
+    interface Sink {
+        void accept(String key, String value);
     }
 
-    private void appendLiteral(String value) {
-        calls.append('\'');
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '\\': calls.append("\\\\"); break;
-                case '\'': calls.append("\\'"); break;
-                case '"': calls.append("\\\""); break;
-                case '\n': calls.append("\\n"); break;
-                case '\r': calls.append("\\r"); break;
-                default:
-                    // Line separators also terminate literals in older WebViews.
-                    if (c == '\u2028' || c == '\u2029' || Character.isISOControl(c)) {
-                        calls.append("\\u");
-                        calls.append(HEX.charAt((c >> 12) & 15));
-                        calls.append(HEX.charAt((c >> 8) & 15));
-                        calls.append(HEX.charAt((c >> 4) & 15));
-                        calls.append(HEX.charAt(c & 15));
-                    } else {
-                        calls.append(c);
-                    }
-            }
+    private enum State { IDLE, QUEUED, DRAINING }
+    private enum Event { ADD, FLUSH, SESSION_CHANGED, FINISH, CLEAR }
+
+    private final ArrayDeque<String> entries = new ArrayDeque<>();
+    private State state = State.IDLE;
+
+    private boolean transition(Event event) {
+        assert entries.size() % 2 == 0 : "incomplete signal";
+        switch (event) {
+            case ADD:
+                // A synchronous echo joins the current drain without posting a callback.
+                if (state != State.IDLE) return false;
+                state = State.QUEUED;
+                return true;
+            case FLUSH:
+            case SESSION_CHANGED:
+                assert state != State.DRAINING : "nested drain";
+                state = State.DRAINING;
+                break;
+            case FINISH:
+                assert state == State.DRAINING;
+                state = State.IDLE;
+                break;
+            case CLEAR:
+                assert state != State.DRAINING;
+                entries.clear();
+                state = State.IDLE;
+                break;
         }
-        calls.append('\'');
+        return false;
+    }
+
+    boolean add(String key, String value) {
+        entries.addLast(key);
+        entries.addLast(value);
+        return transition(Event.ADD);
+    }
+
+    void drain(Sink sink) {
+        drain(Event.FLUSH, sink, null);
+    }
+
+    void changeSession(Predicate<String> vehicleSignal, Sink sink) {
+        drain(Event.SESSION_CHANGED, sink, vehicleSignal);
+    }
+
+    private void drain(Event event, Sink sink, Predicate<String> drop) {
+        assert (event == Event.SESSION_CHANGED) == (drop != null);
+        transition(event);
+        try {
+            while (!entries.isEmpty()) {
+                String key = entries.removeFirst();
+                String value = entries.removeFirst();
+                if (drop == null || !drop.test(key)) sink.accept(key, value);
+            }
+        } finally {
+            transition(Event.FINISH);
+        }
+    }
+
+    void clear() {
+        transition(Event.CLEAR);
     }
 }

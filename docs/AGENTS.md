@@ -6,9 +6,8 @@ knowledge lives under [`docs/`](README.md), organised by topic; open only what t
 
 ## What this is
 
-Impulse Launcher is a 3D home screen for the Haval H6 head unit (Snapdragon SA8155 / Adreno 640, a
-WebView 91 on Android 9, a 1920x720 panel). A single `index.html` (React and three.js, no bundler)
-runs inside a thin Android shell (`app/`), and the vehicle bus reaches it through the
+Impulse Launcher runs on a Haval H6 head unit with Android 9 and a 1920×720 panel.
+The app in `app/` uses Android Views and Filament. Vehicle data comes from the
 [Impulse](https://github.com/bobaoapae/haval-app-tool-multimidia) app. The code is AGPL-3.0; the 3D
 models and images are a separate, private bundle fetched at build time (`assets.lock.json`), so a
 fresh checkout builds and tests but starts without the car.
@@ -18,7 +17,7 @@ fresh checkout builds and tests but starts without the car.
 | If you are working on... | Read |
 |---|---|
 | Anything touching speed, FPS, load time or a vehicle signal | [measuring-and-performance](engineering/measuring-and-performance.md) |
-| The boot intro, the render loop, x-ray, the transparent canvas | [rendering-and-boot](engineering/rendering-and-boot.md) |
+| Startup, the render loop, x-ray and lighting | [rendering-and-boot](engineering/rendering-and-boot.md) |
 | Wheels, rims, the blur sprite | [wheels](engineering/wheels.md) |
 | A signal, Impulse, fuel, range, navigation data | [vehicle-data-and-impulse](engineering/vehicle-data-and-impulse.md) and [docs/vehicle-data](vehicle-data/signals-and-limits.md) |
 | A card, a widget or a popup (the vocabulary) | [ui-surfaces](architecture/ui-surfaces.md) |
@@ -30,6 +29,29 @@ fresh checkout builds and tests but starts without the car.
 | Licenses, credits, third-party material | [THIRD_PARTY](THIRD_PARTY.md), [LICENSE](../LICENSE), [LICENSE-ASSETS](../LICENSE-ASSETS) |
 
 The full map is [docs/README.md](README.md).
+
+## Local checks
+
+Run from the repository root with Node 22, Python 3, JDK 21 on `PATH`, the
+[Android SDK, NDK and CMake](architecture/android-shell.md#requirements) and
+the dependencies from `npm ci`. Use `bash gradlew` even on a fresh checkout
+where the wrapper lacks its executable bit.
+
+| Goal | Command |
+|---|---|
+| Build the debug APK | `bash gradlew :app:assembleDebug` |
+| Run the host checks used in CI | `node scripts/run-tests.mjs && bash gradlew -I scripts/mutation.gradle :app:assembleDebug :app:testDebugUnitTest :app:indicatorTest && python3 -B scripts/test-check-native-apk.py && python3 -B scripts/check-native-apk.py app/build/outputs/apk/debug/app-debug.apk && python3 scripts/formal/check.py && python3 scripts/formal/check.py --critical && python3 -B scripts/check-regressions.py` |
+| Check installer recovery and target selection with PowerShell 7 | `pwsh -NoProfile -NonInteractive -File scripts/test-install-update.ps1` |
+| Check links and replay the vehicle command contract in memory | `node scripts/test-docs.mjs && node scripts/test-vehicle-command-contract.mjs` |
+| Explore [critical state machines](engineering/state-machines.md#critical-models) and list counterexamples | `python3 scripts/formal/check.py --critical` |
+
+The Node runner reports asset skips. For an existing local bundle, set
+`VIEWER_ASSETS_DIR` for Node and `ORG_GRADLE_PROJECT_viewerAssetsDir` for Gradle
+to the same directory. See [testing](engineering/testing.md) for the separate
+Android scenarios and their device requirements. The [model checker](engineering/state-machines.md)
+downloads a verified jar on first use or accepts a local `TLA2TOOLS_JAR`.
+The critical search also runs in CI. It reports open violations in
+`build/formal/critical/results.json` and exits with status 1 when it finds any.
 
 ## Guidelines
 
@@ -52,19 +74,18 @@ The full map is [docs/README.md](README.md).
    is the only place for what was learned about the vehicle maker's software, and it records
    interoperability facts (names, keys, behaviour). Never commit OEM APKs, extracted files, device
    identifiers or dumps; keep the full detail in your own local memory.
-6. **Do not duplicate code, or text.** Before writing a helper, a handler or a template, find the
-   existing one and extend it (the `_live*` seam for hot signals, one shared template for a popup and
-   its widget, one SVG source for web and native). Two copies of a rule drift apart.
+6. **Do not duplicate code or text.** Reuse the shared panel builders, signal parsers and
+   command routes across the rail, widgets and popups.
 7. **The car's resources are scarce; protect them.** The main thread of the head unit is the
    bottleneck, not the GPU. For every change think about CPU, memory, start-up time and the on-demand
-   render loop; never route a bus signal through `setState`; avoid per-frame work, allocations and
-   large assets. Measure before and after on the car (`npm run car:perf`) or say plainly that you
+   render loop. Keep frequent signal updates local to the affected views. Avoid per-frame allocations and
+   large assets. Measure before and after on the car (`npm run car:perf -- --serial DEVICE`) or say plainly that you
    could not, and report any effect on frame rate, load time or UX. A change that costs performance
    is not finished until it is measured and the cost is accepted. Compare arms interleaved, never
    one after the other. [measuring-and-performance](engineering/measuring-and-performance.md)
    explains why.
 8. **Validate every change and keep the tests current.** Run `node scripts/run-tests.mjs` (and
-   `./gradlew testDebugUnitTest` when the native side changed) before you finish. A change in
+   `bash gradlew :app:testDebugUnitTest` when the native side changed) before you finish. A change in
    behaviour ships with a test, or with the reason none is possible; negative-control new assertions;
    never edit a test until it passes. Say which tests you ran and how. The base, the lists that
    shape the run and the CI jobs are described in [testing](engineering/testing.md).

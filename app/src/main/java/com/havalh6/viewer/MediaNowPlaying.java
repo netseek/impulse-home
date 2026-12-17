@@ -19,6 +19,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import org.json.JSONObject;
 
@@ -32,7 +33,7 @@ import java.util.regex.Pattern;
 
 /**
  * Collects now-playing from every source the head unit has and feeds the
- * winner to the WebView.
+ * winner to the dashboard.
  *
  * <ul>
  *   <li>{@link MediaNotificationListener} — apps with a MediaSession.</li>
@@ -48,7 +49,7 @@ final class MediaNowPlaying {
         void onUpdate(JSONObject payload);
         void onPosition(long positionMs);
         /**
-         * Answer to {@link #requestLyrics()}. {@code definitive} is false when the
+         * Answer to {@link #requestLyrics(JSONObject)}. {@code definitive} is false when the
          * lookup could not reach the server, so the page may offer a retry.
          */
         void onLyrics(String trackKey, String lrc, boolean definitive);
@@ -68,6 +69,8 @@ final class MediaNowPlaying {
             Pattern.compile("\"videoId\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\"");
     /** Stop reading the results page once the top hit must have gone by. */
     private static final int SEARCH_SCAN_LIMIT = 2 * 1024 * 1024;
+    /** How many top results are checked against the playing title. */
+    private static final int SEARCH_CANDIDATES = 8;
     private static final long SEARCH_RETRY_MS = 20000;
 
     private static volatile MediaNowPlaying INSTANCE;
@@ -89,14 +92,28 @@ final class MediaNowPlaying {
     private String inflightLyrics = "";
     private String inflightArtUri = "";
     private boolean started;
+    private long projectionRun;
 
     private MediaTrack sessionTrack;
-    private MediaTrack mediaCenterTrack;
-    private MediaTrack carPlayTrack;
+    private final MediaProjectionTracks projection = new MediaProjectionTracks(handler, this::emit);
     private MediaController sessionController;
+    private MediaController.Callback sessionCallback;
+    private boolean visible;
+    private long lastPosition = -1;
     private int lastWinnerSource;
+    private Object publishedPlayer;
+    private long publishedConnection;
+    private boolean switchingPlayer;
+    private final Runnable finishSwitch = () -> switchingPlayer = false;
+    /**
+     * Set once this process has heard Android Auto. A later pause keeps the
+     * song on the card; a new boot starts clear, so yesterday's title does not.
+     */
+    private boolean androidAutoHeard;
+    private boolean musicStreamCached;
+    /** 0 until the first query. elapsedRealtime is not comparable against a sentinel. */
+    private long musicStreamCachedAt;
     private String lastPayloadSignature = "";
-    private String lastArtMissLog = "";
     private String inflightSearch = "";
     private String failedSearch = "";
     private long failedSearchAtMs;
@@ -117,6 +134,8 @@ final class MediaNowPlaying {
 
     boolean hasListenerAccess() {
         if (appContext == null || listenerComponent == null) return false;
+        // A bound service can lose session access before Android disconnects it.
+        if (MediaNotificationListener.sessionAccessDenied()) return false;
         if (MediaNotificationListener.isConnected()) return true;
         if (Build.VERSION.SDK_INT >= 27) {
             try {
@@ -139,14 +158,24 @@ final class MediaNowPlaying {
     }
 
     void start() {
+        visible = true;
+        // A recreated dashboard needs the full payload once. Query active
+        // sessions at most once per start, including the initial resume.
+        lastPayloadSignature = "";
+        if (started) {
+            syncPositionTick(winner());
+            MediaNotificationListener listener = MediaNotificationListener.getInstance();
+            if (listener != null) listener.requestPush();
+            else emit();
+            return;
+        }
         started = true;
         stopAccessRetry();
         startProjectionSources();
-        syncPositionTick();
+        syncPositionTick(winner());
         MediaNotificationListener nls = MediaNotificationListener.getInstance();
         if (nls != null) {
             Log.w(TAG, "Using connected notification listener for sessions");
-            nls.startSessionWatch();
             nls.requestPush();
             return;
         }
@@ -165,87 +194,142 @@ final class MediaNowPlaying {
     /** Android Auto / CarPlay do not need the notification listener, so they start regardless. */
     private void startProjectionSources() {
         if (appContext == null) return;
+        long run = ++projectionRun;
         try {
             mediaCenter.start(appContext, track -> handler.post(() -> {
-                mediaCenterTrack = track;
-                emit();
+                if (projectionRun != run) return;
+                projection.mediaCenter(track);
             }));
         } catch (Throwable t) {
             Log.w(TAG, "MediaCenter source start failed", t);
         }
         try {
-            carPlay.start(appContext, track -> handler.post(() -> {
-                carPlayTrack = track;
-                emit();
+            carPlay.start(appContext, (track, disconnected) -> handler.post(() -> {
+                if (projectionRun != run) return;
+                projection.carPlay(track, disconnected);
             }));
         } catch (Throwable t) {
             Log.w(TAG, "CarPlay source start failed", t);
         }
     }
 
+    void hide() {
+        visible = false;
+        stopPositionTick();
+    }
+
     void stop() {
         started = false;
+        projectionRun++;
         stopAccessRetry();
         stopPositionTick();
         mediaCenter.stop();
         carPlay.stop();
+        projection.clear();
+        handler.removeCallbacks(finishSwitch);
+        publishedPlayer = null;
+        switchingPlayer = false;
+        detachSession();
+        if (INSTANCE == this) INSTANCE = null;
+        callback = null;
+        if (artHandler != null) artHandler.getLooper().quitSafely();
+        if (lyricsHandler != null) lyricsHandler.getLooper().quitSafely();
     }
 
     boolean hasAndroidAutoTrack() {
-        return mediaCenterTrack != null && mediaCenterTrack.hasTrack()
-                && "ANDROID AUTO".equals(mediaCenterTrack.appLabel);
+        return projection.hasAndroidAutoTrack();
     }
 
     boolean hasCarPlayTrack() {
-        return carPlayTrack != null && carPlayTrack.hasTrack();
-    }
-
-    /** Force a full payload — the page reloaded and has nothing on screen yet. */
-    void pushNow() {
-        lastPayloadSignature = "";
-        MediaNotificationListener nls = MediaNotificationListener.getInstance();
-        if (nls != null) nls.requestPush();
-        else emit();
+        return projection.hasCarPlayTrack();
     }
 
     void prev() {
         MediaTrack winner = winner();
-        if (winner != null && winner.source == MediaTrack.SRC_CARPLAY && carPlay.previous()) return;
-        MediaNotificationListener nls = MediaNotificationListener.getInstance();
-        if (nls != null && (winner == null || winner.source == MediaTrack.SRC_SESSION)) {
-            nls.prev();
+        if (!MediaTrack.hasTransportMetadata(winner)) return;
+        if (switchingPlayer) return;
+        if (winner.source == MediaTrack.SRC_CARPLAY) {
+            carPlay.previous(winner.projectionConnection);
             return;
         }
-        dispatchMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        if (winner.source == MediaTrack.SRC_MEDIA_CENTER
+                && !mediaCenter.canTransport(winner)) return;
+        if (sessionCommand(winner, PlaybackState.ACTION_SKIP_TO_PREVIOUS)) return;
+        dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
     }
 
     void playPause() {
         MediaTrack winner = winner();
-        if (winner != null && winner.source == MediaTrack.SRC_CARPLAY
-                && carPlay.setPlaying(!winner.playing)) {
+        if (!MediaTrack.hasTransportMetadata(winner)) return;
+        if (switchingPlayer) return;
+        if (winner.source == MediaTrack.SRC_CARPLAY) {
+            carPlay.setPlaying(winner.projectionConnection, !winner.playing);
             return;
         }
-        if (winner != null && winner.source == MediaTrack.SRC_MEDIA_CENTER
-                && mediaCenter.setPlaying(!winner.playing)) {
+        if (winner.source == MediaTrack.SRC_MEDIA_CENTER) {
+            mediaCenter.setPlaying(winner, !winner.playing);
             return;
         }
-        MediaNotificationListener nls = MediaNotificationListener.getInstance();
-        if (nls != null && (winner == null || winner.source == MediaTrack.SRC_SESSION)) {
-            nls.playPause();
+        if (winner.source == MediaTrack.SRC_SESSION) {
+            sessionCommand(winner, PlaybackState.ACTION_PLAY_PAUSE);
             return;
         }
-        dispatchMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
     }
 
     void next() {
         MediaTrack winner = winner();
-        if (winner != null && winner.source == MediaTrack.SRC_CARPLAY && carPlay.next()) return;
-        MediaNotificationListener nls = MediaNotificationListener.getInstance();
-        if (nls != null && (winner == null || winner.source == MediaTrack.SRC_SESSION)) {
-            nls.next();
+        if (!MediaTrack.hasTransportMetadata(winner)) return;
+        if (switchingPlayer) return;
+        if (winner.source == MediaTrack.SRC_CARPLAY) {
+            carPlay.next(winner.projectionConnection);
             return;
         }
-        dispatchMediaKey(android.view.KeyEvent.KEYCODE_MEDIA_NEXT);
+        if (winner.source == MediaTrack.SRC_MEDIA_CENTER
+                && !mediaCenter.canTransport(winner)) return;
+        if (sessionCommand(winner, PlaybackState.ACTION_SKIP_TO_NEXT)) return;
+        dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT);
+    }
+
+    // True means this is a session command. Even an unavailable token must
+    // consume it, or a global media key can start a different application.
+    private boolean sessionCommand(MediaTrack track, long action) {
+        if (track == null || track != sessionTrack) return false;
+        if (sessionController == null) return true;
+        try {
+            PlaybackState state = sessionController.getPlaybackState();
+            if (state != null && state.getState() == PlaybackState.STATE_ERROR) return true;
+            // The selected controller may already have changed playback while
+            // its callback is still queued behind this tap.
+            if (action == PlaybackState.ACTION_PLAY_PAUSE) {
+                action = state != null && state.getState() == PlaybackState.STATE_PLAYING
+                        ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY;
+            }
+            long actions = state != null ? state.getActions() : action;
+            if ((actions & action) == 0) {
+                // Button-only players may understand explicit play and pause
+                // without advertising transport actions. Keep toggles opt-in.
+                int key;
+                if (action == PlaybackState.ACTION_SKIP_TO_NEXT) key = KeyEvent.KEYCODE_MEDIA_NEXT;
+                else if (action == PlaybackState.ACTION_SKIP_TO_PREVIOUS) key = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+                else if ((actions & PlaybackState.ACTION_PLAY_PAUSE) != 0) key = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+                else key = action == PlaybackState.ACTION_PAUSE ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY;
+                long now = SystemClock.uptimeMillis();
+                sessionController.dispatchMediaButtonEvent(new KeyEvent(now, now,
+                        KeyEvent.ACTION_DOWN, key, 0));
+                sessionController.dispatchMediaButtonEvent(new KeyEvent(now, now,
+                        KeyEvent.ACTION_UP, key, 0));
+                return true;
+            }
+            MediaController.TransportControls controls = sessionController.getTransportControls();
+            if (action == PlaybackState.ACTION_PLAY) controls.play();
+            else if (action == PlaybackState.ACTION_PAUSE) controls.pause();
+            else if (action == PlaybackState.ACTION_SKIP_TO_PREVIOUS) controls.skipToPrevious();
+            else if (action == PlaybackState.ACTION_SKIP_TO_NEXT) controls.skipToNext();
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Session transport failed", error);
+        }
+        return true;
     }
 
     boolean isPlaying() {
@@ -258,14 +342,25 @@ final class MediaNowPlaying {
      * {@link Callback#onLyrics}. Only ever called when the driver opens the
      * lyrics view, so a car nobody asks anything of makes no requests.
      */
-    void requestLyrics() {
+    void requestLyrics(JSONObject shown) {
+        // Match the title and artist selected by the widget. The live player
+        // may already be publishing another song or a brief metadata gap.
+        MediaTrack fallback = shown == null ? winner() : null;
+        if (shown == null && fallback == null) return;
+        String title = shown == null ? fallback.title : shown.optString("title", "");
+        String artist = shown == null ? fallback.artist : shown.optString("artist", "");
+        String album = shown == null ? fallback.album : shown.optString("album", "");
+        long duration = shown == null ? fallback.durationMs : shown.optLong("durationMs", 0);
+        handler.post(() -> lookupLyrics(title, artist, album, duration));
+    }
+
+    private void lookupLyrics(String title, String artist, String album, long durationMs) {
         if (callback == null || appContext == null) return;
-        final MediaTrack w = winner();
-        if (w == null || w.title.isEmpty()) {
-            callback.onLyrics("", "", true);
+        final String key = lyricsKey(title, artist);
+        if (title.isEmpty()) {
+            callback.onLyrics(key, "", true);
             return;
         }
-        final String key = lyricsKey(w.title, w.artist);
         if (key.equals(inflightLyrics)) return;
         inflightLyrics = key;
         if (lyricsHandler == null) {
@@ -274,8 +369,6 @@ final class MediaNowPlaying {
             lyricsHandler = new Handler(t.getLooper());
             lyricsFetcher = new LyricsFetcher(appContext);
         }
-        final String title = w.title, artist = w.artist, album = w.album;
-        final long durationMs = w.durationMs;
         lyricsHandler.post(() -> {
             LyricsFetcher.Result r = lyricsFetcher.fetch(artist, title, album, durationMs);
             handler.post(() -> {
@@ -297,8 +390,8 @@ final class MediaNowPlaying {
                     (android.media.AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
             if (am == null) return;
             long t = android.os.SystemClock.uptimeMillis();
-            am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, keyCode, 0));
-            am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, keyCode, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, keyCode, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, keyCode, 0));
             Log.w(TAG, "media key " + keyCode);
         } catch (Throwable t) {
             Log.w(TAG, "media key failed", t);
@@ -308,14 +401,7 @@ final class MediaNowPlaying {
     static void onListenerConnected() {
         MediaNowPlaying self = INSTANCE;
         if (self == null || !self.started) return;
-        self.handler.post(() -> {
-            self.stopAccessRetry();
-            MediaNotificationListener nls = MediaNotificationListener.getInstance();
-            if (nls != null) {
-                nls.startSessionWatch();
-                nls.requestPush();
-            }
-        });
+        self.handler.post(self::stopAccessRetry);
     }
 
     static void onListenerDisconnected() {
@@ -343,18 +429,11 @@ final class MediaNowPlaying {
         return art == null || art.isEmpty() || art.startsWith("http");
     }
 
-    static void emitFromController(Context ctx, MediaController controller) {
-        MediaNowPlaying self = INSTANCE;
-        if (self == null || self.callback == null) return;
-        self.handler.post(() -> self.readSession(ctx, controller));
-    }
-
-    static void syncPositionFromListener(MediaController controller) {
+    static void emitFromController(MediaController controller) {
         MediaNowPlaying self = INSTANCE;
         if (self == null) return;
         self.handler.post(() -> {
-            self.sessionController = controller;
-            self.syncPositionTick();
+            if (self == INSTANCE && self.started) self.bindSession(controller);
         });
     }
 
@@ -364,7 +443,6 @@ final class MediaNowPlaying {
             MediaNotificationListener nls = MediaNotificationListener.getInstance();
             if (nls != null) {
                 Log.w(TAG, "Notification listener connected — starting session watch");
-                nls.startSessionWatch();
                 nls.requestPush();
                 return;
             }
@@ -379,16 +457,21 @@ final class MediaNowPlaying {
         accessRetry = null;
     }
 
-    private void syncPositionTick() {
-        stopPositionTick();
+    private void syncPositionTick(MediaTrack track) {
+        if (!started || !visible || track == null || !track.playing) {
+            stopPositionTick();
+            return;
+        }
+        if (positionTick != null) return;
         positionTick = new Runnable() {
-            @Override
-            public void run() {
-                MediaTrack winner = winner();
-                if (winner != null && winner.playing && callback != null) {
-                    callback.onPosition(livePosition(winner));
+            @Override public void run() {
+                MediaTrack active = winner();
+                if (active == null || !active.playing || !visible || !started) {
+                    positionTick = null;
+                    return;
                 }
-                handler.postDelayed(this, POSITION_INTERVAL_MS);
+                publishPosition(active);
+                if (positionTick == this) handler.postDelayed(this, POSITION_INTERVAL_MS);
             }
         };
         handler.postDelayed(positionTick, POSITION_INTERVAL_MS);
@@ -399,46 +482,92 @@ final class MediaNowPlaying {
         positionTick = null;
     }
 
-    private long livePosition(MediaTrack track) {
-        if (track.source == MediaTrack.SRC_SESSION && sessionController != null) {
-            PlaybackState st = sessionController.getPlaybackState();
-            if (st != null) return extrapolate(st, track.durationMs);
+    private void publishPosition(MediaTrack track) {
+        long position = track.currentPositionMs();
+        if (callback == null || position == lastPosition) return;
+        lastPosition = position;
+        callback.onPosition(position);
+    }
+
+    private void detachSession() {
+        if (sessionController != null && sessionCallback != null) {
+            try { sessionController.unregisterCallback(sessionCallback); }
+            catch (RuntimeException ignored) {}
         }
-        return track.currentPositionMs();
+        sessionCallback = null;
+        sessionController = null;
+        sessionTrack = null;
     }
 
     private void clearSessionTrack() {
-        sessionTrack = null;
-        sessionController = null;
+        detachSession();
         emit();
     }
 
-    // ---------------------------------------------------------------- sources
-
-    private void readSession(Context ctx, MediaController controller) {
-        sessionController = controller;
+    // The notification listener discovers sessions. Only the winning Android
+    // session needs callbacks, and its position updates never decode artwork.
+    private void bindSession(MediaController controller) {
         if (controller == null) {
-            sessionTrack = null;
-            emit();
+            clearSessionTrack();
             return;
         }
-        Context useCtx = ctx != null ? ctx : appContext;
-        MediaMetadata meta = controller.getMetadata();
-        PlaybackState st = controller.getPlaybackState();
+        stopAccessRetry();
+        if (sessionController == null || !sessionController.getSessionToken().equals(controller.getSessionToken())) {
+            detachSession();
+            sessionController = controller;
+            sessionCallback = new MediaController.Callback() {
+                @Override public void onMetadataChanged(MediaMetadata metadata) {
+                    if (this == sessionCallback) readSession(controller, metadata);
+                }
 
+                @Override public void onPlaybackStateChanged(PlaybackState state) {
+                    if (this != sessionCallback || sessionTrack == null) return;
+                    boolean wasPlaying = sessionTrack.playing;
+                    applyPlaybackState(sessionTrack, state);
+                    if (wasPlaying != sessionTrack.playing) {
+                        emit();
+                        // A pause can seek back to the previous metadata
+                        // position after the UI clock has already advanced.
+                        if (winner() == sessionTrack) lastPosition = -1;
+                    }
+                    if (visible && winner() == sessionTrack) publishPosition(sessionTrack);
+                }
+
+                @Override public void onSessionDestroyed() {
+                    if (this != sessionCallback) return;
+                    clearSessionTrack();
+                    MediaNotificationListener listener = MediaNotificationListener.getInstance();
+                    if (listener != null) listener.requestPush();
+                }
+            };
+            try {
+                controller.registerCallback(sessionCallback, handler);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Cannot observe session", error);
+                clearSessionTrack();
+                return;
+            }
+        }
+        readSession(controller, controller.getMetadata());
+    }
+
+    private static void applyPlaybackState(MediaTrack track, PlaybackState state) {
+        track.playing = state != null && state.getState() == PlaybackState.STATE_PLAYING;
+        track.positionMs = state == null ? 0 : extrapolate(state, track.durationMs);
+        track.positionAtMs = SystemClock.elapsedRealtime();
+        track.speed = state == null ? 1f : MediaTrack.playbackSpeed(state.getPlaybackSpeed());
+    }
+
+    private void readSession(MediaController controller, MediaMetadata meta) {
         MediaTrack track = new MediaTrack(MediaTrack.SRC_SESSION);
         track.title = meta == null ? "" : nz(meta.getString(MediaMetadata.METADATA_KEY_TITLE));
         track.artist = meta == null ? "" : nz(meta.getString(MediaMetadata.METADATA_KEY_ARTIST));
         track.album = meta == null ? "" : nz(meta.getString(MediaMetadata.METADATA_KEY_ALBUM));
         track.durationMs = meta == null ? 0 : Math.max(0, meta.getLong(MediaMetadata.METADATA_KEY_DURATION));
-        if (st != null) {
-            track.playing = st.getState() == PlaybackState.STATE_PLAYING;
-            track.positionMs = extrapolate(st, track.durationMs);
-            track.positionAtMs = SystemClock.elapsedRealtime();
-        }
+        applyPlaybackState(track, controller.getPlaybackState());
         String pkg = controller.getPackageName() == null ? "" : controller.getPackageName();
         track.packageName = pkg;
-        track.appLabel = appLabel(useCtx, pkg);
+        track.appLabel = appLabel(appContext, pkg);
         resolveSessionArt(track, meta);
 
         sessionTrack = track;
@@ -556,50 +685,103 @@ final class MediaNowPlaying {
 
     /** Playing beats paused; between equals, projection beats a plain session. */
     MediaTrack winner() {
-        MediaTrack best = null;
-        int bestScore = Integer.MIN_VALUE;
-        // Both projection sources publish null when they go quiet, so a track
-        // sitting here is still current.
-        MediaTrack[] candidates = {carPlayTrack, mediaCenterTrack, sessionTrack};
-        for (MediaTrack t : candidates) {
-            if (t == null || !t.hasTrack()) continue;
-            int score = (t.playing ? 100 : 0) + t.source;
-            if (score > bestScore) {
-                bestScore = score;
-                best = t;
-            }
-        }
-        // A bound session with no metadata yet still names the app on the rail.
-        if (best == null) best = sessionTrack;
+        // Android Auto that this process has not heard is just the phone being
+        // linked (countsAsNowPlaying): neither the session nor MediaCenter may
+        // put it on the card. A bound non-AA session still names the app.
+        MediaTrack session = sessionTrack;
+        if (isAndroidAutoTrack(session) && !androidAutoHeard && !countsAsNowPlaying(session)) session = null;
+        MediaTrack best = projection.winner(session);
+        if (best != null && best != session && !countsAsNowPlaying(best)) best = session;
         return best;
+    }
+
+    /**
+     * Whether this snapshot may occupy the card.
+     *
+     * MediaCenter reports Android Auto as the current source as soon as the
+     * phone links, and it keeps the last title after the car was off. That
+     * leftover is not a track until this process has heard it. Hearing latches
+     * for the rest of the process, so a pause after a real song still shows.
+     */
+    private boolean countsAsNowPlaying(MediaTrack t) {
+        if (t == null || !t.hasTrack()) return false;
+        if (!isAndroidAutoTrack(t)) return true;
+        if (androidAutoHeard) return true;
+        return androidAutoAudible(t);
+    }
+
+    private static boolean isAndroidAutoTrack(MediaTrack t) {
+        return t != null && MainActivity.isAndroidAutoMediaSource(t.packageName, t.appLabel);
+    }
+
+    /**
+     * Play state, or the music stream when no other source is the one playing.
+     * Android Auto often reports paused while the song is still audible.
+     */
+    private boolean androidAutoAudible(MediaTrack track) {
+        if (track.playing) return true;
+        if (sessionTrack != null && sessionTrack != track
+                && sessionTrack.playing && sessionTrack.hasTrack()) {
+            return false;
+        }
+        if (projection.carPlayPlaying()) return false;
+        return musicStreamActive();
+    }
+
+    /** Cached: {@link #winner()} runs on the position tick, and this is a binder call. */
+    private boolean musicStreamActive() {
+        long now = SystemClock.elapsedRealtime();
+        if (musicStreamCachedAt != 0 && now - musicStreamCachedAt < 1000) return musicStreamCached;
+        musicStreamCachedAt = now;
+        musicStreamCached = false;
+        if (appContext == null) return false;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    appContext.getSystemService(Context.AUDIO_SERVICE);
+            musicStreamCached = am != null && am.isMusicActive();
+        } catch (Throwable ignored) {}
+        return musicStreamCached;
     }
 
     private void emit() {
         if (callback == null) return;
         MediaTrack winner = winner();
+        syncPositionTick(winner);
+        // Latch only when a publish is about to go out. winner() also runs on
+        // the position tick, and a one-off music-stream blip there must not
+        // stick yesterday's title on the card for the rest of the boot.
+        if (winner != null && isAndroidAutoTrack(winner)) androidAutoHeard = true;
         if (winner == null) {
+            lastPosition = -1;
             boolean needsListener = !hasListenerAccess() || !MediaNotificationListener.isConnected();
             lastArtKey = "";
             lastArtData = "";
             lastWinnerSource = 0;
+            publishedPlayer = null;
             if (!changed("empty|" + needsListener)) return;
             callback.onUpdate(emptyPayload(needsListener));
             return;
         }
         if (winner.source != lastWinnerSource) {
             lastWinnerSource = winner.source;
-            Log.w(TAG, "now playing source=" + winner.appLabel + " (" + winner.packageName + ")");
+            Log.w(TAG, "now playing source=" + winner.source);
         }
         // MediaCenter polls every 1.5s; only push when something other than the
-        // position moved, or the WebView re-renders the card (and the cover)
+        // position moved, or the dashboard repaints the card and its cover
         // several times a second.
         String art = artDataUrl(winner);
+        boolean launchable = canLaunch(winner.packageName);
+        String icon = appIconDataUrl(winner.packageName, winner.appLabel, winner.source);
         String signature = winner.source + "|" + winner.packageName + "|" + winner.title + "|"
                 + winner.artist + "|" + winner.album + "|" + winner.durationMs + "|"
                 + winner.playing + "|" + winner.appLabel + "|" + lastArtKey + "|" + art.length()
-                + "|" + canLaunch(winner.packageName)
-                + "|" + appIconDataUrl(winner.packageName, winner.appLabel, winner.source).length();
-        if (!changed(signature)) return;
+                + "|" + launchable + "|" + icon.length();
+        if (!changed(signature)) {
+            if (visible && !winner.playing) publishPosition(winner);
+            // A replacement controller can publish the exact same song.
+            guardHandover(winner);
+            return;
+        }
 
         JSONObject o = emptyPayload(false);
         try {
@@ -607,19 +789,36 @@ final class MediaNowPlaying {
             o.put("artist", winner.artist);
             o.put("album", winner.album);
             o.put("durationMs", winner.durationMs);
-            o.put("positionMs", livePosition(winner));
+            lastPosition = winner.currentPositionMs();
+            o.put("positionMs", lastPosition);
             o.put("playing", winner.playing);
             o.put("appLabel", winner.appLabel);
             o.put("packageName", winner.packageName);
-            o.put("hasTrack", !winner.title.isEmpty() || !winner.artist.isEmpty());
+            o.put("hasTrack", MediaTrack.hasTransportMetadata(winner));
             o.put("artDataUrl", art);
-            o.put("appIcon", appIconDataUrl(winner.packageName, winner.appLabel, winner.source));
-            o.put("canLaunch", canLaunch(winner.packageName));
+            o.put("appIcon", icon);
+            o.put("canLaunch", launchable);
             o.put("needsListener", false);
         } catch (Exception e) {
             Log.w(TAG, "emit failed", e);
         }
         callback.onUpdate(o);
+        guardHandover(winner);
+    }
+
+    private void guardHandover(MediaTrack winner) {
+        // MainActivity posts the card update to this same looper. A tap already
+        // queued ahead of it still belongs to the old player. Never forward it
+        // to the replacement, even when both sessions use the same package.
+        Object player = winner.source == MediaTrack.SRC_SESSION ? sessionController : winner.packageName;
+        if (!java.util.Objects.equals(publishedPlayer, player)
+                || publishedConnection != winner.projectionConnection) {
+            publishedPlayer = player;
+            publishedConnection = winner.projectionConnection;
+            if (switchingPlayer) handler.removeCallbacks(finishSwitch);
+            switchingPlayer = true;
+            handler.post(finishSwitch);
+        }
     }
 
     /** Base64 covers are ~100KB each, so keep only the handful in active rotation. */
@@ -675,8 +874,6 @@ final class MediaNowPlaying {
             lastArtKey = key;
             lastArtData = encodeArt(track.art);
             cacheArt(key, lastArtData);
-            Log.w(TAG, "art " + track.art.getWidth() + "x" + track.art.getHeight()
-                    + " src=" + track.appLabel);
             return lastArtData;
         }
         if (!track.remoteArtUrl.isEmpty()) {
@@ -686,7 +883,7 @@ final class MediaNowPlaying {
             return lastArtData;
         }
         if (!track.artSearchQuery.isEmpty()) {
-            scheduleYouTubeLookup(track.artSearchQuery, key);
+            scheduleYouTubeLookup(track.artSearchQuery, track.title, key);
         }
         lastArtKey = "";
         lastArtData = "";
@@ -697,7 +894,7 @@ final class MediaNowPlaying {
      * Resolve a YouTube video by title and use its thumbnail as the cover.
      * One request per track, cached both ways so a miss is not retried in a loop.
      */
-    private void scheduleYouTubeLookup(String query, String expectKey) {
+    private void scheduleYouTubeLookup(String query, String title, String expectKey) {
         if (artHandler == null || query.isEmpty()) return;
         if (query.equals(inflightSearch)) return;
         // A miss is usually a flaky mobile connection, not a missing video, so
@@ -713,25 +910,71 @@ final class MediaNowPlaying {
         }
         inflightSearch = query;
         artHandler.post(() -> {
-            String videoId = searchYouTubeVideoId(query);
+            String videoId = searchYouTubeVideoId(query, title);
             handler.post(() -> {
+                if (!started || !query.equals(inflightSearch)) return;
                 inflightSearch = "";
                 if (videoId == null) {
                     failedSearch = query;
                     failedSearchAtMs = SystemClock.elapsedRealtime();
-                    Log.w(TAG, "youtube lookup failed for " + query);
+                    Log.w(TAG, "youtube lookup failed");
                     return;
                 }
                 String url = "https://i.ytimg.com/vi/" + videoId + "/maxresdefault.jpg";
                 if (searchedArtUrl.size() > 64) searchedArtUrl.clear();
                 searchedArtUrl.put(query, url);
-                Log.w(TAG, "youtube lookup " + query + " -> " + videoId);
                 scheduleArtworkDownload(url, expectKey);
             });
         });
     }
 
-    private static String searchYouTubeVideoId(String query) {
+    /** A video's own title from YouTube's oEmbed endpoint; null when it cannot be read. */
+    private static String oembedTitle(String videoId) {
+        HttpURLConnection conn = null;
+        try {
+            String url = "https://www.youtube.com/oembed?format=json&url="
+                    + java.net.URLEncoder.encode("https://www.youtube.com/watch?v=" + videoId, "UTF-8");
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(5000);
+            if (conn.getResponseCode() != 200) return null;
+            try (InputStream is = conn.getInputStream()) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = is.read(buf)) != -1 && out.size() < 65536) out.write(buf, 0, n);
+                return new JSONObject(out.toString("UTF-8")).optString("title", null);
+            }
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** Titles compared as letters and digits only, so case, spacing and punctuation never matter. */
+    private static boolean sameTitle(String a, String b) {
+        String x = titleKey(a);
+        String y = titleKey(b);
+        if (x.isEmpty() || y.isEmpty()) return false;
+        if (x.equals(y)) return true;
+        // The player sometimes shortens a long title; a long shared start still counts.
+        int n = Math.min(x.length(), y.length());
+        return n >= 20 && (x.startsWith(y) || y.startsWith(x));
+    }
+
+    private static String titleKey(String s) {
+        StringBuilder sb = new StringBuilder();
+        if (s != null) {
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                if (Character.isLetterOrDigit(ch)) sb.append(Character.toLowerCase(ch));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String searchYouTubeVideoId(String query, String title) {
         HttpURLConnection conn = null;
         try {
             String url = "https://www.youtube.com/results?hl=en&search_query="
@@ -754,17 +997,28 @@ final class MediaNowPlaying {
                 StringBuilder window = new StringBuilder();
                 int read;
                 int total = 0;
-                while ((read = is.read(chunk)) != -1 && total < SEARCH_SCAN_LIMIT) {
+                java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+                while ((read = is.read(chunk)) != -1 && total < SEARCH_SCAN_LIMIT
+                        && ids.size() < SEARCH_CANDIDATES) {
                     total += read;
                     window.append(new String(chunk, 0, read, "UTF-8"));
                     Matcher m = SEARCH_VIDEO_ID.matcher(window);
-                    if (m.find()) return m.group(1);
+                    while (m.find()) ids.add(m.group(1));
                     if (window.length() > 32768) window.delete(0, window.length() - 64);
+                }
+                // The top hit is often a sponsored or clickbait video, not the one that is
+                // playing. Ask YouTube's oEmbed for each candidate's real title and take the
+                // first whose title is the track's; no match means no cover rather than a wrong one.
+                int tried = 0;
+                for (String id : ids) {
+                    if (tried++ >= SEARCH_CANDIDATES) break;
+                    String found = oembedTitle(id);
+                    if (found != null && sameTitle(found, title)) return id;
                 }
             }
             return null;
         } catch (Throwable t) {
-            Log.w(TAG, "youtube lookup error: " + t);
+            Log.w(TAG, "youtube lookup error");
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -781,13 +1035,13 @@ final class MediaNowPlaying {
      */
     private void resolveSessionArt(MediaTrack track, MediaMetadata meta) {
         String uri = artworkUri(meta);
-        Bitmap parceled = usable(artworkBitmap(meta));
-        Bitmap fromUri = usable(loadLocalArtworkUri(uri));
+        Bitmap parceled = MediaTrack.usableArt(artworkBitmap(meta));
+        Bitmap fromUri = MediaTrack.usableArt(loadLocalArtworkUri(uri));
         Bitmap best = larger(parceled, fromUri);
 
         if (best == null) {
             MediaNotificationListener nls = MediaNotificationListener.getInstance();
-            if (nls != null) best = usable(nls.artworkFromNotification(track.packageName));
+            if (nls != null) best = MediaTrack.usableArt(nls.artworkFromNotification(track.packageName));
         }
 
         String remote = remoteArtworkUrl(meta, uri);
@@ -809,38 +1063,10 @@ final class MediaNowPlaying {
                         : best.getWidth() + "x" + best.getHeight() + ":" + best.hashCode())
                 + "|" + uri + "|" + remote + "|" + track.artSearchQuery + "|" + track.packageName;
 
-        if (!track.hasArtSource()) logArtMiss(track.packageName, meta);
     }
 
     private static boolean isYouTubeApp(String packageName) {
         return packageName != null && packageName.toLowerCase(Locale.US).contains("youtube");
-    }
-
-    /** One line per distinct metadata shape — the only way to see what a player actually exposes. */
-    private void logArtMiss(String packageName, MediaMetadata meta) {
-        StringBuilder sb = new StringBuilder();
-        if (meta != null) {
-            try {
-                for (String k : meta.keySet()) {
-                    if (sb.length() > 0) sb.append(' ');
-                    sb.append(k == null ? "?" : k.replace("android.media.metadata.", ""));
-                    String v = null;
-                    try {
-                        v = meta.getString(k);
-                    } catch (Throwable ignored) {}
-                    if (v != null && !v.isEmpty()) {
-                        sb.append('=').append(v.length() > 60 ? v.substring(0, 60) : v);
-                    } else if (meta.getBitmap(k) != null) {
-                        sb.append("=<bitmap ").append(meta.getBitmap(k).getWidth())
-                                .append('x').append(meta.getBitmap(k).getHeight()).append('>');
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
-        String line = "art miss pkg=" + packageName + " meta[" + sb + "]";
-        if (line.equals(lastArtMissLog)) return;
-        lastArtMissLog = line;
-        Log.w(TAG, line);
     }
 
     private static Bitmap larger(Bitmap a, Bitmap b) {
@@ -948,18 +1174,6 @@ final class MediaNowPlaying {
         return u.startsWith("http://") || u.startsWith("https://");
     }
 
-    /** 120x90 gray frame YouTube returns when a quality doesn't exist; tiny square = app icon. */
-    private static Bitmap usable(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled()) return null;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int max = Math.max(w, h);
-        if (max < 48) return null;
-        if (w <= 120 && h <= 90) return null;
-        if (max < 96 && Math.abs(w - h) < 8) return null;
-        return bmp;
-    }
-
     private void scheduleArtworkDownload(String uri, String expectKey) {
         if (artHandler == null || uri == null || uri.isEmpty()) return;
         if (uri.equals(inflightArtUri)) return;
@@ -967,16 +1181,15 @@ final class MediaNowPlaying {
         artHandler.post(() -> {
             Bitmap bmp = downloadArtwork(uri);
             handler.post(() -> {
-                if (!uri.equals(inflightArtUri)) return;
+                if (!started || !uri.equals(inflightArtUri)) return;
                 inflightArtUri = "";
                 if (bmp == null || bmp.isRecycled()) {
-                    Log.w(TAG, "art download failed " + uri);
+                    Log.w(TAG, "art download failed");
                     return;
                 }
                 lastArtKey = expectKey;
                 lastArtData = encodeArt(bmp);
                 cacheArt(expectKey, lastArtData);
-                Log.w(TAG, "art downloaded " + bmp.getWidth() + "x" + bmp.getHeight() + " " + uri);
                 MediaNotificationListener nls = MediaNotificationListener.getInstance();
                 if (nls != null) nls.requestPush();
                 else emit();
@@ -996,7 +1209,7 @@ final class MediaNowPlaying {
             };
             for (String u : urls) {
                 Bitmap b = downloadBitmap(u);
-                if (usable(b) != null) return b;
+                if (MediaTrack.usableArt(b) != null) return b;
             }
             return null;
         }
@@ -1014,15 +1227,11 @@ final class MediaNowPlaying {
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) return null;
             try (InputStream is = conn.getInputStream()) {
-                ByteArrayOutputStream buf = new ByteArrayOutputStream();
-                byte[] tmp = new byte[8192];
-                int n;
-                while ((n = is.read(tmp)) != -1) buf.write(tmp, 0, n);
-                byte[] data = buf.toByteArray();
-                return BitmapFactory.decodeByteArray(data, 0, data.length);
+                byte[] data = NetworkInput.read(is, NetworkInput.ART_BYTES);
+                return NetworkInput.image(data, NetworkInput.ART_PIXELS);
             }
         } catch (Throwable t) {
-            Log.w(TAG, "art http failed " + uri, t);
+            Log.w(TAG, "art http failed");
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -1112,7 +1321,7 @@ final class MediaNowPlaying {
             if (is == null) return null;
             return BitmapFactory.decodeStream(is);
         } catch (Throwable t) {
-            Log.w(TAG, "art uri load failed", t);
+            Log.w(TAG, "art uri load failed");
             return null;
         }
     }
