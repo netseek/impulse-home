@@ -274,7 +274,7 @@ final class NativePanelNavigationView {
         }
     }
 
-    private static final class TurnIcon extends View {
+    static final class TurnIcon extends View {
         private final NativePanels ui;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();

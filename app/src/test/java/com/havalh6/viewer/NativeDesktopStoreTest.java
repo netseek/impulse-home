@@ -51,10 +51,24 @@ public class NativeDesktopStoreTest {
         List<NativeDesktopStore.Size> sizes = NativeDesktopStore.WIDGETS.get("navigation").sizes;
         assertSame(sizes.get(1), NativeDesktopStore.closestSize(sizes, 3, 2));
         assertSame(sizes.get(0), NativeDesktopStore.closestSize(sizes, 1, 2));
-        assertEquals(11, NativeDesktopStore.WIDGETS.size());
+        assertEquals(13, NativeDesktopStore.WIDGETS.size());
         assertEquals("driving", NativeDesktopStore.CARDS.get("regen").workspace);
         assertEquals(NativeDesktopStore.CARDS.get("driveMode").workspace, NativeDesktopStore.CARDS.get("powerMode").workspace);
         assertEquals("toggleCenterFill", NativeDesktopStore.CARDS.get("wallpaper").iconAction);
+    }
+
+    @Test public void theStreamWidgetsKeepTheSizesOfTheWebLauncher() {
+        List<NativeDesktopStore.Size> camera = NativeDesktopStore.WIDGETS.get("camera").sizes;
+        List<NativeDesktopStore.Size> map = NativeDesktopStore.WIDGETS.get("map").sizes;
+        assertEquals(9, camera.size());
+        assertEquals(8, map.size());
+        // A saved 6x2 picture comes back whole, and the map has no 1x2.
+        NativeDesktopStore.Size full = NativeDesktopStore.closestSize(camera, 6, 2);
+        assertEquals(6, full.w);
+        assertEquals(2, full.h);
+        for (NativeDesktopStore.Size size : map) assertFalse(size.w == 1 && size.h == 2);
+        assertEquals("Câmera 360°", NativePanels.title("camera"));
+        assertEquals("Mapa", NativePanels.title("map"));
     }
 
     @Test public void theConsumptionWorkspaceUsesFourColumnsAndBothRows() {
@@ -70,7 +84,8 @@ public class NativeDesktopStoreTest {
         assertTrue(NativeDesktopStore.fits(Collections.singletonList(trip), 2, 0, workspace, trip));
         assertArrayEquals(new int[]{4, 6}, NativeDesktopStore.carColumns(Collections.singletonList(trip)));
         for (NativeDesktopStore.Kind kind : NativeDesktopStore.WIDGETS.values()) {
-            if (!"consumption".equals(kind.id)) assertTrue(NativeDesktopStore.closestSize(kind.sizes, 4, 2).w <= 3);
+            boolean wide = "consumption".equals(kind.id) || "camera".equals(kind.id) || "map".equals(kind.id);
+            if (!wide) assertTrue(NativeDesktopStore.closestSize(kind.sizes, 4, 2).w <= 3);
         }
     }
 
