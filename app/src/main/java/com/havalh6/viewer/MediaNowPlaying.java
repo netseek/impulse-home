@@ -68,6 +68,8 @@ final class MediaNowPlaying {
             Pattern.compile("\"videoId\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\"");
     /** Stop reading the results page once the top hit must have gone by. */
     private static final int SEARCH_SCAN_LIMIT = 2 * 1024 * 1024;
+    /** How many top results are checked against the playing title. */
+    private static final int SEARCH_CANDIDATES = 8;
     private static final long SEARCH_RETRY_MS = 20000;
 
     private static volatile MediaNowPlaying INSTANCE;
@@ -95,6 +97,14 @@ final class MediaNowPlaying {
     private MediaTrack carPlayTrack;
     private MediaController sessionController;
     private int lastWinnerSource;
+    /**
+     * Set once this process has heard Android Auto. A later pause keeps the
+     * song on the card; a new boot starts clear, so yesterday's title does not.
+     */
+    private boolean androidAutoHeard;
+    private boolean musicStreamCached;
+    /** 0 until the first query. elapsedRealtime is not comparable against a sentinel. */
+    private long musicStreamCachedAt;
     private String lastPayloadSignature = "";
     private String lastArtMissLog = "";
     private String inflightSearch = "";
@@ -559,10 +569,11 @@ final class MediaNowPlaying {
         MediaTrack best = null;
         int bestScore = Integer.MIN_VALUE;
         // Both projection sources publish null when they go quiet, so a track
-        // sitting here is still current.
+        // sitting here is still current — except Android Auto that this process
+        // has not heard, which is just the phone being linked.
         MediaTrack[] candidates = {carPlayTrack, mediaCenterTrack, sessionTrack};
         for (MediaTrack t : candidates) {
-            if (t == null || !t.hasTrack()) continue;
+            if (!countsAsNowPlaying(t)) continue;
             int score = (t.playing ? 100 : 0) + t.source;
             if (score > bestScore) {
                 bestScore = score;
@@ -570,13 +581,69 @@ final class MediaNowPlaying {
             }
         }
         // A bound session with no metadata yet still names the app on the rail.
-        if (best == null) best = sessionTrack;
+        // Android Auto does not: it is present whenever the phone is linked.
+        if (best == null && sessionTrack != null
+                && (!isAndroidAutoTrack(sessionTrack) || androidAutoHeard)) {
+            best = sessionTrack;
+        }
         return best;
+    }
+
+    /**
+     * Whether this snapshot may occupy the card.
+     *
+     * MediaCenter reports Android Auto as the current source as soon as the
+     * phone links, and it keeps the last title after the car was off. That
+     * leftover is not a track until this process has heard it. Hearing latches
+     * for the rest of the process, so a pause after a real song still shows.
+     */
+    private boolean countsAsNowPlaying(MediaTrack t) {
+        if (t == null || !t.hasTrack()) return false;
+        if (!isAndroidAutoTrack(t)) return true;
+        if (androidAutoHeard) return true;
+        return androidAutoAudible(t);
+    }
+
+    private static boolean isAndroidAutoTrack(MediaTrack t) {
+        return t != null && MainActivity.isAndroidAutoMediaSource(t.packageName, t.appLabel);
+    }
+
+    /**
+     * Play state, or the music stream when no other source is the one playing.
+     * Android Auto often reports paused while the song is still audible.
+     */
+    private boolean androidAutoAudible(MediaTrack track) {
+        if (track.playing) return true;
+        if (sessionTrack != null && sessionTrack != track
+                && sessionTrack.playing && sessionTrack.hasTrack()) {
+            return false;
+        }
+        if (carPlayTrack != null && carPlayTrack.playing && carPlayTrack.hasTrack()) return false;
+        return musicStreamActive();
+    }
+
+    /** Cached: {@link #winner()} runs on the position tick, and this is a binder call. */
+    private boolean musicStreamActive() {
+        long now = SystemClock.elapsedRealtime();
+        if (musicStreamCachedAt != 0 && now - musicStreamCachedAt < 1000) return musicStreamCached;
+        musicStreamCachedAt = now;
+        musicStreamCached = false;
+        if (appContext == null) return false;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager)
+                    appContext.getSystemService(Context.AUDIO_SERVICE);
+            musicStreamCached = am != null && am.isMusicActive();
+        } catch (Throwable ignored) {}
+        return musicStreamCached;
     }
 
     private void emit() {
         if (callback == null) return;
         MediaTrack winner = winner();
+        // Latch only when a publish is about to go out. winner() also runs on
+        // the position tick, and a one-off music-stream blip there must not
+        // stick yesterday's title on the card for the rest of the boot.
+        if (winner != null && isAndroidAutoTrack(winner)) androidAutoHeard = true;
         if (winner == null) {
             boolean needsListener = !hasListenerAccess() || !MediaNotificationListener.isConnected();
             lastArtKey = "";
@@ -686,7 +753,7 @@ final class MediaNowPlaying {
             return lastArtData;
         }
         if (!track.artSearchQuery.isEmpty()) {
-            scheduleYouTubeLookup(track.artSearchQuery, key);
+            scheduleYouTubeLookup(track.artSearchQuery, track.title, key);
         }
         lastArtKey = "";
         lastArtData = "";
@@ -697,7 +764,7 @@ final class MediaNowPlaying {
      * Resolve a YouTube video by title and use its thumbnail as the cover.
      * One request per track, cached both ways so a miss is not retried in a loop.
      */
-    private void scheduleYouTubeLookup(String query, String expectKey) {
+    private void scheduleYouTubeLookup(String query, String title, String expectKey) {
         if (artHandler == null || query.isEmpty()) return;
         if (query.equals(inflightSearch)) return;
         // A miss is usually a flaky mobile connection, not a missing video, so
@@ -713,7 +780,7 @@ final class MediaNowPlaying {
         }
         inflightSearch = query;
         artHandler.post(() -> {
-            String videoId = searchYouTubeVideoId(query);
+            String videoId = searchYouTubeVideoId(query, title);
             handler.post(() -> {
                 inflightSearch = "";
                 if (videoId == null) {
@@ -731,7 +798,53 @@ final class MediaNowPlaying {
         });
     }
 
-    private static String searchYouTubeVideoId(String query) {
+    /** A video's own title from YouTube's oEmbed endpoint; null when it cannot be read. */
+    private static String oembedTitle(String videoId) {
+        HttpURLConnection conn = null;
+        try {
+            String url = "https://www.youtube.com/oembed?format=json&url="
+                    + java.net.URLEncoder.encode("https://www.youtube.com/watch?v=" + videoId, "UTF-8");
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(5000);
+            if (conn.getResponseCode() != 200) return null;
+            try (InputStream is = conn.getInputStream()) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = is.read(buf)) != -1 && out.size() < 65536) out.write(buf, 0, n);
+                return new JSONObject(out.toString("UTF-8")).optString("title", null);
+            }
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /** Titles compared as letters and digits only, so case, spacing and punctuation never matter. */
+    private static boolean sameTitle(String a, String b) {
+        String x = titleKey(a);
+        String y = titleKey(b);
+        if (x.isEmpty() || y.isEmpty()) return false;
+        if (x.equals(y)) return true;
+        // The player sometimes shortens a long title; a long shared start still counts.
+        int n = Math.min(x.length(), y.length());
+        return n >= 20 && (x.startsWith(y) || y.startsWith(x));
+    }
+
+    private static String titleKey(String s) {
+        StringBuilder sb = new StringBuilder();
+        if (s != null) {
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                if (Character.isLetterOrDigit(ch)) sb.append(Character.toLowerCase(ch));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String searchYouTubeVideoId(String query, String title) {
         HttpURLConnection conn = null;
         try {
             String url = "https://www.youtube.com/results?hl=en&search_query="
@@ -754,12 +867,23 @@ final class MediaNowPlaying {
                 StringBuilder window = new StringBuilder();
                 int read;
                 int total = 0;
-                while ((read = is.read(chunk)) != -1 && total < SEARCH_SCAN_LIMIT) {
+                java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+                while ((read = is.read(chunk)) != -1 && total < SEARCH_SCAN_LIMIT
+                        && ids.size() < SEARCH_CANDIDATES) {
                     total += read;
                     window.append(new String(chunk, 0, read, "UTF-8"));
                     Matcher m = SEARCH_VIDEO_ID.matcher(window);
-                    if (m.find()) return m.group(1);
+                    while (m.find()) ids.add(m.group(1));
                     if (window.length() > 32768) window.delete(0, window.length() - 64);
+                }
+                // The top hit is often a sponsored or clickbait video, not the one that is
+                // playing. Ask YouTube's oEmbed for each candidate's real title and take the
+                // first whose title is the track's; no match means no cover rather than a wrong one.
+                int tried = 0;
+                for (String id : ids) {
+                    if (tried++ >= SEARCH_CANDIDATES) break;
+                    String found = oembedTitle(id);
+                    if (found != null && sameTitle(found, title)) return id;
                 }
             }
             return null;

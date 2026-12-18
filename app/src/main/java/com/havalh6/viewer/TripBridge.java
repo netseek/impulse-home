@@ -23,6 +23,19 @@ final class TripBridge {
         return recorder.liveJson();
     }
 
+    /**
+     * Which trips had camera video, from {@code fromMs} (as a string, like getTrip):
+     * [{trip, first, last, videoMs, deleted?}]. {@code deleted} is set once all of it was pruned.
+     */
+    @JavascriptInterface
+    public String getTripVideo(String fromMs) {
+        try {
+            return recorder.videoJson(Long.parseLong(fromMs.trim()));
+        } catch (RuntimeException e) {
+            return "[]";
+        }
+    }
+
     @JavascriptInterface
     public String getTrips(int offset, int limit) {
         return recorder.tripsJson(offset, limit);
@@ -84,6 +97,12 @@ final class TripBridge {
         return recorder.monthsJson();
     }
 
+    /** Distance and use by 20 km/h band, over the trips since {@code fromDay} (yyyy-MM-dd, "" for all). */
+    @JavascriptInterface
+    public String getSpeedBins(String fromDay) {
+        return recorder.speedBinsJson(fromDay);
+    }
+
     /** Everything ever recorded: distance (EV / engine), fuel, electricity, stops, measured battery capacity. */
     @JavascriptInterface
     public String getTotals() {
@@ -131,7 +150,25 @@ final class TripBridge {
      */
     @JavascriptInterface
     public String startExportLink(String zipName) {
-        return recorder.exportLinkJson(zipName);
+        return recorder.exportLinkJson(zipName, false);
+    }
+
+    /** The same, with the chosen trips' camera video too. */
+    @JavascriptInterface
+    public String startTripLink(String zipName) {
+        return recorder.exportLinkJson(zipName, true);
+    }
+
+    /** {on, sending, percent, done}: how the phone's download is going. */
+    @JavascriptInterface
+    public String exportLinkStatus() {
+        return recorder.exportLinkStatusJson();
+    }
+
+    /** ENVIAR: these trips' video (start times, comma-separated) to the driver's own cloud. {state: queued | none | off}. */
+    @JavascriptInterface
+    public String sendTripsToCloud(String startMsList) {
+        return recorder.sendToCloud(TripExport.parseStarts(startMsList));
     }
 
     /** Closing the code stops the server at once. */

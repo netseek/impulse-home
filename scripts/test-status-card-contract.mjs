@@ -41,8 +41,15 @@ assert.ok(!html.includes("{ id: 'status', title: 'Status do veículo', action: '
 const snapshot = block(html, '  _statusDoorSnapshot(');
 all(snapshot, ['CAR_DOOR_SLOTS[definition.key]', "state === 'open'", "state === 'closed'", "state === 'unknown'", "'partial'", "'stale'", "'demo'", "'unavailable'"], 'physical opening and provenance mapping');
 assert.match(snapshot, /const demo = !!this\._demoPreview && !observed/, 'demo must only exist without observed door telemetry');
-assert.match(snapshot, /DEMO · SIMULATED · NOT VEHICLE/, 'demo provenance must be explicit');
-assert.match(snapshot, /UNAVAILABLE · NO DOOR SIGNAL/, 'missing telemetry must not receive fallback values');
+// Provenance is asserted by property (demo says simulated and not the vehicle; a missing
+// signal says unavailable and names the signal), not by exact wording.
+const STATUS_DEMO_LABEL = /DEMO · (?=[^'\n]*SIMULAD)(?=[^'\n]*NÃO É DO VEÍCULO)[^'\n]+/;
+const STATUS_UNAVAILABLE_LABEL = /INDISPONÍVEL · SEM SINAL[^'\n]*/;
+assert.match(snapshot, STATUS_DEMO_LABEL, 'demo provenance must be explicit');
+assert.match(snapshot, STATUS_UNAVAILABLE_LABEL, 'missing telemetry must not receive fallback values');
+assert.doesNotMatch(snapshot.replace('NÃO É DO VEÍCULO', ''), STATUS_DEMO_LABEL, 'negative control: demo');
+assert.doesNotMatch(snapshot.replace('SEM SINAL', ''), STATUS_UNAVAILABLE_LABEL, 'negative control: unavailable');
+assert.ok(!/NOT VEHICLE|NO DOOR SIGNAL/.test(snapshot), 'visible provenance is Portuguese');
 
 const demoSequenceStart = html.indexOf('const DEMO_DOOR_SEQUENCE = [');
 assert.ok(demoSequenceStart >= 0, 'missing alternating demo door sequence');
@@ -120,9 +127,17 @@ assert.match(html, /case 'openVehicleStatus':\s*this\._openRoofLevelPopup\(\)/, 
 const popupMarkup = html.slice(html.indexOf('roofPop.innerHTML ='), html.indexOf('// Keep this control surface'));
 assert.equal((popupMarkup.match(/vehicle-status\/base\.png/g) || []).length, 1, 'popup must contain exactly one base car');
 assert.equal((popupMarkup.match(/data-hs-vehicle-source/g) || []).length, 1,
-  'popup must expose exactly one provenance badge beside its title');
-all(popupMarkup, ['STATUS DO VEÍCULO', 'VIDROS', '↖', '↗', '↙', '↘', 'TETO SOLAR', 'CORTINA', 'FECHAR', 'ABRIR'],
+  'popup must expose exactly one provenance badge');
+all(popupMarkup, ['VIDROS', '↖', '↗', '↙', '↘', 'TETO SOLAR', 'CORTINA', 'FECHAR', 'ABRIR'],
   'canonical popup must present its controls in PT-BR');
+assert.ok(!popupMarkup.includes('<h4>STATUS DO VEÍCULO</h4>'),
+  'status popup does not print a title');
+assert.ok(popupMarkup.indexOf('data-hs-roof-close') < popupMarkup.indexOf('data-hs-status-cfg')
+  && popupMarkup.indexOf('data-hs-status-cfg') < popupMarkup.indexOf('hv-hs-roof-mode'),
+  'close and settings lead the status popup, and the provenance mark is not in that row');
+assert.match(html, /@keyframes hv-demo-pulse/, 'demo mark uses a css pulse');
+assert.match(html, /animation: hv-demo-pulse 12s linear infinite/, 'demo mark cycles over 12s');
+assert.match(html, /\.hv-pop-shrink \{[^}]*height:48px/, 'compact control is taller');
 assert.ok(!popupMarkup.includes('TOQUE PARA ABRIR OU FECHAR'),
   'window controls must rely on their action labels instead of redundant help copy');
 assert.ok(!popupMarkup.includes('roof-top-view-v1.png'), 'popup must not contain a second roof-only car');
@@ -144,8 +159,10 @@ assert.equal((popupMarkup.match(/data-hs-roof-context="secondary" data-hs-roof-a
   'the right-hand action below both roof sliders must always be open');
 assert.ok(!popupMarkup.includes('data-hs-roof-toggle='),
   'popup must not retain the redundant fourth roof control beside either slider');
-assert.equal((popupMarkup.match(/data-hs-toggle-all=/g) || []).length, 2,
-  'popup must keep exactly the roof and tailgate whole-car toggles under the car');
+assert.equal((popupMarkup.match(/data-hs-toggle-all=/g) || []).length, 1,
+  'popup keeps a single trunk toggle under the car');
+assert.ok(popupMarkup.includes('data-hs-toggle-all="trunk"') && !popupMarkup.includes('data-hs-toggle-all="roof"'),
+  'the combined roof-and-curtain footer button is gone');
 assert.ok(!popupMarkup.includes('data-hs-roof-close-all') && !popupMarkup.includes('data-hs-roof-open-all'),
   'popup must not retain separate one-way roof footer buttons');
 const envelope = block(html, '  _statusEnvelopeSnapshot(');
@@ -181,17 +198,20 @@ assert.match(html, /@keyframes hv-seatbelt-alert/, 'unfastened seatbelt must hav
 all(native, [
   '"openVehicleStatus"', 'case "status": drawVehicleStatus',
   'drawVehicleStatus(', 'sanitizeOpeningStates(', 'descriptor.openingStates',
-  'Vehicle status. ', 'getAssets().open("www/assets/ui/tires-top-view-v1.png")',
+  'Status do veículo. ', 'getAssets().open("www/assets/ui/tires-top-view-v1.png")',
   'getStatusVehicleBitmap("base.png")', '"door-rl-open-v3.png"',
   '"door-rr-open-v3.png"', '"tailgate-open-v2.png"', '"door-fl-closed-v4.png"',
-  'vividRed.setSaturation(1.55f)',
-  'demoBadge.setTag("frostAccent")', 'demoBadge.setText("DEMO")',
-  'demoBadge.setTextSize(8f)', 'demoBadge.setLetterSpacing(0.10f)',
-  'demoBadgeLp.rightMargin = Math.round(7 * density)',
-], 'native renderer, accessibility, and shared demo badge');
-assert.match(native, /demoBadge\.setVisibility\(card\.demo \? View\.VISIBLE : View\.GONE\)/,
-  'native DEMO badge must be controlled solely by descriptor.demo');
-assert.match(native, /String\[\] labels = \{"driver door", "front passenger door", "rear left door",\s*"rear right door", "tailgate"\}/,
+  'vividRed.setSaturation(1.55f)', 'statusReadoutWidth(w, h)',
+], 'native renderer and accessibility');
+// Owner, 2026-11-11: rail cards carry no title strip and no DEMO badge.
+assert.ok(!/demoBadge|quickCardDemoBadges/.test(native), 'rail cards must not bring back the DEMO badge');
+assert.ok(!/heading\.setText\(descriptor\.title\)/.test(native), 'rail cards must not bring back the title strip');
+// Widgets drop the DEMO provenance too; the source string itself still exists for aria.
+for (const field of ['navigationSource', 'tiresSource', 'drivingSource', 'statusSource', 'rangeSource']) {
+  assert.match(html, new RegExp(field + ': this\\._widgetSourceLabel\\('), `${field} must hide DEMO on widgets`);
+}
+assert.ok(!/sourceShort: \(\{ demo: 'DEMO'/.test(html), 'power widget must not tag DEMO');
+assert.match(native, /String\[\] labels = \{"porta do motorista", "porta do passageiro", "porta traseira esquerda",\s*"porta traseira direita", "porta-malas"\}/,
   'native accessibility must name every physical opening');
 
 const nativeStatus = block(native, '        private void drawVehicleStatus(');
@@ -217,9 +237,9 @@ all(nativeStatus, [
 // resize failed the contract instead of a regression doing so.
 assert.match(nativeStatus, /float imageH = h \* [\d.]+f/,
   'status vehicle height must scale with the card');
-assert.match(nativeStatus, /Math\.min\(imageW, w \* \.\d+f\)/,
-  'status vehicle width must stay capped by the card');
-assert.match(nativeStatus, /(?:float valueSize = Math\.max|paint\.setTextSize\(Math\.max)\([\d.]+f, Math\.min\(w, h\) \* \.\d+f\)/,
+assert.match(nativeStatus, /Math\.min\(w \* \.\d+f, w - 2f \* \(statusReadoutWidth\(w, h\) \+ sideGap\)\)/,
+  'status vehicle width must stay capped by the card and leave room for the readouts');
+assert.match(native, /private float statusValueSize\(float w, float h\) \{\s*return Math\.max\([\d.]+f, Math\.min\(w, h\) \* \.\d+f\);/,
   'status tyre pressures must scale with the card');
 assert.ok(!nativeStatus.includes('drawCircle'),
   'status corner readouts must contain no dots');
@@ -258,9 +278,9 @@ assert.match(html, /\.hv-hs-vehicle-tire\.fl \{ left:-\d+%/,
 // small. Pressure scales with the panel; nothing draws a card behind it.
 assert.match(html, /\.hv-hs-vehicle-tire strong \{[^}]*font:[^;}]*clamp\(/,
   'popup tire pressure must scale with the panel');
-assert.match(html, /\.hv-hs-vehicle-tire small \{[^}]*15px/,
+assert.match(html, /\.hv-hs-vehicle-tire small \{[^}]*var\(--hv-fp-body\)/,
   'popup tire temperature must remain legible beneath pressure');
-assert.match(html, /\.hv-hs-vehicle-tire em \{[^}]*8px/,
+assert.match(html, /\.hv-hs-vehicle-tire em \{[^}]*var\(--hv-fp-label\)[^}]*--hv-text-secondary/,
   'popup pressure unit must be visually secondary to the value');
 assert.match(html, /\.hv-hs-vehicle-tire\.fl \{ left:-48%/,
   'popup tire pressure must stay close to the vehicle while remaining outside');
@@ -304,3 +324,5 @@ assert.ok(assetRevision >= 18,
   `bundle revision must be at or past the unified vehicle console (got v${assetRevision})`);
 
 console.log('status-card contracts: ok');
+
+assert.doesNotMatch(snapshot.replace('SIMULADO', ''), STATUS_DEMO_LABEL, 'negative control: simulation must be explicit');

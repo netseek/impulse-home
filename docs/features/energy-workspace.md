@@ -116,6 +116,14 @@ only flushes the recorder.
   - months — a `GROUP BY` over `days`, not a table
   - `open_trip` — the single-row checkpoint
   - `trip_settings` (trip_id, t, drive mode, energy mode, HEV reserve, SOC target, running totals) — forever; see *Driving settings per trip*
+- **Closing and discarding are all or nothing.** The summary, its route, its city /
+  road split, the day's totals and the checkpoint's removal are one transaction, so
+  a power cut leaves the trip either open or closed, and closing it twice counts it
+  once. Samples or a summary that SQLite refuses stay in memory and are retried.
+- **Backup** (`PersistBackup`, shared `trips.db` and `.bak`). Merges closed trips
+  only, under the same 30-trip and 40-cycle retention. It never takes an open trip
+  from a copy: one discarded since would come back. The one exception is a restore
+  into an empty database, which takes the shared copy whole.
 - **Clock.** Everything is stamped with the wall clock, and the MMI's clock may
   be wrong at boot until GNSS/NTP corrects it. A step longer than 10 s is never
   integrated across, so a correction cannot inflate a trip, but the START time of
@@ -208,6 +216,9 @@ quantity, applied to every surface — rail, widget and popup never disagree.
    shows the snapshot via `TripBridge.getTripMap` as an `<img>`, the outline as
    fallback, and "Riverside → Downtown" titles. Schema v2 adds `map_attempts`
    (`ALTER TABLE`, never a drop). Empty string = "tried, nothing to draw".
+   Schema v9 keeps each end's town too (`start_city`, `end_city`; the export's
+   `startCity` / `endCity`), from the same lookup: NULL until named, so trips named
+   before v9 are looked up again by the same sweep. The PC trip viewer shows it.
    **Interactive map** — *implemented, desktop-checked.* EXPLORE MAP in a closed
    trip's detail opens a pan / zoom view on live OSM tiles
    (`_energyMapCreate`): drag to pan, + / − / fit buttons (44 px, touch), wheel
@@ -387,7 +398,7 @@ are detected. DADOS, the list row and the header repaint each second.
 
 ## Exporting the trips
 
-EXPORTAR TUDO, in the popup's settings sheet (gear in the header), writes every
+On head units without a recorder (the others lost it on 2026-12-14), EXPORTAR TUDO, in the popup's settings sheet (gear in the header), writes every
 saved trip to shared storage, so the history can leave the head unit (a USB stick,
 a file manager, `adb pull`). The section only shows when `window.TripBridge` has
 `exportTrips`.
@@ -400,7 +411,8 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   among the last 30 (`detailKept`), never strided. `pointFields` and
   `routeFields` name the array columns. The CSV is one row per trip (RFC 4180,
   UTF-8 with BOM, dot decimals, local start / end times) for a spreadsheet.
-- **One trip or a selection.** In VIAGENS, a saved trip's DADOS pane has
+- **One trip or a selection.** With a recorder, these buttons are gone
+  (see the trip manager in `trips-and-recordings.md`). Otherwise, a saved trip's DADOS pane has
   EXPORTAR VIAGEM. SELECIONAR under the list turns the rows into ticks: the open
   trip cannot be ticked because it is not saved yet. EXPORTAR n then exports
   only the ticked trips (`TripBridge.exportTripsOf`, start times
@@ -415,8 +427,10 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   time and a sample at a time, so a long drive is never one JSON tree in memory.
   The page polls `getExportStatus` once a second while it runs and commits only
   when the status changes. Not measured on the car.
-- **Safety.** Written to `.tmp` and renamed once complete; a failed or cut export
-  leaves no file that looks finished. One export at a time. Needs the storage
+- **Safety.** The three files are written in a hidden staging directory and moved
+  out once all are complete (`TripExport.Publication`); a failed or cut export
+  leaves no file that looks finished. An export never replaces an earlier one: a
+  second in the same second gets `-1`. One export at a time. Needs the storage
   grant `PersistBackup` already asks for; without it the note says so.
 - Map snapshots are not exported: they are tiles only, and the route is in the JSON.
 - **ENVIAR POR BLUETOOTH.** Each export also writes `viagens-<stamp>.zip` with
@@ -434,20 +448,33 @@ a file manager, `adb pull`). The section only shows when `window.TripBridge` has
   - **Unexported share, as on the MMI:** measured on the car 2026-10-25,
     "Permission Denial … not exported from uid 1002". The share goes through
     Shizuku's user service (`GwmRebootService.shareFile`, see
-    [android-shell](../architecture/android-shell.md)).
+    [android-shell](../architecture/android-shell.md)): `content://` + read
+    grant, not `file://` (the picker opened either way; the transfer after a
+    phone is chosen needs the grant).
+  - **Exported share grant:** `Intent.setClipData` carries the zip URI so
+    `FLAG_GRANT_READ_URI_PERMISSION` follows the Intent (without it the picker
+    opens and the send then fails to read the zip).
   - **Checked on the car:** the device picker opens with the zip.
   - **iPhones do not receive files over Bluetooth (OPP).** That is what QR
     CODE is for.
 - **QR CODE.** After an export, QR CODE (beside BLUETOOTH, in the result dialog
-  and the settings sheet) serves that export's three files on the unit's Wi-Fi
-  and shows a code per Wi-Fi address. That is two on the MMI: its own hotspot
-  ("Wi-Fi do carro") and the network it joined ("Outra rede Wi-Fi", told apart
-  by `WifiManager`, hence `ACCESS_WIFI_STATE`). The phone, on the same Wi-Fi,
-  scans it and gets a page with the .zip, .csv and .json.
-  - **The server (`TripExportLink`):** one thread, GET only, behind a 26-letter
-    random token (`TripExport.linkRoute`; anything else is 404). It answers
-    only on `wlan*` / `ap*` addresses, never the car's internal VLANs, and
-    stops after 5 minutes or when the code is closed.
+  and the settings sheet) serves that export's three files on the car's own
+  hotspot and shows its code ("Wi-Fi do carro"). Only there: a network the unit
+  joined gets no code and no link (`WifiManager` tells the two
+  apart, hence `ACCESS_WIFI_STATE`). The phone, on the car's Wi-Fi, scans it and
+  gets a page with the .zip, .csv and .json.
+  - **The server (`TripExportLink`):** up to six connections, GET and HEAD only,
+    behind a 26-letter random token (`TripLink`; anything else is 404), with
+    byte ranges so a download can resume. It listens only on the hotspot's
+    address, never the car's internal VLANs, and stops when the code is
+    closed, 5 minutes after the last byte, or after 2 hours, cutting a download
+    still running. A new export stops the link. The times are elapsed time, so a
+    clock correction does not move them.
+  - **Video:** with the cloud copy available, chosen trips also offer their camera
+    video as one MP4. See step 11 in `trips-and-recordings.md`.
+  - **Connect first:** the dialog tells the driver to join the car's Wi-Fi, then
+    scan. Android 9 gives no app the hotspot's password, so there is no code to
+    join it; a form asking for it was tried and dropped (drivers do not know it).
   - **The code:** drawn with Project Nayuki's encoder as one SVG path
     (`TripExport.qrSvgPath`).
   - **Checked on the car 2026-10-25:** an iPhone on the car's Wi-Fi scanned it
@@ -475,7 +502,7 @@ down to a setting.
   change undone within the burst is none. The last written combination is in
   the checkpoint (`settingsSig`), so Impulse's replay after a restart is not a
   change. A discarded trip takes its rows with it; `PersistBackup` merges the
-  table like `trip_stops`.
+  rows of the trips it kept.
 - **Stretches** (`TripSetting.segments`, pure and JVM-tested). Each row runs
   until the next one, or to the trip's end totals: its own km, kWh out and in,
   fuel, EV km and time, with kWh/100 km and km/L. Totals that went backwards
@@ -490,6 +517,16 @@ down to a setting.
 - **Limits.** A stretch is attribution, not proof: traffic, climb and
   temperature change with it. A setting changed while parked belongs to the
   next trip's first row. Unknown values (not yet replayed) show as `—`.
+
+## Default fuel and electricity prices
+
+The settings fields keep the text being edited, including a trailing comma or dot,
+until focus leaves the field; only then do they format to two decimal places. Both
+`6,29` and `6.29` are accepted, and values below one real can start with `0,` or `0.`.
+Valid edits are saved on the device immediately, so closing the popup does not lose
+the price. Clearing a field removes its default. `scripts/test-energy-price-input.mjs`
+exercises typing, deletion, replacement, focus changes and unrelated rerenders in
+Chrome with the actual template compiler and React runtime.
 
 ## Future (optional): refuel log and fuel price
 

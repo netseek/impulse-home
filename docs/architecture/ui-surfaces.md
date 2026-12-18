@@ -11,6 +11,26 @@ and agent briefs.
 | **widget** | the one full-size widget board, beside the car | the WebView | grid cells (1x1 … 3x2) |
 | **popup** | floating over everything, dismissed by a backdrop tap | the WebView | one shared frame |
 
+## Readability
+
+Authored labels use short PT-BR; keep unavailable, partial and stale provenance explicit.
+Cards and widgets do not show DEMO (see [signals-and-limits](../vehicle-data/signals-and-limits.md)).
+Web surfaces use opaque `--hv-text-*` colors and footprint `--hv-fp-*` sizes, at least 18px;
+labels outside 1x1 use at least 20px. Primary values use 32px in 1x1, 40px in 1x2/2x1,
+and at least 48px in larger footprints. Primary text targets 7:1 contrast and secondary text
+4.5:1 over a readable local panel. Interactive targets have at least 44×44px; compact
+Condução widgets keep drive modes, with the full controls available in the popup. Range
+bar text sits on a solid local panel, independent of the moving fill edge.
+Native labels use at least 18sp; Canvas converts that floor with cached `scaledDensity`.
+Two owner exceptions: dock app-name captions (the GWM hub's tiles too) use `DOCK_CAPTION_SP` (16sp), and canvas
+units, captions and secondary readouts beside an 18sp+ value may use `compactTextPx` (14sp).
+The climate card's forecast day labels sit at 85% of the floor (about 15sp) so its 270dp
+card fits three days.
+Rail cards have no title strip and no DEMO badge: the content fills the card, and only the
+chevron (or the source app chip on NAVIGATION and MEDIA) sits in the top-right corner.
+Light muted text uses `#526171`. Do not add per-frame typography work or hide state through opacity.
+The popup DEMO mark is the exception: it is shown for 2s and hidden for 10s.
+
 ## card — the bottom rail
 
 A small native tile in the launcher rail. **It is not HTML.** It is built in
@@ -93,6 +113,18 @@ native's left inset on the right (`_fullBoardBounds`). Offered types are
 lives in `_widgetLayout` — `{ version: 2, appCar: { left: { use, items } } }` —
 and is persisted per desktop.
 
+Holding a widget opens `.hv-widget-stage-sheet` on the left two columns of the
+board. The held card keeps its cell, so the others do not reflow, and slides
+beside the sheet (`_widgetStageShift`). It keeps its footprint and scales down
+only when the remaining slot is smaller than the card. The other widgets dim
+for that hold. Actions stay at the top of the sheet. Options under them, when
+the type has any, name their scope: Autonomia's face and unit are **Todos**,
+because `h6_range_compact_face` and `h6_range_unit` are shared by every range
+widget and the popup. Status pressure and temperature are **Todos** too: they
+are `h6_tire_display_v1`, the same units as the popup and the studio. The theme
+button names the theme on screen (Claro, Escuro, or Auto). Abrir, when the type
+has it, is the first action. Tamanho and Mover leave the sheet and return to the board.
+
 **The car takes the rightmost run of columns no widget touches**
 (`_carGapColumns` / `_carGapRect`). A run reaching either grid edge extends to
 that panel edge; with every column taken, the car frames on the whole panel.
@@ -146,8 +178,22 @@ So `_drivingWidgetView()` returning `drivingGroups` reaches the popup markup as
 the popup's data in the widget view builder and let the prefixing carry it.
 
 A popup needs: a `focusedCardIs<Type>` flag and a title in
-`_focusedCardRenderFields`, its branch in the `view` selection, and one
+`_focusedCardRenderFields` (the title is the dialog name; the frame does not
+print it), its branch in the `view` selection, and one
 `<sc-if value="{{ focusedCardIs<Type> }}">` block.
+
+Autonomia, Consumo and the vehicle-status popup keep close and settings
+together at the top-left, and the rest of the frame uses the full height.
+On the wide Autonomia and Consumo frames the right card runs to the top of
+the popup; the left side clears the two buttons. The vehicle-status popup
+leaves the window and roof cards where they are and gives the freed row to
+the tyre column. When the data is simulated, DEMO is one centred mark that
+is shown for 2s and hidden for 10s (a CSS opacity cycle, not a timer).
+Reduced motion leaves that mark visible.
+
+Clima's × is in the same top-left spot, without a gear: its settings are the right
+column of the wide frame. MAX AUTO ON shows over the fan bars only while
+Impulse reports `app.impulse.max_ac_active` = 1; the native A/C overlay does the same.
 
 ## How the three connect
 
