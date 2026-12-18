@@ -80,7 +80,7 @@ The same trip from several sources is one trip: the copy with the most samples w
   refuels and charges as pins on the map. Below, **Dados da viagem**: the car's VIAGENS → DADOS
   (VIAGEM four and three, centred, COMBUSTÍVEL, ELÉTRICO, CUSTO, ANDROID AUTO), the same rows, groups and
   icons, with pt-BR decimals; then drawn here from the trip's own figures:
-  - ABASTECIMENTOS E RECARGAS: what went in (L, or % of battery), the levels, and a refuel's cost.
+  - ABASTECIMENTOS E RECARGAS: what went in (L, or kWh, as in Histórico), the levels and the cost.
   - AJUSTES, beside CUSTO, half each: the trip's clock as a bar coloured by energy mode (EV, EVP, HEV) with
     the drive mode on it, then a row per setting with its share of the distance, km, km/L and
     kWh/100 km. Stretches with the same label are one row (`settingRuns`).
@@ -89,13 +89,41 @@ The same trip from several sources is one trip: the copy with the most samples w
   CUSTO uses prices kept in this browser, typed in the card (R$/L, R$/kWh), until then the car's
   defaults (`TripKit.DEFAULT_PRICES`): the export carries no prices, since the car keeps its own in
   the page. PARADAS needs the export's `stopCount` (below), so a video sent before it shows "—".
-- **Histórico**: the car's HISTÓRICO over the trips opened here. 7 dias, 30 dias (a bar a day), 12
-  meses, Tudo (a bar a month), each bar electric km over combustion km; the change against the
-  period before (distance, km/L, kWh/100 km); then DISTÂNCIA (total, electric with its share,
-  combustion, time, a day or a month, average speed, or since when), COMBUSTÍVEL (average,
-  used, refuelled from the stops) and ELÉTRICO (average, from the battery, recovered with its
-  share, recharged). Not what only the car knows: the tank and panel readings, prices, WLTP.
-  Electric km is capped at each trip's km, as the integration can edge past the odometer.
+- **Histórico**: the car's HISTÓRICO over the trips opened here, with more periods and figures (owner,
+  2026-12-18). 7 dias, 30 dias, Este mês, Mês passado and any other month with trips from a list (a bar
+  a day); Este ano, Ano passado, 12 meses, Tudo (a bar a month). Each has an address
+  (`#/historico/mes`, `#/historico/2026-10`), and a month or a year has ‹ › to the one beside it.
+  The bars show km, R$ or R$/km, split by energy (electric and combustion) or by city and road (R$/km by
+  city and road is two bars side by side, each over its own km; what has no split is grey), with the
+  period's average as a line. Each bar has a tip with its figures (mouse, or Tab and the arrows); a click on
+  a month opens it, on a day lists its trips under the bars; the legend takes a series off.
+  Under them the change against the period before: a month or year still running against the same days
+  of the one before, and the totals (distance, cost) only when all of that period was recorded. Then
+  DISTÂNCIA, COMBUSTÍVEL, ELÉTRICO, CUSTO (the trip page's prices, changed here too) and CONDUÇÃO;
+  CIDADE E ESTRADA when at least a tenth of the distance has it; and ABASTECIMENTOS E RECARGAS as a
+  ruler of the period: the tank's and the battery's level (from each trip's start and end), a mark where
+  something went in (hollow when the car did not record it), each a link to its trip, and the same as a
+  list on request. Not what only the car knows: the tank and panel readings, WLTP.
+  - Averages a day or a month divide by the part of the period between the first trip and today, so they
+    can be higher than the car's, which divides 12 meses by 12.
+  - A recharge is in kWh: the points of level it added × the pack's capacity, measured from the trips
+    as `TripStore.totalsJson` does (`packKwh`); in % until three trips measure it. It is what went into the
+    battery, not what the socket delivered.
+  - The car misses some charges. A level 8 points or more higher at a trip's start than at the end of
+    the one before, at the same odometer, is counted as one (`missedCharges`), marked "pelo nível", so
+    the count here can be higher than the car's. Measured on one car's 199 trips: 19 charges kept, 4
+    missed; with them the kWh recharged matched the battery's net use within about 1 %, without them
+    it was 23 % short.
+  - City and road for trips recorded before the car split them are estimated, by `RoadClassifier`'s rule over
+    the route's kept points (`estimateSplit`), each total shared out as the route spends it. On the bars
+    solid is recorded by the car and hatched is estimated (R$/km cannot be stacked: hatched once any trip in
+    it is estimated), and the legend says so, with an (i) that opens how it is done, how many trips of the
+    period are which, and Mostrar só o medido, which turns the estimate off in this browser. A period the car
+    split whole shows none of that (`splitCounts`). The road is a darker orange here than in the car: the
+    car's is too close to the city's green for the colour-blind. Measured on
+    the 30 trips of one car that still had every sample (472 km): 212 km of road from the route, 219 km
+    from the samples. A route without times (the oldest) stays without a split.
+  - Electric km is capped at each trip's km, as the integration can edge past the odometer.
 - **The video**, on the trip page: the trip on one timeline, as on the car. The clips play back to
   back (a cloud MP4's clips are one file, a stick's are one file each); between them the trip's
   samples go on without video, and the chart marks the stretches with video. Playing moves the

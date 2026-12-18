@@ -314,10 +314,105 @@
   .hbars .col.today .lab { color: var(--text); }
   .hbars .stack { width: 100%; max-width: 56px; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 4px 4px 0 0; overflow: hidden; }
   .hbars .stack i { display: block; }
-  .hbars .val { position: absolute; top: -18px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hbars .val { position: absolute; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* A month of bars is too narrow for its values on a small screen: they stay in each bar's tip. */
+  @media (max-width: 900px) { .hbars.many .val { display: none; } }
   .hbars .lab { height: 18px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .filters select { font: inherit; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); cursor: pointer; }
+  .filters select.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .filters select option { background: var(--card); color: var(--text); }
+  .filters button:disabled { opacity: .4; cursor: default; }
+  .histhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
+  .histhead h2, .histhead .filters { margin: 0; }
+  .stats.auto > .stat { grid-column: auto; }
+  .stats.auto > .stat.g-split, .stats.auto > .stat.g-stops { grid-column: 1 / -1; }
+  .stat.g-drive { border-left-color: #7fb3ff; }
+  /* The first three topics by thirds, the two longer ones by halves. */
+  @media (min-width: 1100px) {
+    .stats.auto { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+    .stats.auto > .stat { grid-column: span 4; }
+    .stats.auto > .stat.g-cost, .stats.auto > .stat.g-drive { grid-column: span 6; }
+  }
+  .page-hist .g-stops .rows { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+  .page-hist a.row { color: inherit; text-decoration: none; }
+  .page-hist a.row:hover b { color: var(--accent); }
+  .page-hist .more { margin-top: 14px; }
+  .histnote { margin: var(--gap) 2px 0; color: var(--muted); font-size: 12px; }
   .compare { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; color: var(--text-2); font-size: 13px; }
   .compare b { font-weight: 600; } .compare .up { color: var(--danger-text); } .compare .down { color: var(--accent); }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  .histbox, .ruler { position: relative; }
+  .histhead .filters { align-items: center; }
+  .histhead .sep { width: 1px; height: 20px; background: var(--line-strong); margin: 0 2px; }
+  .histhead .step { font-size: 16px; line-height: 1.3; }
+  .hbars { position: relative; }
+  .hbars .col.has { cursor: pointer; outline: none; border-radius: 6px; }
+  .hbars .col.has:hover, .hbars .col.has:focus-visible { background: rgba(255,255,255,.05); }
+  .hbars .col.has:focus-visible { box-shadow: var(--focus); }
+  .hbars .col.sel { background: rgba(93,202,165,.12); }
+  .hbars .col.sel .lab, .hbars .col.has:hover .lab { color: var(--text); }
+  .hbars .stack i + i { box-shadow: 0 -1px 0 var(--card), 0 -2px 0 var(--card); }
+  .hbars .stack i { min-height: 0; }
+  .hbars .pair { width: 100%; max-width: 72px; height: calc(100% - 24px); display: flex; align-items: flex-end; gap: 2px; }
+  .hbars .one { flex: 1; min-width: 0; height: 100%; position: relative; display: flex; align-items: flex-end; justify-content: center; }
+  .hbars .one i { display: block; width: 100%; border-radius: 4px 4px 0 0; }
+  .hbars .avg { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted); pointer-events: none; }
+  .hbars .avg span { position: absolute; left: 4px; bottom: 2px; padding: 0 4px; border-radius: 4px; background: var(--card); color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .histbox .legend { align-items: center; }
+  .legend .key { display: inline-flex; align-items: center; padding: 2px 8px; border-color: transparent; background: none; font-size: 12px; color: var(--text-2); }
+  .legend .key:hover { border-color: var(--line-strong); }
+  .legend .key:disabled { cursor: default; border-color: transparent; }
+  .legend .key i { width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; }
+  .legend .key.off { color: var(--faint); text-decoration: line-through; } .legend .key.off i { opacity: .3; }
+  .htip { position: absolute; top: 48px; z-index: 5; pointer-events: none; min-width: 170px; max-width: 300px; padding: 8px 12px; border-radius: 10px; font-size: 13px;
+    background: var(--surface-2); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .htip[hidden] { display: none; }
+  .htip .when { color: var(--text); font-weight: 600; margin-bottom: 4px; }
+  .htip .r { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .htip .r i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .htip .r b { margin-left: auto; padding-left: 14px; color: var(--text); font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .htip .hint { margin-top: 6px; color: var(--muted); font-size: 12px; }
+  .ruler .htip { top: 8px; }
+  .daytrips { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .daytrip { display: grid; grid-template-columns: 52px minmax(0, 1fr) 80px 110px 90px; gap: 12px; padding: 7px 8px; border-radius: 8px; color: var(--text-2); text-decoration: none; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .daytrip:hover { background: var(--surface-2); }
+  .daytrip b { color: var(--text); } .daytrip .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .daytrip span:not(.where) { text-align: right; }
+  @media (max-width: 600px) { .daytrip { grid-template-columns: 46px minmax(0, 1fr) 66px 70px; gap: 8px; font-size: 13px; } .daytrip span:nth-child(4) { display: none; } }
+  /* Solid is recorded by the car, hatched is estimated. */
+  .sw { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 3px; }
+  .sw.real { background: var(--text-2); } .sw.est { background: repeating-linear-gradient(45deg, var(--text-2) 0 3px, #46525f 3px 6px); } .sw.none { background: #3d4d5f; }
+  .legend .kinds { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-left: 12px; border-left: 1px solid var(--line-strong); }
+  .legend .kinds span { display: inline-flex; align-items: center; gap: 6px; } .legend .kinds .sw { width: 12px; height: 12px; border-radius: 3px; margin: 0; }
+  button.info { width: 22px; height: 22px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; flex: none; position: relative; color: var(--text-2); font: italic 700 13px/1 Georgia, serif; }
+  button.info::after { content: ''; position: absolute; inset: -9px; }
+  .about { max-width: 540px; width: calc(100% - 32px); padding: 0; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--card); color: var(--text-2); font-size: 14px; line-height: 1.5; }
+  .about::backdrop { background: rgba(0,0,0,.6); }
+  .about .in { padding: 20px 22px; } .about h2 { margin: 0 0 10px; color: var(--text); font-size: 18px; } .about p { margin: 0 0 12px; }
+  .about ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; } .about li { display: flex; gap: 10px; } .about li .sw { margin-top: 3px; }
+  .about li b { color: var(--text); } .about li p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .about .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .splitnote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+  /* The ruler: a lane for the tank and one for the battery, over one line of dates. */
+  .lane { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: end; }
+  .lane .name { color: var(--muted); font-size: 12px; padding-bottom: 4px; }
+  .lane .field { position: relative; height: 92px; margin: 44px 18px 0 22px; border-bottom: 1px solid var(--line-strong); }
+  .lane svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .lane .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  .lane .lvl { position: absolute; right: 100%; margin-right: 6px; transform: translateY(50%); color: var(--faint); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .lane .ev { position: absolute; top: -24px; bottom: 0; width: 24px; margin-left: -12px; color: var(--text); text-decoration: none; outline: none; }
+  .lane .ev .dot { position: absolute; top: 0; left: 1px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--card); }
+  .lane .ev .dot svg { position: static; width: 13px; height: 13px; fill: #0d1218; }
+  .lane .ev .rise { position: absolute; left: 10px; width: 4px; border-radius: 2px; }
+  .lane .ev::before { content: ''; position: absolute; left: 11.5px; top: 22px; bottom: 0; width: 1px; background: var(--line-strong); }
+  .lane .ev { --plot: 92px; } .lane .ev .rise { transform-origin: bottom; }
+  .lane .ev .what { position: absolute; left: 50%; top: -17px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .lane .ev .what[hidden], .axis span[hidden] { visibility: hidden; display: block; }
+  .lane .ev.missed .dot { background: var(--card) !important; border-color: var(--accent); } .lane .ev.missed .dot svg { fill: var(--accent); }
+  .lane .ev:hover, .lane .ev:focus-visible { z-index: 3; } .lane .ev:hover .dot, .lane .ev:focus-visible .dot { box-shadow: 0 0 0 2px var(--text); }
+  .axis { position: relative; height: 18px; margin: 6px 18px 0 86px; color: var(--muted); font-size: 11px; }
+  .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .g-stops .more + .rows { margin-top: 14px; }
   /* A big screen: the cards in full rows of twelfths: VIAGEM across, then fuel, electric and cost
      by thirds, then halves. */
   @media (min-width: 1400px) {
@@ -400,7 +495,8 @@ function el(tag, attrs, ...kids) {
   kids.flat().forEach((k) => { if (k != null && k !== false) e.append(k instanceof Node ? k : String(k)); });
   return e;
 }
-const n1 = (v, d = 1) => (isFinite(v) ? Number(v).toFixed(d).replace('.', ',') : '–');
+const DECIMALS = [0, 1, 2].map((d) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const n1 = (v, d = 1) => (isFinite(v) ? DECIMALS[d].format(Number(v)) : '–');
 const n0 = (v) => (isFinite(v) ? Math.round(v).toLocaleString('pt-BR') : '–');
 const hm = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; };
 const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -574,7 +670,7 @@ function setTitle(...parts) {
 function route(notes) {
   if (leave) { leave(); leave = null; }
   const m = /^#\/(consumo|video)\/(\d+)/.exec(location.hash);
-  const hist = /^#\/historico(?:\/(7d|30d|12m|all))?/.exec(location.hash);
+  const hist = /^#\/historico(?:\/(7d|30d|12m|all|mes|mes-passado|ano|ano-passado|\d{4}(?:-(?:0[1-9]|1[0-2]))?))?$/.exec(location.hash);
   const trip = m && store.trips.get(Number(m[2]));
   view.replaceChildren();
   view.className = '';
@@ -692,7 +788,7 @@ function routeThumb(t, labelled) {
   return svg;
 }
 
-// ── The car's figures: TripKit's rows, formatted for the PC (km/L and kWh/100 km; no prices here) ──
+// ── The car's figures: TripKit's rows, formatted for the PC (km/L and kWh/100 km) ──
 
 const fuelRate = (v) => n1(v) + ' km/L';
 const evRate = (v) => n1(v) + ' kWh/100 km';
@@ -742,131 +838,758 @@ function statCards(groups, extra) {
     extra && extra[g.cls] ? el('div', { cls: 'insight' }, extra[g.cls]) : null)));
 }
 
-// ── HISTÓRICO: the car's ranges over the trips opened here ─────────────────────
+// ── HISTÓRICO: the car's ranges, and a month or a year, over the trips opened here ──
 
 let histRange = '7d';
+/** What the bars show, 'km', 'cost' or 'rate' (R$/km); and by what they are split, 'energy' or 'road' (city and road). */
+let histChart = 'km';
+let histSplit = 'energy';
+/** The series taken off the bars by the legend. */
+const histHidden = new Set();
+/** The day picked on the bars, and the bar the keyboard was on. */
+let histDay = null;
+let histFocusBar = null;
+let histStopList = false;
+/** City and road of the trips recorded before the car split them: estimated unless turned off in this browser. */
+const NO_ESTIMATE_KEY = 'impulse-viewer-no-estimate';
+let histEstimate = true;
+try { histEstimate = localStorage.getItem(NO_ESTIMATE_KEY) !== '1'; } catch (e) { /* private window: on */ }
+/** Picking a month redraws the page: the list gets the focus back, for the keyboard. */
+let histRefocus = false;
+const HIST_RANGES = [['7d', '7 dias'], ['30d', '30 dias'], ['mes', 'Este mês'], ['mes-passado', 'Mês passado'], ['ano', 'Este ano'], ['ano-passado', 'Ano passado'], ['12m', '12 meses'], ['all', 'Tudo']];
 const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const dayKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const monthKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+const monthName = (d) => MONTH_NAMES[d.getMonth()] + ' ' + d.getFullYear();
 
-/** What a set of trips adds up to; the refuels and charges from their stops. */
-function sumTrips(trips) {
-  const o = { trips: trips.length, km: 0, evKm: 0, fuelL: 0, kwhOut: 0, kwhIn: 0, driveMs: 0, refuels: 0, refuelL: 0, charges: 0, chargePct: 0 };
+/**
+ * Pure: a period by its id ('7d', 'mes', '2026-10'...): its dates [from, to), what its neighbours are a step away by ('month', 'year'), its bars (a day each, or a
+ * month each over a year or more), and the period before it. A month or year still running is compared
+ * with the same days of the one before, as the car does.
+ */
+function histPeriod(id, now, first) {
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  const at = (yy, mm, dd) => new Date(yy, mm, dd);
+  const p = { id, monthly: false, prev: null, prevName: '' };
+  const named = /^(\d{4})-(\d{2})$/.exec(id);
+  const month = id === 'mes' ? at(y, m, 1) : id === 'mes-passado' ? at(y, m - 1, 1) : named ? at(Number(named[1]), Number(named[2]) - 1, 1) : null;
+  if (month) {
+    const my = month.getFullYear(), mm = month.getMonth();
+    const through = Math.min(d, at(my, mm, 0).getDate());
+    const running = my === y && mm === m;
+    p.step = 'month';
+    p.from = month; p.to = at(my, mm + 1, 1); p.name = monthName(month);
+    p.prev = { from: at(my, mm - 1, 1), to: running ? at(my, mm - 1, through + 1) : month };
+    p.prevName = monthName(p.prev.from).toLowerCase() + (running ? ' até o dia ' + through : '');
+  } else if (id === 'ano' || id === 'ano-passado' || /^\d{4}$/.test(id)) {
+    const yy = id === 'ano' ? y : id === 'ano-passado' ? y - 1 : Number(id);
+    const running = yy === y;
+    p.step = 'year';
+    p.monthly = true;
+    p.from = at(yy, 0, 1); p.to = at(yy + 1, 0, 1); p.name = String(yy);
+    p.prev = { from: at(yy - 1, 0, 1), to: running ? at(yy - 1, m, d + 1) : p.from };
+    p.prevName = String(yy - 1) + (running ? ' até ' + d + '/' + (m + 1) : '');
+  } else if (id === '12m' || id === 'all') {
+    p.monthly = true;
+    p.from = id === '12m' ? at(y, m - 11, 1) : at(first.getFullYear(), first.getMonth(), 1);
+    p.to = at(y, m + 1, 1); p.name = id === '12m' ? '12 meses' : 'Tudo';
+    if (id === '12m') { p.prev = { from: at(y, m - 23, 1), to: p.from }; p.prevName = 'os 12 meses anteriores'; }
+  } else {
+    const n = id === '30d' ? 30 : 7;
+    p.from = at(y, m, d - n + 1); p.to = at(y, m, d + 1); p.name = n + ' dias';
+    p.prev = { from: at(y, m, d - 2 * n + 1), to: p.from }; p.prevName = 'os ' + n + ' dias anteriores';
+  }
+  p.buckets = [];
+  for (let i = 0; ; i++) {
+    const b = p.monthly ? at(p.from.getFullYear(), p.from.getMonth() + i, 1) : at(p.from.getFullYear(), p.from.getMonth(), p.from.getDate() + i);
+    if (b >= p.to) break;
+    p.buckets.push({ key: p.monthly ? monthKey(b) : dayKey(b), date: b });
+  }
+  const n = p.buckets.length;
+  p.buckets.forEach((b, i) => {
+    const dd = b.date.getDate();
+    const every = (k) => (n - 1 - i) % k === 0;
+    if (p.monthly) b.label = n <= 12 || every(3) ? MONTHS[b.date.getMonth()] : '';
+    else if (n === 7) b.label = 'DSTQQSS'.charAt(b.date.getDay());
+    else b.label = (month ? dd === 1 || dd % 5 === 0 : every(5)) ? String(dd) : '';
+    b.title = p.monthly ? monthName(b.date) : b.date.toLocaleDateString('pt-BR');
+  });
+  // What an average a day or a month divides by: not the part before the first trip, nor what is still to come.
+  const key = p.monthly ? monthKey : dayKey;
+  p.elapsed = Math.max(1, p.buckets.filter((b) => b.key >= key(first) && b.key <= key(now)).length);
+  return p;
+}
+
+/**
+ * Pure: the pack's usable kWh as TripStore.totalsJson measures it, from the trips that moved the level 10
+ * points or more: their net energy over the points it cost. NaN under three such trips.
+ */
+function packKwh(trips) {
+  let n = 0, kwh = 0, points = 0;
   trips.forEach((t) => {
-    ['km', 'fuelL', 'kwhOut', 'kwhIn', 'driveMs'].forEach((f) => { o[f] += Number(t[f]) || 0; });
+    if (t.socStart == null || t.socEnd == null) return;
+    const used = t.socStart - t.socEnd;
+    const net = (Number(t.kwhOut) || 0) - (Number(t.kwhIn) || 0);
+    if (Math.abs(used) >= 10 && used * net > 0) { n++; kwh += net; points += used; }
+  });
+  return n >= 3 && points ? 100 * kwh / points : NaN;
+}
+
+/**
+ * Pure: the charges the car did not record: the level 8 points or more higher at a trip's start than at the
+ * end of the one before, with the odometer where it was (no drive missing between them) and no charge kept
+ * on the trip. By that trip's start.
+ */
+function missedCharges(trips) {
+  const out = new Map();
+  const list = trips.slice().sort((a, b) => a.startMs - b.startMs);
+  for (let i = 1; i < list.length; i++) {
+    const a = list[i - 1], b = list[i];
+    if (a.socEnd == null || b.socStart == null || a.odoEnd == null || b.odoStart == null) continue;
+    const rise = b.socStart - a.socEnd;
+    if (rise < 8 || Math.abs(b.odoStart - a.odoEnd) > 1) continue;
+    if ((Array.isArray(b.stops) ? b.stops : []).some((s) => s.kind === 'charge')) continue;
+    out.set(b.startMs, { kind: 'charge', t: b.startMs, before: a.socEnd, after: b.socStart, amount: rise, missed: true });
+  }
+  return out;
+}
+
+/** What a set of trips adds up to; the refuels and charges from their stops, and the charges missed (missedCharges). */
+function sumTrips(trips, missed) {
+  const o = { trips: trips.length, km: 0, evKm: 0, fuelL: 0, kwhOut: 0, kwhIn: 0, driveMs: 0, idleMs: 0, climbM: 0, harshAccel: 0, harshBrake: 0,
+    maxKmh: 0, longestKm: 0, refuels: 0, refuelL: 0, charges: 0, chargePct: 0, missed: 0 };
+  trips.forEach((t) => {
+    ['km', 'fuelL', 'kwhOut', 'kwhIn', 'driveMs', 'idleMs', 'climbM', 'harshAccel', 'harshBrake'].forEach((f) => { o[f] += Number(t[f]) || 0; });
+    o.maxKmh = Math.max(o.maxKmh, Number(t.maxKmh) || 0);
+    o.longestKm = Math.max(o.longestKm, Number(t.km) || 0);
     // The integrated electric distance can edge past the odometer's steps: never more than the trip's km.
     o.evKm += Math.min(Number(t.km) || 0, Number(t.evKm) || 0);
     (Array.isArray(t.stops) ? t.stops : []).forEach((sp) => {
       if (sp.kind === 'charge') { o.charges++; o.chargePct += Number(sp.amount) || 0; } else { o.refuels++; o.refuelL += Number(sp.amount) || 0; }
     });
+    const m = missed && missed.get(t.startMs);
+    if (m) { o.charges++; o.missed++; o.chargePct += m.amount; }
   });
   o.kmPerL = K.kmPerL(o);
+  // Over the distance with the engine on, as the car's _energyIceKmPerL.
+  o.iceKmPerL = o.fuelL >= 0.05 && o.km - o.evKm >= 0.1 ? (o.km - o.evKm) / o.fuelL : NaN;
   o.kwh100 = o.km >= 0.1 ? (o.kwhOut - o.kwhIn) * 100 / o.km : NaN;
   return o;
 }
 
+/** RoadClassifier's rule, for routes kept before the car saved the class (test-trip-viewer.mjs holds the two together). */
+const ROAD_RULE = { enterKmh: 70, enterMs: 30000, noStopMs: 60000, exitKmh: 55, exitMs: 20000, movingKmh: 1, maxStepMs: 60000, fuelRunning: 1, fuelIdle: 4 };
+
+/**
+ * Pure: a trip's city and road parts estimated from its kept route, for a trip recorded before the car split them:
+ * the car's rule over the route's speeds, and each total shared out as the route spends it. Standing still is in
+ * neither, as on the car. Null without the route's times.
+ */
+function estimateSplit(t) {
+  const rows = (Array.isArray(t.route) ? t.route : []).filter((r) => r[7] != null && r[2] != null);
+  if (rows.length < 3 || !(Number(t.km) > 0)) return null;
+  const R = ROAD_RULE;
+  const part = () => ({ km: 0, ms: 0, fuelL: 0, kwhOut: 0, kwhIn: 0, evKm: 0 });
+  const parts = { city: part(), road: part(), still: part() };
+  let road = false, fast = 0, slow = 0, going = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1], b = rows[i];
+    const ms = b[7] - a[7];
+    const kmh = Number(b[2]);
+    if (!(ms > 0) || ms > R.maxStepMs || kmh < R.movingKmh) {
+      road = false; fast = slow = going = 0;
+    } else {
+      going += ms;
+      fast = kmh >= R.enterKmh ? fast + ms : 0;
+      slow = kmh < R.exitKmh ? slow + ms : 0;
+      if (!road && fast >= R.enterMs && going >= R.noStopMs) road = true;
+      else if (road && slow >= R.exitMs) road = false;
+    }
+    if (!(ms > 0)) continue;
+    const p = kmh < R.movingKmh ? parts.still : road ? parts.road : parts.city;
+    const rad = Math.PI / 180;
+    const x = (b[1] - a[1]) * rad * Math.cos((a[0] + b[0]) / 2 * rad), y = (b[0] - a[0]) * rad;
+    const km = 6371 * Math.sqrt(x * x + y * y);
+    // A long gap (a tunnel, the car asleep) has a distance but no figures of its own.
+    const h = Math.min(ms, R.maxStepMs) / 3600000;
+    const rate = Number(b[5]) || 0;
+    p.km += km;
+    p.ms += h * 3600000;
+    p.fuelL += b[4] === R.fuelRunning ? rate / 100 * km : b[4] === R.fuelIdle ? rate * h : 0;
+    const kwh = (Number(b[3]) || 0) * h;
+    if (kwh >= 0) p.kwhOut += kwh; else p.kwhIn -= kwh;
+    // No fuel flowing: electric (the mode alone reads idle with the engine off too).
+    if (!(rate > 0)) p.evKm += km;
+  }
+  const moving = parts.city.km + parts.road.km;
+  if (!(moving > 0)) return null;
+  const all = (f) => parts.city[f] + parts.road[f] + parts.still[f];
+  const out = { estimated: true };
+  ['city', 'road'].forEach((side) => {
+    const p = parts[side], o = {};
+    o.km = Number(t.km) * p.km / moving;
+    o.ms = (Number(t.driveMs) || 0) * p.ms / Math.max(1, parts.city.ms + parts.road.ms);
+    ['fuelL', 'kwhOut', 'kwhIn'].forEach((f) => { o[f] = all(f) > 0 ? (Number(t[f]) || 0) * p[f] / all(f) : (Number(t[f]) || 0) * p.km / moving; });
+    const ev = parts.city.evKm + parts.road.evKm;
+    o.evKm = Math.min(o.km, ev > 0 ? Math.min(Number(t.km), Number(t.evKm) || 0) * p.evKm / ev : 0);
+    o.iceKm = o.km - o.evKm;
+    out[side] = o;
+  });
+  return out;
+}
+
+/** Each trip's estimate, worked out once. */
+const estimates = new WeakMap();
+/** A trip's city and road parts: the car's own, else the estimate unless it is turned off; null with neither. */
+function splitOf(t, estimate) {
+  if (t.city && t.road && (Number(t.city.km) || 0) + (Number(t.road.km) || 0) > 0) return t;
+  if (!estimate) return null;
+  if (!estimates.has(t)) estimates.set(t, estimateSplit(t));
+  return estimates.get(t);
+}
+
+/**
+ * The trips' city and road parts added up: {city, road, est, km, tripKm, estimated}; trips with neither part are not in
+ * it. est is the {city, road} of the `estimated` trips alone, already in city and road.
+ * km is integrated from the speed, tripKm the same trips by the odometer (only the part known, where a split covers
+ * little of its trip).
+ */
+function sumSides(trips, estimate) {
+  const part = () => ({ km: 0, ms: 0, fuelL: 0, kwhOut: 0, kwhIn: 0, evKm: 0, iceKm: 0 });
+  const o = { city: part(), road: part(), est: { city: part(), road: part() }, km: 0, tripKm: 0, estimated: 0 };
+  trips.forEach((t) => {
+    const s = splitOf(t, estimate);
+    if (!s) return;
+    if (s.estimated) o.estimated++;
+    const own = (Number(s.city.km) || 0) + (Number(s.road.km) || 0);
+    const km = Number(t.km) || 0;
+    o.tripKm += own >= 0.6 * km ? km : own;
+    [o].concat(s.estimated ? o.est : []).forEach((to) => ['city', 'road'].forEach((side) => Object.keys(to[side]).forEach((f) => { to[side][f] += Number(s[side][f]) || 0; })));
+  });
+  o.km = o.city.km + o.road.km;
+  return o;
+}
+
+/** Hatched: estimated, where solid is what the car recorded. */
+const hatch = (bg, dark) => 'repeating-linear-gradient(45deg,' + bg + ' 0 4px,' + dark + ' 4px 8px)';
+/**
+ * What the bars are made of, by split: the bottom one first; est is the hatched part of it. The road is a darker
+ * orange than the car's, which the colour-blind cannot tell from the city's green.
+ */
+const HIST_SERIES = {
+  energy: [{ id: 'ev', km: 'Elétrico', cost: 'Energia', bg: '#5DCAA5' }, { id: 'ice', km: 'Combustão', cost: 'Combustível', bg: '#EF9F27' }],
+  road: [{ id: 'city', km: 'Cidade', cost: 'Cidade', bg: '#9ccc3d', est: hatch('#9ccc3d', '#4c6420') },
+    { id: 'road', km: 'Estrada', cost: 'Estrada', bg: '#e07b2a', est: hatch('#e07b2a', '#6e3d17') },
+    { id: 'rest', km: 'Sem dados', cost: 'Parado ou sem dados', bg: '#3d4d5f' }],
+};
+
+/**
+ * Pure: one bar's figures by series id. metric 'km', 'cost' (R$) or 'rate' (R$/km, NaN where too little was
+ * driven to say); x the trips' sum (sumTrips), sides their city and road (sumSides). cityEst and roadEst are how much
+ * of city and road is estimated: a rate does not add up, so there it is all of it once any trip in it is.
+ */
+function barParts(metric, split, x, sides, costOf) {
+  const rate = (part, km) => (km >= 1 ? part / km : NaN);
+  const c = costOf(x);
+  if (split === 'energy') {
+    if (metric === 'km') return { ev: x.evKm, ice: Math.max(0, x.km - x.evKm) };
+    return metric === 'cost' ? { ev: c.ev, ice: c.fuel } : { ev: rate(c.ev, x.km), ice: rate(c.fuel, x.km) };
+  }
+  const city = costOf(sides.city).total, road = costOf(sides.road).total, est = sides.est;
+  if (metric === 'rate') {
+    const o = { city: rate(city, sides.city.km), road: rate(road, sides.road.km), rest: NaN };
+    return Object.assign(o, { cityEst: est.city.km > 0 ? o.city : 0, roadEst: est.road.km > 0 ? o.road : 0 });
+  }
+  if (metric === 'cost') {
+    return { city, road, rest: Math.max(0, c.total - city - road),
+      cityEst: Math.min(city, costOf(est.city).total), roadEst: Math.min(road, costOf(est.road).total) };
+  }
+  // The parts in the odometer's km, as the bar is.
+  const f = sides.km > 0 ? sides.tripKm / sides.km : 0;
+  return { city: sides.city.km * f, road: sides.road.km * f, rest: Math.max(0, x.km - sides.tripKm), cityEst: est.city.km * f, roadEst: est.road.km * f };
+}
+
+/** A tip beside what it is about, inside box (which it is placed in). rows: [colour or null, name, value]. */
+function hoverTip(box) {
+  const tip = el('div', { cls: 'htip', hidden: true });
+  box.append(tip);
+  return {
+    show(anchor, title, rows, hint) {
+      tip.replaceChildren(el('div', { cls: 'when' }, title), ...rows.map(([bg, name, value]) => el('div', { cls: 'r' },
+        bg ? el('i', { style: 'background:' + bg }) : null, el('span', {}, name), el('b', {}, value))), hint ? el('div', { cls: 'hint' }, hint) : '');
+      tip.hidden = false;
+      const b = box.getBoundingClientRect(), a = anchor.getBoundingClientRect();
+      const w = tip.offsetWidth;
+      const right = a.right - b.left + 10;
+      const left = right + w <= b.width - 6 ? right : a.left - b.left - 10 - w;
+      tip.style.left = Math.max(6, Math.min(left, b.width - w - 6)) + 'px';
+    },
+    hide() { tip.hidden = true; },
+  };
+}
+
+/** Pure: how the trips of a period have their city and road: {own, estimated, none, missing}; missing is what the car did not split. */
+function splitCounts(trips, estimate) {
+  const o = { own: 0, estimated: 0, none: 0, missing: 0 };
+  trips.forEach((t) => {
+    if (!(Number(t.km) > 0)) return;
+    const s = splitOf(t, estimate);
+    o[!s ? 'none' : s.estimated ? 'estimated' : 'own']++;
+    if (!s || s.estimated) o.missing++;
+  });
+  return o;
+}
+
+/** The (i): what is measured and what is estimated, in a dialog. */
+function estimateInfo(trips, redraw) {
+  return el('button', { type: 'button', cls: 'info', 'aria-haspopup': 'dialog', 'aria-label': 'Como cidade e estrada são calculadas', title: 'Como cidade e estrada são calculadas',
+    on: { click: () => {
+      const n = splitCounts(trips, histEstimate), can = trips.some((t) => !splitOf(t, false) && splitOf(t, true));
+      const R = ROAD_RULE;
+      const count = (k) => n0(k) + (k === 1 ? ' viagem' : ' viagens');
+      const kind = (cls, name, k, text) => el('li', {}, el('i', { cls: 'sw ' + cls }), el('div', {}, el('b', {}, name), ' · ' + count(k) + ' neste período', el('p', {}, text)));
+      const dialog = el('dialog', { cls: 'about', 'aria-labelledby': 'about-title', on: {
+        close: () => dialog.remove(),
+        // The backdrop is the dialog itself, its content a child.
+        click: (ev) => { if (ev.target === dialog) dialog.close(); } } },
+      el('div', { cls: 'in' },
+        el('h2', { id: 'about-title' }, 'Cidade e estrada: medido ou estimado'),
+        el('p', {}, 'O carro só passou a separar cidade e estrada em uma versão mais nova do aplicativo. Para as viagens de antes disso, esta página ' + (histEstimate ? 'estima' : 'pode estimar') + ' a divisão.'),
+        el('ul', {},
+          kind('real', 'Medido', n.own, 'Gravado pelo carro durante a viagem.'),
+          kind('est', 'Estimado', n.estimated, 'Calculado aqui, pela velocidade ao longo da rota. O trecho vira estrada depois de ' + R.enterMs / 1000 + ' s a ' + R.enterKmh + ' km/h ou mais, e volta a ser cidade depois de '
+            + R.exitMs / 1000 + ' s abaixo de ' + R.exitKmh + ' km/h ou em uma parada. É a mesma regra do carro.'),
+          n.none ? kind('none', 'Sem dados', n.none, histEstimate ? 'A rota foi gravada sem os horários ou é curta demais, e não dá para estimar.' : 'O carro não separou estas viagens, e a estimativa está desligada.') : null),
+        el('p', {}, 'Só a divisão é estimada: distância, combustível e energia de cada viagem são os que o carro gravou. Em um teste com 30 viagens, os km de estrada estimados ficaram a cerca de 3% dos calculados com a gravação completa.'),
+        el('p', {}, 'Em R$ / km, a barra fica tracejada quando alguma das viagens dela é estimada.'),
+        el('div', { cls: 'foot' },
+          can ? el('button', { type: 'button', on: { click: () => {
+            histEstimate = !histEstimate;
+            try { if (histEstimate) localStorage.removeItem(NO_ESTIMATE_KEY); else localStorage.setItem(NO_ESTIMATE_KEY, '1'); } catch (e) { /* private window: this page only */ }
+            dialog.close();
+            redraw();
+          } } }, histEstimate ? 'Mostrar só o medido' : 'Estimar viagens antigas') : null,
+          el('button', { type: 'button', cls: 'on', autofocus: true, on: { click: () => dialog.close() } }, 'Fechar'))));
+      document.body.append(dialog);
+      dialog.showModal();
+    } } }, 'i');
+}
+
+/** The id of the month or year before or after this period, inside what was recorded; null where there is none. */
+function histStep(period, by, now, first) {
+  if (!period.step) return null;
+  const y = period.from.getFullYear(), m = period.from.getMonth();
+  if (period.step === 'month') {
+    const d = new Date(y, m + by, 1);
+    return monthKey(d) < monthKey(first) || monthKey(d) > monthKey(now) ? null : monthKey(d);
+  }
+  const to = y + by, back = now.getFullYear() - to;
+  return to < first.getFullYear() || back < 0 ? null : back === 0 ? 'ano' : back === 1 ? 'ano-passado' : String(to);
+}
+
+/** The bars' card: what to show and how to split it, the bars, their legend, and the day picked. */
+function histChartBox(o) {
+  const { period, inRange, tot, costOf, now, first, redraw, counts, compare } = o;
+  const monthly = period.monthly;
+  const keyOf = monthly ? monthKey : dayKey;
+  const byKey = new Map(period.buckets.map((b) => [b.key, []]));
+  inRange.forEach((t) => { const list = byKey.get(keyOf(new Date(t.startMs))); if (list) list.push(t); });
+  const metric = histChart, split = histSplit;
+  const grouped = metric === 'rate' && split === 'road';
+  const name = (s) => (metric === 'km' ? s.km : s.cost);
+  const text = (v) => (!isFinite(v) ? '—' : metric === 'km' ? n1(v) + ' km' : metric === 'cost' ? money(v) : money(v) + '/km');
+  const mark = (v) => (metric === 'rate' ? n1(v, 2) : n0(v));
+
+  const bars = period.buckets.map((b) => {
+    const trips = byKey.get(b.key);
+    const x = sumTrips(trips);
+    const sides = sumSides(trips, histEstimate);
+    return { b, trips, x, sides, parts: barParts(metric, split, x, sides, costOf) };
+  });
+  const series = HIST_SERIES[split].filter((s) => bars.some((q) => q.parts[s.id] > 0));
+  // Hiding every series would leave an empty chart: the last one stays.
+  const shown = series.filter((s) => !histHidden.has(s.id));
+  const visible = shown.length ? shown : series;
+  // Named with the fuel first, as everywhere; on the bars the electric is the one on the axis.
+  const named = (list) => (split === 'energy' ? list.slice().reverse() : list);
+  const valueOf = (q) => visible.reduce((a, s) => a + (q.parts[s.id] || 0), 0);
+  const top = Math.max(metric === 'rate' ? 0.01 : 1, ...bars.map((q) => (grouped ? Math.max(0, ...visible.map((s) => q.parts[s.id] || 0)) : valueOf(q))));
+  // Of the room over the labels: a share of the whole column squeezed the tallest bars to one height.
+  const h = (v) => 'calc((100% - 24px) * ' + (v / top).toFixed(4) + ')';
+  /** A series' figure on a bar as [recorded by the car, estimated]. */
+  const halves = (q, s) => { const v = q.parts[s.id], est = (s.est && q.parts[s.id + 'Est']) || 0; return v - est > 1e-6 * v ? [v - est, est] : [0, est]; };
+  const least = metric === 'km' ? 0.05 : metric === 'cost' ? 0.5 : 0.005;
+
+  const box = el('div', { cls: 'box histbox' });
+  const tip = hoverTip(box);
+  const open = (q) => {
+    if (!q.trips.length) return;
+    if (monthly) { location.hash = '#/historico/' + q.b.key; return; }
+    histDay = histDay === q.b.key ? null : q.b.key;
+    histFocusBar = q.b.key;
+    redraw();
+  };
+  const showTip = (q, col) => {
+    if (!q.trips.length) { tip.hide(); return; }
+    const c = costOf(q.x);
+    const rows = named(visible).filter((s) => q.parts[s.id] > 0).flatMap((s) => {
+      const [real, est] = halves(q, s);
+      return [real > 0 ? [s.bg, name(s), text(real)] : null,
+        est > 0 ? [s.est, name(s) + (metric === 'rate' && q.sides[s.id].km - q.sides.est[s.id].km > 0.05 ? ' (parte estimada)' : ' (estimado)'), text(est)] : null].filter(Boolean);
+    });
+    const more = [[null, 'Distância', n1(q.x.km) + ' km'], [null, 'Custo', money(c.total)], [null, 'Por km', isFinite(c.perKm) ? money(c.perKm) : '—'],
+      isFinite(q.x.kmPerL) ? [null, 'Combustível', fuelRate(q.x.kmPerL)] : null, isFinite(q.x.kwh100) ? [null, 'Energia', evRate(q.x.kwh100)] : null,
+      [null, 'Viagens', String(q.x.trips)]].filter(Boolean);
+    tip.show(col, q.b.title, rows.concat(more), monthly ? 'Clique para abrir o mês' : histDay === q.b.key ? 'Clique para fechar o dia' : 'Clique para ver as viagens');
+  };
+  const cols = bars.map((q) => {
+    const has = q.trips.length > 0;
+    const v = valueOf(q);
+    const seg = (bg, height) => el('i', { style: 'background:' + bg + ';height:' + height });
+    const label = (value, bottom) => el('span', { cls: 'val', style: 'bottom:' + bottom }, mark(value));
+    const marks = grouped
+      ? [el('div', { cls: 'pair' }, visible.map((s) => (q.parts[s.id] > 0
+        ? el('div', { cls: 'one' }, bars.length <= 12 ? label(q.parts[s.id], 'calc(100% * ' + (q.parts[s.id] / top).toFixed(4) + ' + 2px)') : null, seg(halves(q, s)[1] > 0 ? s.est : s.bg, (100 * q.parts[s.id] / top).toFixed(2) + '%')) : el('div', { cls: 'one' }))))]
+      : [v >= least ? label(v, 'calc((100% - 24px) * ' + (v / top).toFixed(4) + ' + 24px)') : null,
+        // Drawn down from the top, so the first series is the one on the axis.
+        el('div', { cls: 'stack', style: 'height:' + h(v) }, visible.slice().reverse().filter((s) => q.parts[s.id] > 0)
+          .flatMap((s) => { const [real, est] = halves(q, s); return [[s.est, est], [s.bg, real]].filter((x) => x[1] > 0).map(([bg, part]) => seg(bg, (100 * part / v).toFixed(2) + '%')); }))];
+    const col = el('div', { cls: 'col' + (q.b.key === keyOf(now) ? ' today' : '') + (has ? ' has' : '') + (histDay === q.b.key ? ' sel' : ''), 'data-key': q.b.key,
+      role: has ? 'button' : null, tabindex: has ? '-1' : null, 'aria-pressed': has && !monthly ? String(histDay === q.b.key) : null,
+      'aria-label': has ? q.b.title + ': ' + (grouped ? visible.map((s) => name(s) + ' ' + text(q.parts[s.id])).join(', ') : text(v)) : null,
+      on: { pointerenter: () => showTip(q, col), pointerleave: () => tip.hide(), focus: () => showTip(q, col), blur: () => tip.hide(), click: () => open(q) } },
+      ...marks, el('span', { cls: 'lab' }, q.b.label));
+    return col;
+  });
+  // One stop for Tab, the arrows along the bars.
+  const stops = cols.filter((c) => c.classList.contains('has'));
+  const start = stops.find((c) => c.dataset.key === histFocusBar) || stops[stops.length - 1];
+  if (start) start.setAttribute('tabindex', '0');
+  const chart = el('div', { cls: 'hbars' + (bars.length > 12 ? ' many' : ''), role: 'group',
+    'aria-label': (metric === 'km' ? 'Quilômetros' : metric === 'cost' ? 'Custo' : 'Custo por km') + ' por ' + (monthly ? 'mês' : 'dia'),
+    on: { keydown: (ev) => {
+      const i = stops.indexOf(ev.target);
+      if (i < 0) return;
+      const to = ev.key === 'ArrowLeft' ? i - 1 : ev.key === 'ArrowRight' ? i + 1 : ev.key === 'Home' ? 0 : ev.key === 'End' ? stops.length - 1 : -1;
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.target.click(); } else if (stops[to]) {
+        ev.preventDefault();
+        stops[i].setAttribute('tabindex', '-1');
+        stops[to].setAttribute('tabindex', '0');
+        stops[to].focus();
+      }
+    } } }, cols);
+  // The period's average: what a day or a month came to, or the R$/km of all of it.
+  const avg = metric === 'rate' ? costOf(tot).perKm : (metric === 'km' ? tot.km : costOf(tot).total) / period.elapsed;
+  if (visible.length === series.length && tot.trips > 1 && avg > 0 && avg <= top) {
+    chart.append(el('div', { cls: 'avg', style: 'bottom:calc(24px + (100% - 46px) * ' + (avg / top).toFixed(4) + ')' }, el('span', {}, 'média ' + text(avg))));
+  }
+
+  const choose = (on, label, set) => el('button', { type: 'button', cls: 'small' + (on ? ' on' : ''), 'aria-pressed': String(on), on: { click: () => { set(); redraw(); } } }, label);
+  const step = (by, sign, label) => {
+    const id = histStep(period, by, now, first);
+    return el('button', { type: 'button', cls: 'small step', disabled: !id, 'aria-label': label, on: { click: () => { location.hash = '#/historico/' + id; } } }, sign);
+  };
+  const head = el('div', { cls: 'histhead' },
+    el('div', { cls: 'filters' }, period.step ? step(-1, '‹', 'Anterior') : null, el('h2', {}, period.name), period.step ? step(1, '›', 'Próximo') : null),
+    el('div', { cls: 'filters' }, [['km', 'Distância (km)'], ['cost', 'Custo (R$)'], ['rate', 'R$ / km']].map(([id, label]) => choose(metric === id, label, () => { histChart = id; })),
+      el('span', { cls: 'sep' }), choose(split === 'energy', 'Energia', () => { histSplit = 'energy'; }), choose(split === 'road', 'Cidade e estrada', () => { histSplit = 'road'; })));
+  const legend = el('div', { cls: 'legend' }, named(series).map((s) => {
+    const off = !visible.includes(s);
+    return el('button', { type: 'button', cls: 'key' + (off ? ' off' : ''), 'aria-pressed': String(!off), title: off ? 'Mostrar' : 'Ocultar', disabled: !off && visible.length === 1,
+      on: { click: () => { if (off) histHidden.delete(s.id); else histHidden.add(s.id); redraw(); } } }, el('i', { style: 'background:' + s.bg }), name(s));
+  }), el('span', {}, tot.trips + (tot.trips === 1 ? ' viagem' : ' viagens')), split === 'road' && counts.missing ? el('span', { cls: 'kinds' },
+    counts.estimated ? [el('span', {}, el('i', { cls: 'sw real' }), 'Medido'), el('span', {}, el('i', { cls: 'sw est' }), 'Estimado')] : null, estimateInfo(inRange, redraw)) : null);
+
+  box.prepend(head, chart, legend, ...[compare, histDayTrips(bars.find((q) => q.b.key === histDay), costOf, redraw)].filter(Boolean));
+  return box;
+}
+
+/** The trips of the day picked on the bars. */
+function histDayTrips(q, costOf, redraw) {
+  if (!q || !q.trips.length) return null;
+  return el('div', { cls: 'daytrips' },
+    el('div', { cls: 'histhead' }, el('h2', {}, dayOf(q.trips[0].startMs)), el('button', { type: 'button', cls: 'small', on: { click: () => { histDay = null; redraw(); } } }, 'Fechar')),
+    q.trips.slice().sort((a, b) => a.startMs - b.startMs).map((t) => {
+      const c = costOf(t);
+      const share = t.km > 0 ? Math.min(1, (Number(t.evKm) || 0) / t.km) : NaN;
+      return el('a', { cls: 'daytrip', href: '#/consumo/' + t.startMs },
+        el('b', {}, timeOf(t.startMs)), el('span', { cls: 'where' }, placesOf(t) || 'Sem endereço'),
+        el('span', {}, n1(Number(t.km)) + ' km'), el('span', {}, isFinite(share) ? n0(100 * share) + '% elétrico' : '–'), el('span', {}, money(c.total)));
+    }));
+}
+
+/** The periods, and any month with trips from a list. */
+function histPicker(range, all, now, first) {
+  const has = (id) => { const p = histPeriod(id, now, first); return all.some((t) => t.startMs >= p.from.getTime() && t.startMs < p.to.getTime()); };
+  const go = (id) => { location.hash = '#/historico/' + id; };
+  const months = new Map();
+  all.forEach((t) => { const d = new Date(t.startMs); months.set(monthKey(d), monthName(d)); });
+  const named = /^\d{4}-/.test(range);
+  if (named && !months.has(range)) months.set(range, histPeriod(range, now, first).name);
+  const pick = el('select', { cls: named ? 'on' : '', 'aria-label': 'Outro mês', on: { change: (ev) => { histRefocus = true; go(ev.target.value); } } },
+    el('option', { value: '', disabled: true, selected: !named }, 'Outro mês'),
+    Array.from(months, ([id, name]) => el('option', { value: id, selected: id === range }, name)));
+  return el('div', { cls: 'filters' }, HIST_RANGES.map(([id, label]) => {
+    // A period with nothing in it is not a choice: last year, in the first one.
+    const off = id !== range && /-passado$/.test(id) && !has(id);
+    return el('button', { type: 'button', cls: range === id ? 'on' : '', disabled: off, title: off ? 'Sem viagens neste período' : null,
+      'aria-pressed': String(range === id), on: { click: () => go(id) } }, label);
+  }), pick);
+}
+
+/**
+ * Pure: the tank's and the battery's level over the period, as [time, %] in order: each trip's start and end,
+ * and either side of what went in. field is 'fuelPct' or 'soc', kind the stops that raise it.
+ */
+function levelPoints(trips, missed, field, kind) {
+  const out = [];
+  const add = (t, v) => { if (v != null && Number(v) >= 0) out.push([Number(t), Number(v)]); };
+  trips.slice().sort((a, b) => a.startMs - b.startMs).forEach((t) => {
+    const stops = (Array.isArray(t.stops) ? t.stops : []).concat(missed.get(t.startMs) || []).filter((s) => s.kind === kind).sort((a, b) => a.t - b.t);
+    const put = (s) => { add(s.t, s.before); add(s.t, s.after); };
+    const parked = stops.filter((s) => s.t <= t.startMs);
+    parked.forEach(put);
+    // Right after a fill the gauge may still open the trip at the old level.
+    if (!parked.length) add(t.startMs, t[field + 'Start']);
+    stops.filter((s) => s.t > t.startMs).forEach(put);
+    add(t.endMs || t.startMs, t[field + 'End']);
+  });
+  return out;
+}
+
+/** Pure: the ruler's marks between two times: a day, five days, a month, or three months apart, by how long it is. */
+function rulerTicks(from, to) {
+  const days = (to - from) / 86400000;
+  const a = new Date(from);
+  const out = [];
+  for (let i = 1; i < 2000; i++) {
+    const d = days <= 70 ? new Date(a.getFullYear(), a.getMonth(), a.getDate() + i) : new Date(a.getFullYear(), a.getMonth() + i, 1);
+    if (d.getTime() >= to) break;
+    const dd = d.getDate();
+    if (days <= 10) out.push([d.getTime(), dd + '/' + (d.getMonth() + 1)]);
+    else if (days <= 70) { if (dd === 1) out.push([d.getTime(), MONTHS[d.getMonth()]]); else if (dd % 5 === 0 && dd < 30) out.push([d.getTime(), String(dd)]); } else if (days <= 800 || d.getMonth() % 3 === 0) {
+      out.push([d.getTime(), d.getMonth() === 0 ? String(d.getFullYear()) : MONTHS[d.getMonth()]]);
+    }
+  }
+  return out;
+}
+
+/** ABASTECIMENTOS E RECARGAS: the tank's and the battery's level along the period, with what went in where it did; the list under it on request. */
+function histStops(o) {
+  const { trips, missed, capacity, period, first, now, redraw } = o;
+  const p = prices();
+  const list = trips.flatMap((t) => (Array.isArray(t.stops) ? t.stops : []).concat(missed.get(t.startMs) || []).map((s) => ({ s, t, x: stopFacts(s, p.fuel, p.kwh, capacity) })))
+    .sort((a, b) => b.s.t - a.s.t);
+  const from = Math.max(period.from.getTime(), new Date(first.getFullYear(), first.getMonth(), first.getDate()).getTime());
+  const to = Math.max(from + 86400000, Math.min(period.to.getTime(), now.getTime()));
+  const at = (t) => 100 * Math.max(0, Math.min(1, (t - from) / (to - from)));
+  const when = ({ s }) => (s.missed ? 'até ' + shortDay(s.t) : shortDay(s.t) + ' ' + timeOf(s.t));
+  // Done before the trip it is kept on, so where that trip set off.
+  const where = ({ s, t }) => [s.t <= t.startMs ? t.startPlace : '', s.missed ? 'pelo nível' : ''].filter(Boolean).join(' · ');
+  const ticks = rulerTicks(from, to);
+
+  const section = el('section', { cls: 'stat g-stops' });
+  const plot = el('div', { cls: 'ruler' });
+  const tip = hoverTip(plot);
+  const lanes = [['refuel', 'fuelPct', 'Tanque', 'fuel', '#EF9F27'], ['charge', 'soc', 'Bateria', 'plug', '#5DCAA5']].map(([kind, field, label, icon, color]) => {
+    const events = list.filter((e) => e.s.kind === kind).reverse();
+    const points = levelPoints(trips, missed, field, kind);
+    if (points.length < 2 && !events.length) return null;
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const line = points.map(([t, v]) => at(t).toFixed(3) + ' ' + (100 - v).toFixed(1));
+    const add = (a) => { const e = document.createElementNS(SVG, 'path'); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); svg.append(e); };
+    if (line.length > 1) {
+      add({ d: 'M' + line[0].split(' ')[0] + ' 100L' + line.join('L') + 'L' + line[line.length - 1].split(' ')[0] + ' 100Z', fill: color, 'fill-opacity': 0.1 });
+      add({ d: 'M' + line.join('L'), fill: 'none', stroke: color, 'stroke-opacity': 0.65, 'stroke-width': 1.5, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' });
+    }
+    return el('div', { cls: 'lane', role: 'group', 'aria-label': label + ': ' + events.length + (kind === 'charge' ? ' recargas' : ' abastecimentos') },
+      el('span', { cls: 'name' }, label),
+      el('div', { cls: 'field' }, ticks.map(([t]) => el('b', { cls: 'grid', style: 'left:' + at(t).toFixed(3) + '%' })), svg,
+        [100, 50].map((v) => el('span', { cls: 'lvl', style: 'bottom:' + v + '%' }, v + '%')),
+        events.map((e) => {
+          const has = e.s.before != null && e.s.after != null;
+          const a = el('a', { cls: 'ev' + (e.s.missed ? ' missed' : ''), href: '#/consumo/' + e.t.startMs, style: 'left:' + at(e.s.t).toFixed(3) + '%',
+            'aria-label': [e.x.what, e.x.cost, when(e), e.x.levels, where(e)].filter(Boolean).join(', ') },
+          el('span', { cls: 'what' }, e.x.what.replace('≈', '').replace('+', '')),
+          el('span', { cls: 'dot', style: 'background:' + color }, statSvg(K.STAT_ICONS[icon])),
+          has ? el('span', { cls: 'rise', style: 'background:' + color + ';bottom:calc(var(--plot) * ' + e.s.before / 100 + ');height:calc(var(--plot) * ' + Math.max(2, e.s.after - e.s.before) / 100 + ')' }) : null);
+          const show = () => tip.show(a, when(e), [[color, kind === 'charge' ? 'Recarga' : 'Abastecimento', e.x.what], e.x.levels ? [null, 'Nível', e.x.levels] : null,
+            e.x.cost ? [null, 'Custo', e.x.cost] : null, where(e) ? [null, 'Onde', where(e)] : null].filter(Boolean), 'Clique para abrir a viagem');
+          ['pointerenter', 'focus'].forEach((n) => a.addEventListener(n, show));
+          ['pointerleave', 'blur'].forEach((n) => a.addEventListener(n, tip.hide));
+          return a;
+        })));
+  }).filter(Boolean);
+  if (!lanes.length) return null;
+  plot.prepend(...lanes, el('div', { cls: 'axis' }, ticks.map(([t, text]) => el('span', { style: 'left:' + at(t).toFixed(3) + '%' }, text))));
+
+  // A label only where it clears the one before: every figure is in the tip and in the list.
+  const fit = () => {
+    plot.querySelectorAll('.field').forEach((f) => {
+      let last = -Infinity;
+      f.querySelectorAll('.ev').forEach((a) => {
+        const x = a.offsetLeft, w = a.querySelector('.what');
+        w.hidden = x - last < 62;
+        if (!w.hidden) last = x;
+      });
+    });
+    let last = -Infinity;
+    plot.querySelectorAll('.axis span').forEach((s) => { s.hidden = s.offsetLeft - last < 30; if (!s.hidden) last = s.offsetLeft; });
+  };
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(plot); else requestAnimationFrame(fit);
+
+  section.append(el('h3', {}, 'ABASTECIMENTOS E RECARGAS'), plot);
+  if (list.length) {
+    section.append(el('button', { type: 'button', cls: 'small more', 'aria-expanded': String(histStopList), on: { click: () => { histStopList = !histStopList; redraw(); } } },
+      histStopList ? 'Ocultar lista' : 'Ver lista (' + list.length + ')'));
+    if (histStopList) section.append(el('div', { cls: 'rows' }, list.map((e) => el('a', { cls: 'row stop', href: '#/consumo/' + e.t.startMs, title: 'Abrir a viagem' },
+      statSvg(e.x.charge ? K.STAT_ICONS.plug : K.STAT_ICONS.fuel),
+      el('div', {}, el('b', {}, e.x.what, e.x.cost ? el('span', { cls: 'cost' }, e.x.cost) : null),
+        el('small', {}, [when(e), e.x.levels].filter(Boolean).join(' · ')), el('small', {}, where(e)))))));
+  }
+  return section;
+}
+
 function historyPage(range) {
+  if (range !== histRange) { histDay = null; histFocusBar = null; }
   histRange = range;
   setTitle('Histórico');
   view.className = 'page-hist';
   const all = sorted();
   if (!all.length) { view.append(emptyCard()); return; }
-  view.append(tabs('hist'));
-  const ranges = [['7d', '7 dias'], ['30d', '30 dias'], ['12m', '12 meses'], ['all', 'Tudo']];
-  view.append(el('div', { cls: 'filters' }, ranges.map(([id, label]) => el('button', { type: 'button', cls: range === id ? 'on' : '', 'aria-pressed': String(range === id),
-    on: { click: () => { location.hash = '#/historico/' + id; } } }, label))));
-
-  // The buckets: days for 7 and 30 days, months for 12 months and all.
+  // Redrawn in place: a price or the bars changed, not the page. The button or the bar pressed keeps the focus.
+  const redraw = () => {
+    const y = window.scrollY;
+    const at = Array.from(view.querySelectorAll('button')).indexOf(document.activeElement);
+    const bar = document.activeElement && document.activeElement.dataset.key;
+    route();
+    window.scrollTo(0, y);
+    const to = at >= 0 ? view.querySelectorAll('button')[at] : bar ? view.querySelector('.hbars [data-key="' + bar + '"]') : null;
+    if (to) to.focus({ preventScroll: true });
+  };
   const now = new Date();
-  const monthly = range === '12m' || range === 'all';
-  const buckets = [];
-  if (monthly) {
-    const first = new Date(all[all.length - 1].startMs);
-    const count = range === '12m' ? 12 : Math.max(1, (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth() + 1);
-    for (let i = count - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      buckets.push({ key: monthKey(d), date: d, label: count <= 12 || i % 3 === 0 ? MONTHS[d.getMonth()] : '', title: MONTHS[d.getMonth()] + ' ' + d.getFullYear() });
-    }
-  } else {
-    const count = range === '30d' ? 30 : 7;
-    for (let i = count - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      buckets.push({ key: dayKey(d), date: d, label: count === 7 ? 'DSTQQSS'.charAt(d.getDay()) : (i % 5 === 0 ? String(d.getDate()) : ''), title: d.toLocaleDateString('pt-BR') });
-    }
-  }
-  const keyOf = (t) => (monthly ? monthKey : dayKey)(new Date(t.startMs));
-  const byKey = new Map(buckets.map((b) => [b.key, []]));
-  all.forEach((t) => { const list = byKey.get(keyOf(t)); if (list) list.push(t); });
-  const inRange = range === 'all' ? all : buckets.flatMap((b) => byKey.get(b.key));
-  const tot = sumTrips(inRange);
+  const first = new Date(all[all.length - 1].startMs);
+  const period = histPeriod(range, now, first);
+  const monthly = period.monthly;
+  view.append(tabs('hist'), histPicker(range, all, now, first));
+  if (histRefocus) { histRefocus = false; view.querySelector('.filters select').focus(); }
 
-  // The bars: electric km over combustion km, as the car stacks them.
-  const sums = buckets.map((b) => sumTrips(byKey.get(b.key)));
-  const top = Math.max(1, ...sums.map((x) => x.km));
-  const todayKey = monthly ? monthKey(now) : dayKey(now);
-  const bars = el('div', { cls: 'hbars', role: 'img', 'aria-label': 'Quilômetros por ' + (monthly ? 'mês' : 'dia') + ', elétrico e combustão' },
-    buckets.map((b, i) => {
-      const x = sums[i];
-      const h = (v) => (100 * v / top).toFixed(2) + '%';
-      return el('div', { cls: 'col' + (b.key === todayKey ? ' today' : ''), title: b.title + ': ' + n1(x.km) + ' km · ' + n1(x.evKm) + ' elétrico' },
-        x.km >= 0.05 ? el('span', { cls: 'val', style: 'bottom:calc(' + h(x.km) + ' + 24px)' }, n0(x.km)) : null,
-        el('div', { cls: 'stack', style: 'height:' + h(x.km) },
-          el('i', { style: 'background:#EF9F27;height:' + (x.km > 0 ? (100 * (x.km - x.evKm) / x.km).toFixed(2) : 0) + '%' }),
-          el('i', { style: 'background:#5DCAA5;height:' + (x.km > 0 ? (100 * x.evKm / x.km).toFixed(2) : 0) + '%' })),
-        el('span', { cls: 'lab' }, b.label));
-    }));
-  const legend = el('div', { cls: 'legend' }, el('span', {}, el('i', { style: 'background:#5DCAA5' }), 'Elétrico'), el('span', {}, el('i', { style: 'background:#EF9F27' }), 'Combustão'),
-    el('span', {}, tot.trips + (tot.trips === 1 ? ' viagem' : ' viagens')));
+  const within = (p) => all.filter((t) => t.startMs >= p.from.getTime() && t.startMs < p.to.getTime());
+  const inRange = range === 'all' ? all : within(period);
+  const missed = missedCharges(all);
+  const capacity = packKwh(all);
+  const tot = sumTrips(inRange, missed);
+  const price = prices();
+  const costOf = (o) => K.cost(o, price.fuel, price.kwh);
+  const cost = costOf(tot);
 
-  // Against the period before, for the ranges that have one.
+  // Against the period before. Its totals only when all of it was recorded: the rates hold anyway.
   let compare = null;
-  if (range !== 'all') {
-    const span = buckets.length;
-    const prevStart = monthly ? new Date(now.getFullYear(), now.getMonth() - 2 * span + 1, 1) : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2 * span + 1);
-    const prevEnd = buckets[0].date;
-    const prev = sumTrips(all.filter((t) => t.startMs >= prevStart.getTime() && t.startMs < prevEnd.getTime()));
-    if (prev.trips) {
-      const delta = (a, b, better) => {
-        if (!isFinite(a) || !isFinite(b) || !b) return null;
-        const p = Math.round(100 * (a / b - 1));
-        return el('span', {}, el('b', { cls: p === 0 ? '' : (p > 0) === better ? 'down' : 'up' }, (p > 0 ? '+' : '') + p + '%'));
-      };
-      compare = el('div', { cls: 'compare' }, 'Contra o período anterior:',
-        el('span', {}, 'distância ', delta(tot.km, prev.km, true) || '—'),
-        el('span', {}, 'km/L ', delta(tot.kmPerL, prev.kmPerL, true) || '—'),
-        el('span', {}, 'kWh/100 km ', delta(tot.kwh100, prev.kwh100, false) || '—'));
-    }
+  const prev = period.prev ? sumTrips(within(period.prev)) : null;
+  if (prev && prev.trips && tot.trips) {
+    const whole = dayKey(period.prev.from) >= dayKey(first);
+    const before = costOf(prev);
+    const delta = (label, a, b, better) => {
+      if (!isFinite(a) || !(b > 0)) return null;
+      const p = Math.round(100 * (a / b - 1));
+      return el('span', {}, label + ' ', el('b', { cls: p === 0 || better == null ? '' : (p > 0) === better ? 'down' : 'up' }, (p > 0 ? '+' : '') + p + '%'));
+    };
+    compare = el('div', { cls: 'compare' }, 'Contra ' + period.prevName + ':',
+      whole ? delta('distância', tot.km, prev.km, null) : null,
+      whole ? delta('custo', cost.total, before.total, false) : null,
+      delta('R$/km', cost.perKm, before.perKm, false),
+      delta('km/L', tot.kmPerL, prev.kmPerL, true),
+      delta('kWh/100 km', tot.kwh100, prev.kwh100, false));
   }
-  view.append(el('div', { cls: 'box' }, bars, legend, compare));
+  const sides = sumSides(inRange, histEstimate);
+  const counts = splitCounts(inRange, histEstimate);
+  view.append(histChartBox({ period, inRange, tot, costOf, now, first, redraw, counts, compare }));
 
-  // The car's three topics, without what only the car knows (tank, panel range, prices).
-  const r = (g, k, v) => ({ g, k, v });
+  // The car's topics, without what only the car knows (the tank and panel now). A row brings its own icon and
+  // caption where the kit has none for it.
+  const r = (k, v, icon, caption) => ({ k, v, i: icon ? K.STAT_ICONS[icon] : null, s: caption });
+  const some = (v, text) => (isFinite(v) && v > 0 ? text(v) : '—');
+  const times = (n) => ' · ' + n + '×';
+  const per = monthly ? ['MÉDIA POR MÊS', 'Por mês'] : ['MÉDIA POR DIA', 'Por dia'];
   const evPct = tot.km >= 0.1 ? Math.round(100 * tot.evKm / tot.km) : NaN;
   const avg = tot.driveMs > 0 ? tot.km / (tot.driveMs / 3600000) : NaN;
-  const firstDay = new Date(all[all.length - 1].startMs).toLocaleDateString('pt-BR');
-  const per = range === 'all' ? r('dist', 'DESDE', firstDay)
-    : r('dist', range === '12m' ? 'POR MÊS' : 'POR DIA', n1(tot.km / buckets.length) + ' km');
-  const recovered = tot.kwhOut > 0 && tot.kwhIn > 0 ? ' · ' + Math.round(100 * tot.kwhIn / tot.kwhOut) + '%' : '';
+  const recovered = tot.kwhOut > 0 ? ' · ' + Math.round(100 * tot.kwhIn / tot.kwhOut) + '%' : '';
+  const net = tot.kwhOut - tot.kwhIn;
+  const perCharge = tot.evKm >= 20 && net > 0 ? capacity * tot.evKm / net : NaN;
+  const charged = tot.charges ? tot.chargePct * capacity / 100 : NaN;
+  // The tank's litres from the refuels themselves: what went in over the level it raised.
+  let tankL = 0, tankPct = 0;
+  all.forEach((t) => (Array.isArray(t.stops) ? t.stops : []).forEach((s) => {
+    if (s.kind === 'refuel' && s.after > s.before) { tankL += Number(s.amount) || 0; tankPct += s.after - s.before; }
+  }));
+  const perTank = tankPct > 0 && tot.fuelL >= 1 ? tot.kmPerL * 100 * tankL / tankPct : NaN;
   const groups = [
-    { g: 'dist', label: 'DISTÂNCIA', cls: 'dist', rows: [
-      r('dist', 'TOTAL', n1(tot.km) + ' km'),
-      r('dist', 'ELÉTRICO', n1(tot.evKm) + ' km' + (isFinite(evPct) ? ' · ' + evPct + '%' : '')),
-      r('dist', 'COMBUSTÃO', n1(tot.km - tot.evKm) + ' km'),
-      r('dist', 'TEMPO DIRIGINDO', hm(tot.driveMs)), per,
-      r('dist', 'VELOC. MÉDIA', isFinite(avg) && avg > 0 ? Math.round(avg) + ' km/h' : '—')] },
-    { g: 'fuel', label: 'COMBUSTÍVEL', cls: 'fuel', rows: [
-      r('fuel', 'CONSUMO MÉDIO', isFinite(tot.kmPerL) ? fuelRate(tot.kmPerL) : '—'),
-      r('fuel', 'CONSUMIDO', tot.fuelL >= 0.05 ? n1(tot.fuelL) + ' L' : '—'),
-      r('fuel', 'ABASTECIDO', tot.refuels ? n1(tot.refuelL) + ' L · ' + tot.refuels + '×' : '—')] },
-    { g: 'ev', label: 'ELÉTRICO', cls: 'ev', rows: [
-      r('ev', 'CONSUMO MÉDIO', isFinite(tot.kwh100) ? evRate(tot.kwh100) : '—'),
-      r('ev', 'DA BATERIA', tot.kwhOut >= 0.05 ? n1(tot.kwhOut) + ' kWh' : '—'),
-      r('ev', 'RECUPERADO', tot.kwhIn >= 0.05 ? n1(tot.kwhIn) + ' kWh' + recovered : '—'),
-      r('ev', 'RECARREGADO', tot.charges ? '+' + Math.round(tot.chargePct) + '% · ' + tot.charges + '×' : '—')] },
-  ].map((g) => Object.assign(g, { rows: g.rows.map((row) => K.statIcon(g.cls, row)) }));
-  const cards = statCards(groups);
+    { label: 'DISTÂNCIA', cls: 'dist', rows: [
+      r('TOTAL', n1(tot.km) + ' km'),
+      r('ELÉTRICO', n1(tot.evKm) + ' km' + (isFinite(evPct) ? ' · ' + evPct + '%' : '')),
+      r('COMBUSTÃO', n1(tot.km - tot.evKm) + ' km'),
+      r('TEMPO DIRIGINDO', hm(tot.driveMs)),
+      r(per[0], n1(tot.km / period.elapsed) + ' km', 'day', per[1]),
+      r('MÉDIA POR VIAGEM', tot.trips ? n1(tot.km / tot.trips) + ' km' : '—', 'dist', 'Por viagem'),
+      r('MAIOR VIAGEM', some(tot.longestKm, (v) => n1(v) + ' km'), 'dist', 'Maior viagem')]
+      .concat(range === 'all' ? r('DESDE', first.toLocaleDateString('pt-BR')) : []) },
+    { label: 'COMBUSTÍVEL', cls: 'fuel', rows: [
+      r('CONSUMO MÉDIO', isFinite(tot.kmPerL) ? fuelRate(tot.kmPerL) : '—'),
+      r('KM COM O MOTOR LIGADO POR LITRO', isFinite(tot.iceKmPerL) ? fuelRate(tot.iceKmPerL) : '—', 'bars', 'Só a combustão'),
+      r('CONSUMIDO', tot.fuelL >= 0.05 ? n1(tot.fuelL) + ' L' : '—'),
+      r('ABASTECIDO', tot.refuels ? n1(tot.refuelL) + ' L' + times(tot.refuels) : '—'),
+      r('POR TANQUE', some(perTank, (v) => '~' + n0(v) + ' km'))] },
+    { label: 'ELÉTRICO', cls: 'ev', rows: [
+      r('CONSUMO MÉDIO', isFinite(tot.kwh100) ? evRate(tot.kwh100) : '—'),
+      r('DA BATERIA', tot.kwhOut >= 0.05 ? n1(tot.kwhOut) + ' kWh' : '—'),
+      r('RECUPERADO', tot.kwhIn >= 0.05 ? n1(tot.kwhIn) + ' kWh' + recovered : '—'),
+      // In kWh where the pack's size is known, else in points of level, as the car keeps them.
+      charged > 0 ? r('RECARREGADO', '≈' + n1(charged) + ' kWh' + times(tot.charges), null, 'Recarga · +' + n0(tot.chargePct) + '%')
+        : r('RECARREGADO', tot.charges ? '+' + n0(tot.chargePct) + '%' + times(tot.charges) : '—'),
+      r('MÉDIA POR RECARGA', charged > 0 ? '≈' + n1(charged / tot.charges) + ' kWh' : '—', 'plug', 'Por recarga'),
+      r('POR CARGA', some(perCharge, (v) => '~' + n0(v) + ' km'), null, 'Por carga cheia')] },
+    { label: 'CUSTO', cls: 'cost', rows: [
+      r('TOTAL', money(cost.total)),
+      r('COMBUSTÍVEL', money(cost.fuel)),
+      r('ENERGIA', money(cost.ev)),
+      r('POR KM', money(cost.perKm)),
+      r(per[0], money(cost.total / period.elapsed), 'day', per[1]),
+      r('PAGO EM ABASTECIMENTOS', tot.refuels ? money(tot.refuelL * price.fuel) : '—', 'fuel', 'Abastecido'),
+      r('PAGO EM RECARGAS', charged > 0 ? '≈ ' + money(charged * price.kwh) : '—', 'plug', 'Recarregado')] },
+    { label: 'CONDUÇÃO', cls: 'drive', rows: [
+      r('VELOC. MÉDIA', some(avg, (v) => n0(v) + ' km/h')),
+      r('VELOC. MÁXIMA', some(tot.maxKmh, (v) => n0(v) + ' km/h')),
+      r('LIGADO PARADO', hm(tot.idleMs), 'time', 'Ligado parado'),
+      r('SUBIDA', some(tot.climbM, (v) => n0(v) + ' m')),
+      r('ACEL. / FREN. BRUSCAS', n0(tot.harshAccel) + ' / ' + n0(tot.harshBrake), null, 'Acel. / fren. bruscas'),
+      r('BRUSCAS A CADA 100 KM', tot.km >= 20 ? n1(100 * (tot.harshAccel + tot.harshBrake) / tot.km) : '—', 'warn', 'Bruscas / 100 km')] },
+  ].map((g) => Object.assign(g, { rows: g.rows.map((row) => {
+    const k = K.statIcon(g.cls, row);
+    return Object.assign(k, { i: row.i || k.i, s: row.s || k.s });
+  }) }));
+  const cards = statCards(groups, { cost: priceEditor(redraw) });
   cards.classList.add('auto');
-  view.append(cards);
+  // Trips recorded before the split have none: under a tenth of the distance it says nothing about the period.
+  const enough = sides.km >= 2 && sides.tripKm >= 0.1 * tot.km;
+  const split = enough ? splitCard(sides, sides.tripKm < 0.9 * tot.km ? n0(sides.tripKm) + ' de ' + n0(tot.km) + ' km' : '')
+    : counts.missing ? el('section', { cls: 'stat g-split' }, el('h3', {}, 'CIDADE E ESTRADA'),
+      el('div', { cls: 'insight' }, 'Quase todas as viagens deste período são de antes de o carro separar cidade e estrada.')) : null;
+  if (split && counts.missing) {
+    split.append(el('div', { cls: 'splitnote' }, [counts.own ? n0(counts.own) + (counts.own === 1 ? ' viagem medida' : ' viagens medidas') : '',
+      counts.estimated ? n0(counts.estimated) + (counts.estimated === 1 ? ' estimada' : ' estimadas') : '', counts.none ? n0(counts.none) + ' sem dados' : ''].filter(Boolean).join(' · '), estimateInfo(inRange, redraw)));
+  }
+  cards.append(...[
+    split,
+    histStops({ trips: inRange, missed, capacity, period, first, now, redraw }),
+  ].filter(Boolean));
+  const notes = ['Custo do que foi consumido, aos preços do cartão CUSTO.'];
+  if (charged > 0) notes.push('kWh de recarga: o que entrou na bateria, pela variação do nível × ' + n1(capacity) + ' kWh medidos; a tomada entrega um pouco mais.');
+  if (tot.missed) notes.push((tot.missed === 1 ? '1 recarga não foi registrada pelo carro e entrou' : tot.missed + ' recargas não foram registradas pelo carro e entraram') + ' pela subida do nível entre duas viagens.');
+  view.append(cards, el('p', { cls: 'histnote' }, notes.join(' ')));
 }
 
 function tile(label, value) {
@@ -1370,16 +2093,17 @@ function tripPage(t, wantVideo) {
   };
 }
 
-/** Pure: a refuel or charge as shown: what went in, the level before and after, and, for fuel, what it cost. */
-function stopFacts(s, fuelPrice) {
+/** Pure: a refuel or charge as shown: what went in (a charge in kWh where the pack's size is known), the level before and after, and what it cost. */
+function stopFacts(s, fuelPrice, kwhPrice, capacity) {
   const charge = s.kind === 'charge';
   const amount = Number(s.amount);
   const has = isFinite(amount) && amount > 0;
+  const kwh = charge && has && capacity > 0 ? amount * capacity / 100 : NaN;
   return {
     charge,
-    what: has ? (charge ? '+' + n0(amount) + '%' : '+' + n1(amount, 1) + ' L') : (charge ? 'Recarga' : 'Abastecimento'),
+    what: has ? (charge ? (kwh > 0 ? '≈' + n1(kwh) + ' kWh' : '+' + n0(amount) + '%') : '+' + n1(amount, 1) + ' L') : (charge ? 'Recarga' : 'Abastecimento'),
     levels: isFinite(s.before) && isFinite(s.after) && s.before != null && s.after != null ? n0(s.before) + '% → ' + n0(s.after) + '%' : '',
-    cost: !charge && has && fuelPrice > 0 ? money(amount * fuelPrice) : '',
+    cost: charge ? (kwh > 0 && kwhPrice > 0 ? money(kwh * kwhPrice) : '') : has && fuelPrice > 0 ? money(amount * fuelPrice) : '',
   };
 }
 
@@ -1388,9 +2112,10 @@ function stopsList(t) {
   const stops = Array.isArray(t.stops) ? t.stops : [];
   if (!stops.length) return null;
   const p = prices();
+  const capacity = packKwh(sorted());
   return el('section', { cls: 'stat g-stops' }, el('h3', {}, 'ABASTECIMENTOS E RECARGAS'),
     el('div', { cls: 'rows' }, stops.map((s) => {
-      const x = stopFacts(s, p.fuel);
+      const x = stopFacts(s, p.fuel, p.kwh, capacity);
       return el('div', { cls: 'row stop' },
         statSvg(x.charge ? K.STAT_ICONS.plug : K.STAT_ICONS.fuel),
         el('div', {}, el('b', {}, x.what, x.cost ? el('span', { cls: 'cost' }, x.cost) : null),
@@ -1491,8 +2216,8 @@ function splitSide(b, side) {
   ];
 }
 
-/** CIDADE E ESTRADA: a column each, the same figures side by side; "poucos dados" once where under 2 km. */
-function splitCard(t) {
+/** CIDADE E ESTRADA: a column each, the same figures side by side; "poucos dados" once where under 2 km. With of, how much of the distance it covers. */
+function splitCard(t, of) {
   const sp = t.city && t.road ? K.citySplit(t.city, t.road, { kmPerL: K.kmPerL, fuel: fuelRate, ev: evRate }) : null;
   if (!sp) return null;
   const col = (name, cls, b, side) => el('div', { cls: 'sp-col ' + cls },
@@ -1500,7 +2225,7 @@ function splitCard(t) {
       side.enough ? null : el('small', { cls: 'few' }, 'poucos dados')),
     el('div', { cls: 'rows' }, splitSide(b, side).map(([icon, v, cap]) => el('div', { cls: 'row' }, statSvg(icon),
       el('div', {}, el('b', {}, v), el('small', {}, cap))))));
-  return el('section', { cls: 'stat g-split' }, el('h3', {}, 'CIDADE E ESTRADA'),
+  return el('section', { cls: 'stat g-split' }, el('h3', {}, 'CIDADE E ESTRADA' + (of ? ' · ' + of : '')),
     el('div', { cls: 'bar', style: sp.bar }),
     el('div', { cls: 'sides' }, col('Cidade', 'city', t.city, sp.city), col('Estrada', 'road', t.road, sp.road)),
     sp.insight ? el('div', { cls: 'insight' }, sp.insight) : null);

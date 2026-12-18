@@ -47,7 +47,8 @@ a restart, begins in the city.
   is unchanged. Trips recorded before v7 have no row, so a period's class share is over
   `city.km + road.km`, never over the period's total km.
 - **Older trips.** No backfill and no estimate (decided 2026-12-08): a trip recorded before the
-  split shows no city / road block or bar, and adds nothing to a period's share.
+  split shows no city / road block or bar, and adds nothing to a period's share. The one exception is the
+  PC page's Histórico, which estimates them, marked as such, and can be told not to ([trip-viewer](trip-viewer.md), 2026-12-18).
 - **Bridge and export.** `getTrip`, the live trip, `getDays`, `getMonths` and the JSON export
   carry `city` and `road`; trips also carry `speedBins`, and `getSpeedBins(fromDay)` adds them up
   for a period. The CSV does not carry them yet.

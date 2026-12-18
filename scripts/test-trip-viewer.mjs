@@ -221,6 +221,7 @@ console.log('ok - the car player and the viewer share the panel rules');
   assert.deepEqual(spans.map((x) => [x.drive, x.power, Math.round(x.from), Math.round(x.width)]), [['Normal', 'pw-evp', 0, 70], ['Eco', 'pw-ev', 70, 30]]);
   assert.deepEqual(fns.stopFacts({ kind: 'refuel', amount: 30, before: 10, after: 90 }, 6), { charge: false, what: '+30,0 L', levels: '10% → 90%', cost: 'R$ 180,00' });
   assert.deepEqual(fns.stopFacts({ kind: 'charge', amount: 45, before: 20, after: 65 }, 6), { charge: true, what: '+45%', levels: '20% → 65%', cost: '' });
+  assert.deepEqual(fns.stopFacts({ kind: 'charge', amount: 45, before: 20, after: 65 }, 6, 0.5, 34), { charge: true, what: '≈15,3 kWh', levels: '20% → 65%', cost: 'R$ 7,65' }, 'a charge in kWh once the pack is measured');
   assert.equal(fns.stopFacts({ kind: 'refuel' }, 6).what, 'Abastecimento');
   // Wired: the car's groups without the two drawn here, the price editor in CUSTO, the stops on the map.
   assert.ok(PAGE.includes('Object.assign({}, STAT_FORMAT, { settings: null, split: null })'), 'AJUSTES and CIDADE E ESTRADA are drawn once');
@@ -261,6 +262,139 @@ assert.ok(PAGE.includes('K.statGroups(K.tripStats(') && PAGE.includes('K.statIco
 const sumTrips = new Function('K', 'return ' + take('function sumTrips'))(K);
 const sum = sumTrips([{ km: 4, evKm: 4.2, fuelL: 0, stops: [{ kind: 'charge', amount: 30 }] }, { km: 6, evKm: 1, fuelL: 0.5, stops: [{ kind: 'refuel', amount: 20 }] }]);
 assert.deepEqual([sum.km, sum.evKm, sum.refuels, sum.refuelL, sum.charges, sum.chargePct], [10, 5, 1, 20, 1, 30]);
+assert.equal(sum.iceKmPerL, 10, 'engine km per litre leaves the electric km out');
+{
+  // The charges the car missed: a rise between two trips at the same odometer, and nothing else.
+  // eslint-disable-next-line no-new-func
+  const { missedCharges, packKwh } = new Function(take('function missedCharges') + '\n' + take('function packKwh') + '\nreturn { missedCharges, packKwh };')();
+  const trip = (startMs, socStart, socEnd, odoStart, odoEnd, stops) => ({ startMs, socStart, socEnd, odoStart, odoEnd, stops: stops || [], km: odoEnd - odoStart, kwhOut: (socStart - socEnd) * 0.34, kwhIn: 0 });
+  const missedOf = (list) => Array.from(missedCharges(list).values(), (s) => [s.t, s.before, s.after, s.amount]);
+  const before = trip(1, 60, 20, 100, 150);
+  assert.deepEqual(missedOf([trip(2, 90, 80, 150, 160), before]), [[2, 20, 90, 70]], 'in any order');
+  assert.deepEqual(missedOf([before, trip(2, 90, 80, 150, 160, [{ kind: 'charge', amount: 70 }])]), [], 'a recorded charge is not counted twice');
+  assert.deepEqual(missedOf([before, trip(2, 90, 80, 163, 170)]), [], 'a drive missing between them: the engine may have charged it');
+  assert.deepEqual(missedOf([before, trip(2, 27, 20, 150, 160)]), [], 'a small rise is the gauge');
+  const withMissed = [before, trip(2, 90, 80, 150, 160)];
+  const total = sumTrips(withMissed, missedCharges(withMissed));
+  assert.deepEqual([total.charges, total.missed, total.chargePct], [1, 1, 70]);
+  // The pack as TripStore measures it: three trips of 10 points or more, or nothing.
+  assert.ok(Math.abs(packKwh([before, trip(2, 90, 80, 150, 160), trip(3, 80, 60, 160, 170), trip(4, 60, 55, 170, 175)]) - 34) < 1e-9);
+  assert.ok(Number.isNaN(packKwh(withMissed)));
+}
+{
+  // The periods: their dates, their bars, the one before, and what an average divides by.
+  const at = PAGE.indexOf('const MONTHS = [');
+  const names = PAGE.slice(at, PAGE.indexOf('/**', at));
+  // eslint-disable-next-line no-new-func
+  const { histPeriod, dayKey } = new Function(names + take('function histPeriod') + '\nreturn { histPeriod, dayKey };')();
+  const first = new Date(2026, 8, 17, 8);
+  const of = (id, now = new Date(2026, 11, 18, 13)) => {
+    const p = histPeriod(id, now, first);
+    return [dayKey(p.from), dayKey(p.to), p.buckets.length, p.elapsed, p.prev && dayKey(p.prev.from), p.prev && dayKey(p.prev.to)];
+  };
+  assert.deepEqual(of('7d'), ['2026-12-12', '2026-12-19', 7, 7, '2026-12-05', '2026-12-12']);
+  assert.deepEqual(of('mes'), ['2026-12-01', '2027-01-01', 31, 18, '2026-11-01', '2026-11-19'], 'a running month against the same days');
+  assert.deepEqual(of('mes-passado'), ['2026-11-01', '2026-12-01', 30, 30, '2026-10-01', '2026-11-01']);
+  assert.deepEqual(of('2026-09'), ['2026-09-01', '2026-10-01', 30, 14, '2026-08-01', '2026-09-01'], 'days before the first trip are not in the average');
+  assert.deepEqual(of('ano'), ['2026-01-01', '2027-01-01', 12, 4, '2025-01-01', '2025-12-19']);
+  assert.deepEqual(of('ano-passado'), ['2025-01-01', '2026-01-01', 12, 1, '2024-01-01', '2025-01-01']);
+  assert.deepEqual(of('12m'), ['2026-01-01', '2027-01-01', 12, 4, '2025-01-01', '2026-01-01']);
+  assert.deepEqual(of('all'), ['2026-09-01', '2027-01-01', 4, 4, null, null]);
+  assert.deepEqual(of('mes-passado', new Date(2027, 0, 31)).slice(0, 2), ['2026-12-01', '2027-01-01'], 'January looks back a year');
+  assert.deepEqual(of('mes', new Date(2027, 2, 31)).slice(4), ['2027-02-01', '2027-03-01'], 'the 31st against a shorter month is all of it');
+  // Every period on the page, and any month, has an address.
+  const routeRe = new RegExp(/const hist = \/(.+)\/\.exec/.exec(PAGE)[1]);
+  for (const id of [.../const HIST_RANGES = (.+);/.exec(PAGE)[1].matchAll(/\['([^']+)'/g)].map((x) => x[1]).concat('2026-10')) {
+    assert.equal((routeRe.exec('#/historico/' + id) || [])[1], id, 'the address of ' + id);
+  }
+  // A step to the month or year beside it stays inside what was recorded.
+  // eslint-disable-next-line no-new-func
+  const { histPeriod: period, histStep } = new Function(names + take('function histPeriod') + take('function histStep') + '\nreturn { histPeriod, histStep };')();
+  const now = new Date(2026, 11, 18), old = new Date(2024, 8, 17);
+  const steps = (id, from = first) => [-1, 1].map((by) => histStep(period(id, now, from), by, now, from));
+  assert.deepEqual(steps('mes'), ['2026-11', null]);
+  assert.deepEqual(steps('2026-09'), [null, '2026-10']);
+  assert.deepEqual(steps('ano'), [null, null]);
+  assert.deepEqual(steps('ano-passado', old), ['2024', 'ano']);
+  assert.deepEqual(steps('2024', old), [null, 'ano-passado']);
+  assert.deepEqual(steps('30d'), [null, null]);
+  for (const id of ['2024', '2026-11']) assert.equal((routeRe.exec('#/historico/' + id) || [])[1], id);
+}
+{
+  // City and road: the car's where it has them, the estimate from the route unless it is turned off.
+  const ruleAt = PAGE.indexOf('const ROAD_RULE = ');
+  const rule = PAGE.slice(ruleAt, PAGE.indexOf('\n', ruleAt) + 1);
+  // eslint-disable-next-line no-new-func
+  const fns = new Function(rule + 'const estimates = new WeakMap();\n' + ['estimateSplit', 'splitOf', 'sumSides', 'splitCounts', 'barParts', 'levelPoints', 'rulerTicks'].map((f) => take('function ' + f)).join('\n')
+    + '\nconst MONTHS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];\nreturn { ROAD_RULE, estimateSplit, splitOf, sumSides, splitCounts, barParts, levelPoints, rulerTicks };')();
+  // The estimate follows the car's own rule.
+  const java = readFileSync(resolve(root, 'app/src/main/java/com/havalh6/viewer/RoadClassifier.java'), 'utf8');
+  const constant = (name) => Number(new RegExp(name + ' = ([\\d_]+)').exec(java)[1].replace(/_/g, ''));
+  const R = fns.ROAD_RULE;
+  assert.deepEqual([R.enterKmh, R.enterMs, R.noStopMs, R.exitKmh, R.exitMs],
+    ['ROAD_ENTER_KMH', 'ROAD_ENTER_MS', 'ROAD_NO_STOP_MS', 'ROAD_EXIT_KMH', 'ROAD_EXIT_MS'].map(constant), 'RoadClassifier and the estimate agree');
+  // A route of 10 s steps at each speed: [kmh, steps, fuelMode, rate].
+  const routeOf = (legs) => {
+    let t = 0, lat = -22.9;
+    const rows = [[lat, -43, legs[0][0], 10, legs[0][2], legs[0][3], 0, t]];
+    legs.forEach(([kmh, n, mode, rate]) => { for (let i = 0; i < n; i++) { t += 10000; lat -= kmh / 360 / 111.195; rows.push([lat, -43, kmh, 10, mode, rate, 0, t]); } });
+    return rows;
+  };
+  const trip = { startMs: 1, km: 20, evKm: 5, fuelL: 1, kwhOut: 4, kwhIn: 1, driveMs: 1200000, route: routeOf([[40, 30, 4, 0], [100, 60, 1, 6], [0, 6, 4, 0], [40, 30, 4, 0]]) };
+  const e = fns.estimateSplit(trip);
+  assert.ok(Math.abs(e.city.km + e.road.km - 20) < 1e-9, 'the parts are the trip');
+  // 100 km/h counts as road 30 s in: 57 or 58 of its 60 steps, of 23.3 km in all.
+  assert.ok(Math.abs(e.road.km / 20 - 16 / 23.33) < 0.02, 'road ' + e.road.km);
+  assert.ok(e.road.fuelL > 0.9 && Math.abs(e.road.fuelL + e.city.fuelL - 1) < 1e-9, 'the fuel goes where it was burned');
+  assert.ok(e.city.evKm > 4.9 && e.road.evKm < 0.1, 'electric where no fuel flowed');
+  assert.ok(e.city.kwhOut + e.road.kwhOut < 4, 'standing still is in neither');
+  const after = fns.estimateSplit({ km: 10, fuelL: 1, route: routeOf([[100, 60, 4, 0], [0, 3, 4, 0], [60, 60, 1, 6]]) });
+  assert.ok(Math.abs(after.city.km / 10 - 10.8 / 26.7) < 0.03, 'a stop ends the road, 60 km/h does not start it: ' + after.city.km);
+  const burned = fns.estimateSplit({ km: 10, fuelL: 1.2, route: routeOf([[40, 30, 1, 6], [100, 60, 1, 6]]) });
+  assert.ok(Math.abs(burned.city.fuelL - 0.25) < 0.03, 'the running rate is per 100 km: ' + burned.city.fuelL);
+  assert.equal(fns.estimateSplit({ km: 5, route: routeOf([[40, 30, 4, 0]]).map((r) => r.slice(0, 6)) }), null, 'a route with no times');
+  assert.equal(fns.splitOf(trip, false), null, 'not estimated with the estimate off');
+  assert.equal(fns.splitOf(trip, true).estimated, true);
+  const own = { startMs: 2, km: 10, evKm: 10, fuelL: 0, kwhOut: 2, kwhIn: 0, city: { km: 9, kwhOut: 2 }, road: { km: 0 }, route: trip.route };
+  assert.equal(fns.splitOf(own, true), own, "the car's figures over the estimate");
+  const off = fns.sumSides([trip, own], false), on = fns.sumSides([trip, own], true);
+  assert.deepEqual([off.km, off.tripKm, off.estimated, on.tripKm, on.estimated], [9, 10, 0, 30, 1]);
+  assert.ok(off.est.city.km === 0 && Math.abs(on.est.city.km - e.city.km) < 1e-9 && Math.abs(on.city.km - 9 - e.city.km) < 1e-9, 'what is estimated is in the sum and apart');
+  // What the legend and the (i) go by: nothing missing, nothing to explain.
+  const noTimes = { km: 4, route: [] };
+  assert.deepEqual(fns.splitCounts([own], true), { own: 1, estimated: 0, none: 0, missing: 0 });
+  assert.deepEqual(fns.splitCounts([trip, own, noTimes, { km: 0 }], true), { own: 1, estimated: 1, none: 1, missing: 2 });
+  assert.deepEqual(fns.splitCounts([trip, own, noTimes], false), { own: 1, estimated: 0, none: 2, missing: 2 });
+  assert.ok(/let histEstimate = true;\ntry \{ histEstimate = localStorage\.getItem\(NO_ESTIMATE_KEY\) !== '1'/.test(PAGE.replace(/\r/g, '')), 'estimated unless turned off');
+  // The bars: the parts add up to the bar, what has no split says so, and R$/km is over each part's own km.
+  const costOf = (o) => ({ fuel: (o.fuelL || 0) * 6, ev: (o.kwhOut - (o.kwhIn || 0)) * 1, total: (o.fuelL || 0) * 6 + (o.kwhOut - (o.kwhIn || 0)) });
+  const all = sumTrips([trip, own]);
+  assert.deepEqual(fns.barParts('km', 'energy', all, off, costOf), { ev: 15, ice: 15 });
+  assert.deepEqual(fns.barParts('cost', 'energy', all, off, costOf), { ev: 5, ice: 6 });
+  assert.deepEqual(fns.barParts('km', 'road', all, off, costOf), { city: 10, road: 0, rest: 20, cityEst: 0, roadEst: 0 });
+  assert.deepEqual(fns.barParts('cost', 'road', all, off, costOf), { city: 2, road: 0, rest: 9, cityEst: 0, roadEst: 0 });
+  const rates = fns.barParts('rate', 'energy', all, off, costOf);
+  assert.ok(Math.abs(rates.ev + rates.ice - 11 / 30) < 1e-9, 'the two stack to the R$/km');
+  const perKm = fns.barParts('rate', 'road', all, off, costOf);
+  assert.ok(Math.abs(perKm.city - 2 / 9) < 1e-9 && Number.isNaN(perKm.road), 'nothing said of a road not driven');
+  assert.ok(perKm.cityEst === 0 && perKm.roadEst === 0);
+  // With the estimate: the hatched part is the estimated trip's, and a rate with any of it is hatched whole.
+  const km = fns.barParts('km', 'road', all, on, costOf), spent = fns.barParts('cost', 'road', all, on, costOf), both = fns.barParts('rate', 'road', all, on, costOf);
+  const f = on.tripKm / on.km;
+  assert.ok(Math.abs(km.cityEst - e.city.km * f) < 1e-9 && Math.abs(km.city - (9 + e.city.km) * f) < 1e-9 && km.roadEst === km.road, 'km: ' + km.cityEst);
+  assert.ok(Math.abs(spent.cityEst - costOf(e.city).total) < 1e-9 && Math.abs(spent.city - spent.cityEst - 2) < 1e-9 && Math.abs(spent.roadEst - spent.road) < 1e-9, 'R$: ' + spent.cityEst);
+  assert.ok(both.cityEst === both.city && both.roadEst === both.road && both.city > 0 && both.road > 0);
+  // The ruler: the level in order, what went in as a step, and no return to the gauge's old reading.
+  const lv = (list, missed) => fns.levelPoints(list, missed || new Map(), 'fuelPct', 'refuel');
+  const a = { startMs: 10, endMs: 20, fuelPctStart: 30, fuelPctEnd: 8 }, b = { startMs: 40, endMs: 50, fuelPctStart: 8, fuelPctEnd: 95 };
+  assert.deepEqual(lv([b, a]), [[10, 30], [20, 8], [40, 8], [50, 95]]);
+  const refuel = (t) => ({ kind: 'refuel', t, before: 8, after: 100 });
+  assert.deepEqual(lv([a, { ...b, stops: [refuel(30), { kind: 'charge', t: 30, before: 1, after: 2 }] }]), [[10, 30], [20, 8], [30, 8], [30, 100], [50, 95]]);
+  assert.deepEqual(lv([a, { ...b, stops: [refuel(45)] }]), [[10, 30], [20, 8], [40, 8], [45, 8], [45, 100], [50, 95]]);
+  const ticks = (from, to) => fns.rulerTicks(from.getTime(), to.getTime()).map((x) => x[1]);
+  assert.deepEqual(ticks(new Date(2026, 10, 1), new Date(2026, 11, 1)), ['5', '10', '15', '20', '25']);
+  assert.deepEqual(ticks(new Date(2026, 8, 17), new Date(2027, 1, 10)), ['OUT', 'NOV', 'DEZ', '2027', 'FEV']);
+}
 ran++;
 console.log('ok - the car\'s trip figures and the viewer\'s are one copy');
 
