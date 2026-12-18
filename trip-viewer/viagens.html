@@ -48,7 +48,8 @@
   .empty .acts { display: flex; gap: 10px; justify-content: center; margin-bottom: 14px; }
   .empty small { color: var(--muted); font-size: 13px; }
   .drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
-  .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
+  .totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
+  @media (max-width: 600px) { .totals { grid-template-columns: 1fr 1fr; } }
   /* The list: on a wide screen the totals and filters stand in a column beside the trips. */
   .lp { display: block; }
   .lp .side { min-width: 0; }
@@ -56,7 +57,8 @@
   .lp .day:first-child { margin-top: 0; }
   @media (min-width: 1280px) {
     .lp { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: calc(var(--gap) * 1.5); align-items: start; }
-    .lp .side { position: sticky; top: calc(var(--head) + var(--top)); }
+    /* Scrolls by itself in a window too short for it, or its end would only show after the last trip. */
+    .lp .side { position: sticky; top: calc(var(--head) + var(--top)); max-height: calc(100vh - var(--head) - var(--top)); overflow-y: auto; scrollbar-width: thin; margin: -4px; padding: 4px; }
     .lp .totals { grid-template-columns: 1fr 1fr; }
   }
   .tile { background: var(--card); border-radius: 12px; padding: 10px 14px; }
@@ -64,7 +66,11 @@
   .tile b { font-size: 22px; line-height: 1.2; font-weight: 600; }
   .tile .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
   .tile b, .trip .num, .trip .when, .gauge b, .legend, .day .sum { font-variant-numeric: tabular-nums; }
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--gap); }
+  .filters { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: var(--gap); }
+  .filters .opt small { display: block; margin-bottom: 5px; color: var(--muted); font-size: 12px; }
+  .filters .opt > div { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters button { padding: 6px 12px; font-size: 14px; }
+  .filters .found { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .day { display: flex; justify-content: space-between; margin: 18px 0 6px; color: var(--muted); font-size: 13px; }
   .trip { display: grid; grid-template-columns: 88px 64px minmax(0, 1fr) repeat(4, 88px) 72px; gap: 14px; align-items: center; margin: 0 0 6px; padding: 8px 12px;
     background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
@@ -271,6 +277,7 @@
   /* AJUSTES: the trip's clock as a bar, coloured by energy mode; a row per stretch under it. */
   /* CUSTO and AJUSTES side by side, half each. */
   .stat.g-settings, .stat.g-cost { grid-column: span 2; }
+  @media (max-width: 700px) { .stat.g-settings, .stat.g-cost { grid-column: auto; } }
   .stat.g-settings { border-left-color: #7fb3ff; }
   .timeline { position: relative; height: 26px; border-radius: 6px; background: rgba(255,255,255,.06); overflow: hidden; margin-bottom: 14px; }
   .timeline i { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font: 600 12px/1 inherit; font-style: normal; color: #0d1218; white-space: nowrap; overflow: hidden; box-shadow: inset -1px 0 0 rgba(13,18,24,.6); }
@@ -413,14 +420,22 @@
   .axis { position: relative; height: 18px; margin: 6px 18px 0 86px; color: var(--muted); font-size: 11px; }
   .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .g-stops .more + .rows { margin-top: 14px; }
-  /* A big screen: the cards in full rows of twelfths: VIAGEM across, then fuel, electric and cost
-     by thirds, then halves. */
+  /* A big screen: the cards in full rows of twelfths: VIAGEM across, then fuel, electric and cost on
+     one line, shared by how many figures each has, then halves. */
+  .figline { display: contents; }
   @media (min-width: 1400px) {
     .stats:not(.auto) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
     .stats:not(.auto) > .stat { grid-column: span 6; }
     .stats:not(.auto) > .stat.g-trip { grid-column: 1 / -1; }
     .stat.g-trip .rows { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-    .stats:not(.auto) > .stat.g-fuel, .stats:not(.auto) > .stat.g-ev, .stats:not(.auto) > .stat.g-cost { grid-column: span 4; }
+    .figline { display: flex; gap: var(--gap); grid-column: 1 / -1; }
+    .figline > .stat { flex: var(--n) 1 0; container-type: inline-size; }
+    /* All of a card's figures on one line where they fit, else two by two. */
+    .figline .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @container (min-width: 395px) { .figline .n3 > .rows { grid-template-columns: repeat(3, auto); } }
+    @container (min-width: 580px) { .figline .n4 > .rows { grid-template-columns: repeat(4, auto); } }
+    @container (min-width: 480px) { .figline .n5 > .rows { grid-template-columns: repeat(3, auto); } }
+    @container (min-width: 715px) { .figline .n5 > .rows { grid-template-columns: repeat(5, auto); } }
     /* With one of ANDROID AUTO and the refuels, CIDADE E ESTRADA takes the last row alone. */
     .stats:has(> .g-guide):not(:has(> .g-stops)) > .g-split, .stats:has(> .g-stops):not(:has(> .g-guide)) > .g-split { grid-column: 1 / -1; }
   }
@@ -436,6 +451,8 @@
     header h1 { font-size: 16px; }
     header button { padding: 6px 10px; font-size: 13px; }
     header .status { display: none; }
+    .filters { gap: 8px; }
+    .filters .opt { display: flex; align-items: center; flex-basis: 100%; } .filters .opt small { flex: none; width: 88px; margin: 0; }
     header .long { display: none; }
     header button { text-transform: capitalize; }
     .trip { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: "th when km" "th where cam"; gap: 2px 12px; }
@@ -503,6 +520,8 @@ const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Mat
 const timeOf = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const dayOf = (ms) => { const d = new Date(ms).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return d.charAt(0).toUpperCase() + d.slice(1); };
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** 15/12, with the year when it is not this one: 15/12/25. */
+const rowDate = (ms) => new Date(ms).toLocaleDateString('pt-BR', Object.assign({ day: '2-digit', month: '2-digit' }, new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: '2-digit' }));
 /** The list's day heading: Hoje, Ontem, or the date, with the year only when it is not this one. */
 const listDay = (ms) => {
   const d = new Date(ms), now = new Date(), y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
@@ -685,7 +704,32 @@ function sorted() {
   return Array.from(store.trips.values()).sort((a, b) => b.startMs - a.startMs);
 }
 
-let filter = 'all';
+/** The list as last left: only with video, 'city' or 'road' trips, and its order. In memory, like the filter always was. */
+const LIST = { video: false, side: 'all', by: 'date', desc: true };
+
+/** Pure: where most of a trip's km were driven, 'city' or 'road'; '' when neither the car nor the estimate tells. */
+function sideOf(t, estimate) {
+  const s = splitOf(t, estimate);
+  if (!s) return '';
+  return (Number(s.road.km) || 0) >= (Number(s.city.km) || 0) ? 'road' : 'city';
+}
+
+/** Pure: the trips of the list, filtered and in order; unknown is how many a side leaves out for not having one. */
+function listTrips(all, o, hasVideo, estimate) {
+  let unknown = 0;
+  const trips = all.filter((t) => {
+    if (o.video && !hasVideo(t)) return false;
+    if (o.side === 'all') return true;
+    const side = sideOf(t, estimate);
+    if (!side) unknown++;
+    return side === o.side;
+  });
+  const km = (t) => Number(t.km) || 0;
+  const dir = o.desc ? -1 : 1;
+  // The same distance: the newest first, either way.
+  trips.sort((a, b) => (o.by === 'km' ? dir * (km(a) - km(b)) || b.startMs - a.startMs : dir * (a.startMs - b.startMs)));
+  return { trips, unknown };
+}
 
 /** VIAGENS | HISTÓRICO, as on the car. */
 function tabs(on) {
@@ -713,33 +757,56 @@ function listPage() {
     return;
   }
   view.append(tabs('trips'));
-  const km = all.reduce((s, t) => s + (Number(t.km) || 0), 0);
-  const fuel = all.reduce((s, t) => s + (Number(t.fuelL) || 0), 0);
+  const sum = (f) => all.reduce((s, t) => s + (Number(t[f]) || 0), 0);
+  const km = sum('km'), fuel = sum('fuelL'), ev = sum('evKm');
   const ms = all.reduce((s, t) => s + (Number(t.driveMs) || 0) + (Number(t.idleMs) || 0), 0);
-  const ev = all.reduce((s, t) => s + (Number(t.evKm) || 0), 0);
   const side = el('div', { cls: 'side' });
   const list = el('div', { cls: 'list' });
   view.append(el('div', { cls: 'lp' }, side, list));
   side.append(el('div', { cls: 'totals' },
-    tile('Viagens', all.length), tile('Distância', n0(km) + ' km'), tile('Tempo', hm(ms)),
+    tile('Viagens', all.length), tile('Distância', n0(km) + ' km'),
+    tile('Tempo', hm(ms)), tile('Com vídeo', all.filter((t) => store.videos.has(t.startMs)).length),
     // Fuel over all km would count the electric km too: the litres say it plainly.
     tile('Combustível', n1(fuel) + ' L'), tile('Elétrico', km > 0 ? n0(100 * ev / km) + '%' : '–'),
-    tile('Com vídeo', all.filter((t) => store.videos.has(t.startMs)).length)));
-  const chip = (id, label) => el('button', { type: 'button', cls: filter === id ? 'on' : '', 'aria-pressed': String(filter === id), on: { click: () => { filter = id; route(); } } }, label);
-  side.append(el('div', { cls: 'filters' }, chip('all', 'Todas'), chip('video', 'Com vídeo')));
-  const shown = all.filter((t) => filter !== 'video' || store.videos.has(t.startMs));
+    tile('Energia usada', n0(sum('kwhOut')) + ' kWh'), tile('Energia recuperada', n0(sum('kwhIn')) + ' kWh')));
+  const hasVideo = (t) => store.videos.has(t.startMs);
+  const found = listTrips(all, LIST, hasVideo, histEstimate);
+  const shown = found.trips;
+  const pick = (set, label, title) => {
+    const on = Object.keys(set).every((k) => LIST[k] === set[k]);
+    return el('button', { type: 'button', cls: on ? 'on' : '', title, 'aria-pressed': String(on), on: { click: () => {
+      Object.assign(LIST, set);
+      route();
+      // The page was drawn again: the keyboard stays on the button it pressed.
+      const again = Array.from(view.querySelectorAll('.filters button')).find((x) => x.textContent === label);
+      if (again) again.focus({ preventScroll: true });
+    } } }, label);
+  };
+  const opt = (label, ...picks) => el('div', { cls: 'opt', role: 'group', 'aria-label': label }, el('small', {}, label), el('div', {}, picks));
+  const byKm = LIST.by === 'km';
+  const shownKm = shown.reduce((s, t) => s + (Number(t.km) || 0), 0);
+  side.append(el('div', { cls: 'filters' },
+    opt('Mostrar', pick({ video: false }, 'Todas'), pick({ video: true }, 'Com vídeo')),
+    opt('Percurso', pick({ side: 'all' }, 'Ambos'), pick({ side: 'city' }, 'Cidade', 'A maior parte dos km na cidade'), pick({ side: 'road' }, 'Estrada', 'A maior parte dos km na estrada')),
+    opt('Ordenar por', pick({ by: 'date' }, 'Data'), pick({ by: 'km' }, 'Distância')),
+    opt('Ordem', pick({ desc: true }, byKm ? '↓ Maiores' : '↓ Mais recentes'), pick({ desc: false }, byKm ? '↑ Menores' : '↑ Mais antigas')),
+    LIST.video || LIST.side !== 'all' ? el('p', { cls: 'found', role: 'status' }, shown.length + ' de ' + all.length + ' viagens' + (LIST.side === 'all' ? '' : ' com a maior parte na ' + (LIST.side === 'road' ? 'estrada' : 'cidade')) + ' · ' + n0(shownKm) + ' km'
+      + (found.unknown ? '. Outras ' + found.unknown + ' não têm cidade e estrada separadas.' : '')) : null));
+  if (!shown.length) list.append(el('p', { cls: 'note' }, 'Nenhuma viagem com esses filtros.'));
+  // By distance the days are mixed: one list, each trip with its date.
   const days = new Map();
-  shown.forEach((t) => { const d = listDay(t.startMs); if (!days.has(d)) days.set(d, []); days.get(d).push(t); });
+  shown.forEach((t) => { const d = byKm ? '' : listDay(t.startMs); if (!days.has(d)) days.set(d, []); days.get(d).push(t); });
   days.forEach((trips, d) => {
     const dayKm = trips.reduce((s, t) => s + (Number(t.km) || 0), 0);
-    list.append(el('div', { cls: 'day' }, el('span', {}, d), el('span', { cls: 'sum' }, trips.length + (trips.length === 1 ? ' viagem' : ' viagens') + ' · ' + n0(dayKm) + ' km')));
+    list.append(el('div', { cls: 'day' }, el('span', {}, d || (LIST.desc ? 'Das mais longas às mais curtas' : 'Das mais curtas às mais longas')), el('span', { cls: 'sum' }, trips.length + (trips.length === 1 ? ' viagem' : ' viagens') + ' · ' + n0(dayKm) + ' km')));
     trips.forEach((t) => {
       const k = K.kpis(t);
       const places = placesOf(t);
       const allEv = isFinite(k.evShare) && k.evShare >= 0.995;
       list.append(el('a', { cls: 'trip', href: '#/consumo/' + t.startMs },
         el('span', { cls: 'thumbs' }, routeThumb(t, !!cityOf(t)), cityOf(t) ? el('span', { cls: 'city', title: cityOf(t) }, cityOf(t)) : null),
-        el('span', { cls: 'when' }, el('b', {}, timeOf(t.startMs)), el('small', { cls: 'muted' }, t.endMs ? 'até ' + timeOf(t.endMs) : '')),
+        byKm ? el('span', { cls: 'when' }, el('b', {}, rowDate(t.startMs)), el('small', { cls: 'muted' }, timeOf(t.startMs)))
+          : el('span', { cls: 'when' }, el('b', {}, timeOf(t.startMs)), el('small', { cls: 'muted' }, t.endMs ? 'até ' + timeOf(t.endMs) : '')),
         el('span', { cls: 'where' }, places || el('span', { cls: 'muted' }, 'Sem endereço')),
         el('span', { cls: 'num km' }, n1(k.km) + ' km', el('small', {}, 'distância')),
         el('span', { cls: 'num dur' }, hm(k.durationMs), el('small', {}, 'tempo')),
@@ -829,7 +896,7 @@ function statSvg(d) {
 
 /** Groups of rows (TripKit.statGroups) as the car draws them: a card each, the figure over its caption. */
 function statCards(groups, extra) {
-  return el('div', { cls: 'stats' }, groups.map((g) => el('section', { cls: 'stat g-' + g.cls },
+  return el('div', { cls: 'stats' }, groups.map((g) => el('section', { cls: 'stat g-' + g.cls + ' n' + g.rows.length, style: '--n:' + g.rows.length },
     el('h3', {}, g.label),
     g.bar ? el('div', { cls: 'bar', style: g.bar }) : null,
     el('div', { cls: 'rows' }, g.rows.map((r) => el('div', { cls: 'row' + (g.cls === 'settings' || g.cls === 'guide' ? ' wide' : ''), title: r.k },
@@ -1759,10 +1826,14 @@ function tripPage(t, wantVideo) {
       Object.assign({}, t, { stops: t.stopCount != null ? t.stopCount : null }),
       { stops: Array.isArray(t.stops) ? t.stops : [], settingSegments: t.settingSegments },
       Object.assign({}, STAT_FORMAT, { settings: null, split: null }))), { cost: priceEditor(paintCards) });
-    // AJUSTES beside CUSTO, then the rest.
+    // Fuel, electric and cost share a line on a big screen, each as wide as its figures need.
     const cost = cards.querySelector('.g-cost');
+    const line = el('div', { cls: 'figline' });
+    cards.querySelector('.g-fuel').before(line);
+    line.append(...cards.querySelectorAll('.g-fuel, .g-ev, .g-cost'));
+    // AJUSTES beside CUSTO, then the rest.
     const settings = settingsCard(t);
-    if (settings && cost) cost.after(settings);
+    if (settings && cost) line.after(settings);
     cards.append(...[stopsList(t), settings && !cost ? settings : null, splitCard(t)].filter(Boolean));
     cardsBox.replaceChildren(cards);
   };

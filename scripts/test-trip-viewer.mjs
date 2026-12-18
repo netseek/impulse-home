@@ -72,6 +72,12 @@ const CHECKS = {
     assert.equal(v('trip', 'SUBIDA'), '—');
     assert.equal(v('trip', 'PARADAS'), '6');
     assert.equal(K.tripStats(Object.assign({}, t, { stops: [] }), detail, fmt).find((r) => r.k === 'PARADAS').v, '—', 'a list is not a count');
+    // The km by what moved the car, adding up to the trip; unknown says so.
+    const oneKm = K.tripStats(t, detail, Object.assign({}, fmt, { km: (x) => Number(x).toFixed(1) + ' km' })).filter((r) => r.k === 'DISTÂNCIA').map((r) => r.v);
+    assert.deepEqual([oneKm[2], oneKm[1]], ['4.3 km · 43%', '5.7 km · 57%']);
+    assert.ok(!rows.some((r) => r.k === '% ELÉTRICO'), 'the share is with its km');
+    const none = K.tripStats({ km: 0, driveMs: 0 }, null, fmt).filter((r) => r.k === 'DISTÂNCIA').map((r) => r.v);
+    assert.deepEqual(none, ['0 km', '—', '—']);
     assert.equal(v('fuel', 'USADO'), '0,68 L');
     assert.equal(v('fuel', 'ABASTECIDO'), '30,0 L');
     assert.equal(v('ev', 'RECARREGADO'), '+42% de bateria');
@@ -82,7 +88,7 @@ const CHECKS = {
     const used = (g) => groups.find((x) => x.cls === g).rows.find((r) => r.k === 'USADO');
     assert.equal(used('fuel').i, K.STAT_ICONS.fuel);
     assert.equal(used('ev').i, K.STAT_ICONS.battery);
-    assert.equal(groups[0].rows[0].s, 'Distância');
+    assert.ok(groups.slice(0, 3).every((g) => g.rows[0].s === 'Distância' && g.rows[0].i === K.STAT_ICONS.dist));
   },
   'city against road needs 2 km a side and says which way the fuel went': (K) => {
     const f = { kmPerL: (b) => b.km / b.fuelL, fuel: (v) => v.toFixed(1), ev: (v) => v.toFixed(1) };
@@ -107,6 +113,8 @@ const MUTANTS = [
   ["return (sp.kind === 'charge') === charge;", "return sp.kind === 'charge';"],
   ["var fixed = f.fixed || function (v, d) { return Number(v).toFixed(d); };", "var fixed = function (v, d) { return Number(v).toFixed(d); };"],
   ['return Number(g.km) >= 0.05;', 'return true;'],
+  ["k: 'DISTÂNCIA', v: driven(1 - evShare)", "k: 'DISTÂNCIA', v: driven(evShare)"],
+  ["isFinite(share) ? f.km(", "true ? f.km("],
   ["var hit = STAT_LABELS[group + ':' + k] || STAT_LABELS[k]", 'var hit = STAT_LABELS[k]'],
   ['if (!last || last.g !== g) {', 'if (!last) {'],
   ['var enough = km >= 2;', 'var enough = km >= 1;'],
@@ -225,7 +233,7 @@ console.log('ok - the car player and the viewer share the panel rules');
   assert.equal(fns.stopFacts({ kind: 'refuel' }, 6).what, 'Abastecimento');
   // Wired: the car's groups without the two drawn here, the price editor in CUSTO, the stops on the map.
   assert.ok(PAGE.includes('Object.assign({}, STAT_FORMAT, { settings: null, split: null })'), 'AJUSTES and CIDADE E ESTRADA are drawn once');
-  assert.ok(PAGE.includes('if (settings && cost) cost.after(settings);') && PAGE.includes('[stopsList(t), settings && !cost ? settings : null, splitCard(t)]')
+  assert.ok(PAGE.includes('if (settings && cost) line.after(settings);') && PAGE.includes('[stopsList(t), settings && !cost ? settings : null, splitCard(t)]')
     && PAGE.includes('{ cost: priceEditor(paintCards) }'), 'AJUSTES beside CUSTO, then the refuels and CIDADE E ESTRADA');
   assert.ok(PAGE.includes('map.setStops(') && PAGE.includes('K.cost(t, p.fuel, p.kwh)'));
   const carPrices = /const H6_DEFAULT_ENERGY_PRICES = \{\s*fuel: ([\d.]+),\s*kwh: ([\d.]+),\s*\};/.exec(HTML);
@@ -325,8 +333,8 @@ assert.equal(sum.iceKmPerL, 10, 'engine km per litre leaves the electric km out'
   const ruleAt = PAGE.indexOf('const ROAD_RULE = ');
   const rule = PAGE.slice(ruleAt, PAGE.indexOf('\n', ruleAt) + 1);
   // eslint-disable-next-line no-new-func
-  const fns = new Function(rule + 'const estimates = new WeakMap();\n' + ['estimateSplit', 'splitOf', 'sumSides', 'splitCounts', 'barParts', 'levelPoints', 'rulerTicks'].map((f) => take('function ' + f)).join('\n')
-    + '\nconst MONTHS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];\nreturn { ROAD_RULE, estimateSplit, splitOf, sumSides, splitCounts, barParts, levelPoints, rulerTicks };')();
+  const fns = new Function(rule + 'const estimates = new WeakMap();\n' + ['estimateSplit', 'splitOf', 'sumSides', 'splitCounts', 'barParts', 'levelPoints', 'rulerTicks', 'sideOf', 'listTrips'].map((f) => take('function ' + f)).join('\n')
+    + '\nconst MONTHS = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];\nreturn { ROAD_RULE, estimateSplit, splitOf, sumSides, splitCounts, barParts, levelPoints, rulerTicks, sideOf, listTrips };')();
   // The estimate follows the car's own rule.
   const java = readFileSync(resolve(root, 'app/src/main/java/com/havalh6/viewer/RoadClassifier.java'), 'utf8');
   const constant = (name) => Number(new RegExp(name + ' = ([\\d_]+)').exec(java)[1].replace(/_/g, ''));
@@ -384,6 +392,26 @@ assert.equal(sum.iceKmPerL, 10, 'engine km per litre leaves the electric km out'
   assert.ok(Math.abs(km.cityEst - e.city.km * f) < 1e-9 && Math.abs(km.city - (9 + e.city.km) * f) < 1e-9 && km.roadEst === km.road, 'km: ' + km.cityEst);
   assert.ok(Math.abs(spent.cityEst - costOf(e.city).total) < 1e-9 && Math.abs(spent.city - spent.cityEst - 2) < 1e-9 && Math.abs(spent.roadEst - spent.road) < 1e-9, 'R$: ' + spent.cityEst);
   assert.ok(both.cityEst === both.city && both.roadEst === both.road && both.city > 0 && both.road > 0);
+  // The list: by date or distance, either way; a trip is of the side most of its km were on, and one with no side says so.
+  {
+    const L = [
+      { startMs: 1, km: 5, city: { km: 5 }, road: { km: 0 } },
+      { startMs: 2, km: 80, city: { km: 20 }, road: { km: 60 } },
+      { startMs: 3, km: 30, city: { km: 20 }, road: { km: 10 } },
+      { startMs: 4, km: 5 },
+      { ...trip, startMs: 5 },
+    ];
+    const list = (o, estimate = true) => { const x = fns.listTrips(L, { video: false, side: 'all', by: 'date', desc: true, ...o }, (t) => t.startMs === 3, estimate); return [x.trips.map((t) => t.startMs).join(), x.unknown]; };
+    assert.deepEqual(list({}), ['5,4,3,2,1', 0]);
+    assert.deepEqual(list({ desc: false }), ['1,2,3,4,5', 0]);
+    assert.deepEqual(list({ by: 'km' }), ['2,3,5,4,1', 0], 'the same distance: the newest first');
+    assert.deepEqual(list({ by: 'km', desc: false }), ['4,1,5,3,2', 0]);
+    assert.deepEqual(list({ side: 'city' }), ['3,1', 1]);
+    assert.deepEqual(list({ side: 'road' }), ['5,2', 1], 'the estimate says where an older trip went');
+    assert.deepEqual(list({ side: 'road' }, false), ['2', 2], 'unless it is turned off');
+    assert.deepEqual(list({ video: true, side: 'road' }), ['', 0]);
+    assert.equal(L.map((t) => t.startMs).join(), '1,2,3,4,5', 'the trips given stay as they were');
+  }
   // The ruler: the level in order, what went in as a step, and no return to the gauge's old reading.
   const lv = (list, missed) => fns.levelPoints(list, missed || new Map(), 'fuelPct', 'refuel');
   const a = { startMs: 10, endMs: 20, fuelPctStart: 30, fuelPctEnd: 8 }, b = { startMs: 40, endMs: 50, fuelPctStart: 8, fuelPctEnd: 95 };

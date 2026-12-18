@@ -45,8 +45,13 @@ The same trip from several sources is one trip: the copy with the most samples w
 
 ## The pages
 
-- **Viagens**: totals (trips, km, time, litres, electric share, how many with video), Todas or Com
-  vídeo, and the trips by day (Hoje, Ontem, then the date; each day with its trips and km). A row
+- **Viagens**: totals (trips, km, time, how many with video, litres, electric share, kWh used and
+  recovered), the filters
+  and the trips by day (Hoje, Ontem, then the date; each day with its trips and km). The filters:
+  Todas or Com vídeo; Percurso Ambos, Cidade or Estrada (`sideOf`: the side with most of the
+  trip's km, by the same split as Histórico, estimate included; a trip with neither is only in
+  Ambos, and the line under the filters counts it); by date or distance, either way. By distance
+  the days are mixed, so it is one list and a row has its date over its time. A row
   has the route as a small drawing (an SVG from the route itself, no tiles, so a long list costs
   nothing: open dot the start, filled dot the end), the times, the places (one place and "ida e
   volta" when the trip came back), km, time, consumption (km/L, or kWh/100 km for an electric
@@ -79,7 +84,9 @@ The same trip from several sources is one trip: the copy with the most samples w
   moves; between two fixes far apart it goes along the line joining them), goes to that moment;
   refuels and charges as pins on the map. Below, **Dados da viagem**: the car's VIAGENS → DADOS
   (VIAGEM four and three, centred, COMBUSTÍVEL, ELÉTRICO, CUSTO, ANDROID AUTO), the same rows, groups and
-  icons, with pt-BR decimals; then drawn here from the trip's own figures:
+  icons, with pt-BR decimals. COMBUSTÍVEL and ELÉTRICO start with the km driven with the engine on and off
+  (they add up to the trip). From 1400 px the two and CUSTO share a line, each as wide as its number of
+  figures (`.figline`), its figures on one line or two by two; then drawn here from the trip's own figures:
   - ABASTECIMENTOS E RECARGAS: what went in (L, or kWh, as in Histórico), the levels and the cost.
   - AJUSTES, beside CUSTO, half each: the trip's clock as a bar coloured by energy mode (EV, EVP, HEV) with
     the drive mode on it, then a row per setting with its share of the distance, km, km/L and

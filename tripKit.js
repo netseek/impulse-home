@@ -569,6 +569,9 @@
     var refuelL = sumOf(false);
     var chargePct = sumOf(true);
     var cost = f.cost ? f.cost(t) : null;
+    // The trip's km by what moved the car: with the engine off, and with it on (the rest). They add up to the trip.
+    var evShare = kpis(t).evShare;
+    var driven = function (share) { return isFinite(share) ? f.km((Number(t.km) || 0) * share) + ' · ' + f.pct(share) : '—'; };
     var rows = [
       { g: 'trip', k: 'DISTÂNCIA', v: f.km(t.km) },
       { g: 'trip', k: 'TEMPO DIRIGINDO', v: f.duration(t.driveMs) },
@@ -578,14 +581,15 @@
       // An export's trip carries its refuels and charges under 'stops' (a list), not the count of halts.
       { g: 'trip', k: 'PARADAS', v: t.stops != null && !(t.stops instanceof Array) ? String(t.stops) : '—' },
       { g: 'trip', k: 'ACEL. / FREN. BRUSCAS', v: (t.harshAccel || 0) + ' / ' + (t.harshBrake || 0) },
+      { g: 'fuel', k: 'DISTÂNCIA', v: driven(1 - evShare) },
       { g: 'fuel', k: 'CONSUMO', v: f.fuel(t) },
       { g: 'fuel', k: 'USADO', v: (!isFinite(t.fuelL) || t.fuelL < 0.05) ? '0 L' : fixed(t.fuelL, 2) + ' L' },
     ];
     if (refuelL > 0) rows.push({ g: 'fuel', k: 'ABASTECIDO', v: fixed(refuelL, 1) + ' L' });
     rows.push(
+      { g: 'ev', k: 'DISTÂNCIA', v: driven(evShare) },
       { g: 'ev', k: 'CONSUMO', v: f.ev(t) },
       { g: 'ev', k: 'USADO', v: isFinite(t.kwhOut) ? fixed(t.kwhOut, 2) + ' kWh' : '0 kWh' },
-      { g: 'ev', k: '% ELÉTRICO', v: f.pct(t.evShare) },
       { g: 'ev', k: 'RECUPERADO', v: isFinite(t.kwhIn) ? fixed(t.kwhIn, 2) + ' kWh' : '—' });
     if (chargePct > 0) rows.push({ g: 'ev', k: 'RECARREGADO', v: '+' + Math.round(chargePct) + '% de bateria' });
     if (cost) {
@@ -669,7 +673,7 @@
   }
 
   /** A stat row's icon and short caption, by its long label (or group:label where two groups share one). */
-  var STAT_LABELS = { 'DISTÂNCIA': ['dist', 'Distância'], 'dist:TOTAL': ['dist', 'Total'], 'cost:TOTAL': ['money', 'Total'], 'TEMPO DIRIGINDO': ['time', 'Tempo'], 'VELOC. MÉDIA': ['speed', 'Média'], 'VELOC. MÁXIMA': ['speed', 'Máxima'], 'SUBIDA': ['climb', 'Subida'], 'PARADAS': ['stops', 'Paradas'], 'ACEL. / FREN. BRUSCAS': ['warn', 'Bruscas'], 'CONSUMO': ['bars', 'Consumo'], 'CONSUMO MÉDIO': ['bars', 'Média'], 'fuel:USADO': ['fuel', 'Usado'], 'ev:USADO': ['battery', 'Usado'], 'CONSUMIDO': ['fuel', 'Usado'], 'DA BATERIA': ['battery', 'Bateria'], 'ABASTECIDO': ['fuel', 'Abastecido'], '% ELÉTRICO': ['pie', 'Elétrico'], 'RECUPERADO': ['regen', 'Recuperado'], 'RECARREGADO': ['plug', 'Recarga'], 'ELÉTRICO': ['bolt', 'Elétrico'], 'COMBUSTÃO': ['fuel', 'Combustão'], 'COMBUSTÍVEL': ['fuel', 'Combustível'], 'ENERGIA': ['bolt', 'Energia'], 'POR KM': ['money', 'Por km'], 'POR TANQUE': ['fuel', 'Por tanque'], 'NO TANQUE': ['fuel', 'No tanque'], 'NO PAINEL': ['speed', 'No painel'], 'POR CARGA': ['plug', 'Por carga'], 'DESDE': ['day', 'Desde'], 'TANQUE CIDADE': ['fuel', 'Tanq. cidade'], 'TANQUE ESTRADA': ['fuel', 'Tanq. estrada'], 'CARGA CIDADE': ['plug', 'Carga cidade'], 'CARGA ESTRADA': ['plug', 'Carga estrada'] };
+  var STAT_LABELS = { 'DISTÂNCIA': ['dist', 'Distância'], 'dist:TOTAL': ['dist', 'Total'], 'cost:TOTAL': ['money', 'Total'], 'TEMPO DIRIGINDO': ['time', 'Tempo'], 'VELOC. MÉDIA': ['speed', 'Média'], 'VELOC. MÁXIMA': ['speed', 'Máxima'], 'SUBIDA': ['climb', 'Subida'], 'PARADAS': ['stops', 'Paradas'], 'ACEL. / FREN. BRUSCAS': ['warn', 'Bruscas'], 'CONSUMO': ['bars', 'Consumo'], 'CONSUMO MÉDIO': ['bars', 'Média'], 'fuel:USADO': ['fuel', 'Usado'], 'ev:USADO': ['battery', 'Usado'], 'CONSUMIDO': ['fuel', 'Usado'], 'DA BATERIA': ['battery', 'Bateria'], 'ABASTECIDO': ['fuel', 'Abastecido'], 'RECUPERADO': ['regen', 'Recuperado'], 'RECARREGADO': ['plug', 'Recarga'], 'ELÉTRICO': ['bolt', 'Elétrico'], 'COMBUSTÃO': ['fuel', 'Combustão'], 'COMBUSTÍVEL': ['fuel', 'Combustível'], 'ENERGIA': ['bolt', 'Energia'], 'POR KM': ['money', 'Por km'], 'POR TANQUE': ['fuel', 'Por tanque'], 'NO TANQUE': ['fuel', 'No tanque'], 'NO PAINEL': ['speed', 'No painel'], 'POR CARGA': ['plug', 'Por carga'], 'DESDE': ['day', 'Desde'], 'TANQUE CIDADE': ['fuel', 'Tanq. cidade'], 'TANQUE ESTRADA': ['fuel', 'Tanq. estrada'], 'CARGA CIDADE': ['plug', 'Carga cidade'], 'CARGA ESTRADA': ['plug', 'Carga estrada'] };
   var STAT_ICONS = { bars: 'M3 13h3v8H3zm5-6h3v14H8zm5 9h3v5h-3zm5-13h3v18h-3z', battery: 'M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.34C7 21.4 7.6 22 8.33 22h7.34c.73 0 1.33-.6 1.33-1.33V5.33C17 4.6 16.4 4 15.67 4z', bolt: 'M7 2v11h3v9l7-12h-4l4-8z', climb: 'M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z', day: 'M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14z', dist: 'M19 15.18V7c0-2.21-1.79-4-4-4s-4 1.79-4 4v10c0 1.1-.9 2-2 2s-2-.9-2-2V8.82C8.16 8.4 9 7.3 9 6c0-1.66-1.34-3-3-3S3 4.34 3 6c0 1.3.84 2.4 2 2.82V17c0 2.21 1.79 4 4 4s4-1.79 4-4V7c0-1.1.9-2 2-2s2 .9 2 2v8.18A3 3 0 0 0 15 18c0 1.66 1.34 3 3 3s3-1.34 3-3c0-1.3-.84-2.4-2-2.82z', fuel: 'M19.77 7.23l.01-.01-3.72-3.72L15 4.56l2.11 2.11c-.94.36-1.61 1.26-1.61 2.33 0 1.38 1.12 2.5 2.5 2.5.36 0 .69-.08 1-.21v7.21c0 .55-.45 1-1 1s-1-.45-1-1V14c0-1.1-.9-2-2-2h-1V5c0-1.1-.9-2-2-2H6c-1.1 0-2 .9-2 2v16h10v-7.5h1.5v5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V9c0-.69-.28-1.32-.73-1.77zM12 10H6V5h6v5z', money: 'M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z', pie: 'M11 2v20c-5.07-.5-9-4.79-9-10s3.93-9.5 9-10zm2 0v9h9c-.47-4.74-4.26-8.53-9-9zm0 11v9c4.74-.47 8.53-4.26 9-9z', plug: 'M16 7V3h-2v4h-4V3H8v4c-1.1 0-2 .9-2 2v5.5L9.5 18v3h5v-3l3.5-3.5V9c0-1.1-.9-2-2-2z', regen: 'M17.65 6.35A8 8 0 1 0 19.73 14h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z', speed: 'M12 4a10 10 0 0 0-8.7 15h17.4A10 10 0 0 0 12 4zm0 2.2a7.8 7.8 0 0 1 7.5 10.3h-15A7.8 7.8 0 0 1 12 6.2zm4.5 2.5-5.4 3.9a1.8 1.8 0 1 0 2.3 2.3z', stops: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 14H9V8h2zm4 0h-2V8h2z', time: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 11H8v-2h3V6h2z', warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2zm0-4h-2v-4h2z' };
   var STAT_GROUPS = { trip: ['VIAGEM', 'trip'], fuel: ['COMBUSTÍVEL', 'fuel'], ev: ['ELÉTRICO', 'ev'], cost: ['CUSTO', 'cost'], guide: ['ANDROID AUTO', 'guide'], settings: ['AJUSTES', 'settings'], split: ['CIDADE E ESTRADA', 'split'] };
 
