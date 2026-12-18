@@ -185,7 +185,8 @@ background shows first and stays offline. Its setup is the page's own: the car's
 - The same three things beside the trips' videos, at the top level of our folder: the page (sent
   when it is missing or its length changed), `viagens.js` (every trip; `IMPULSE_VIDEOS` lists the
   trips whose data file and video are both there) and one data file per trip sent.
-- `CloudCopy` runs it once the queue is empty, after a trip is sent, after trips are deleted to make
+- `CloudCopy` runs it once the queue is empty, after **every trip saved, with video or without**
+  (owner, 2026-12-18: `CloudCopy.tripSaved`), after a video is sent, after trips are deleted to make
   room, on connecting, and once after the app is installed or updated (a new page), under the
   uploads' rules (the network allowed, not while driving or recording), on the cloud's low-priority
   thread. A few MB a run, against hundreds per trip.
@@ -202,6 +203,19 @@ background shows first and stays offline. Its setup is the page's own: the car's
 - Tested against a folder kept in memory (`CloudSiteTest`), and on the emulator against a real Drive
   (2026-12-16): signed in, it sent the page and `viagens.js` in 5 s and the PC got them. The
   emulator has no saved trips (the demo's are the page's own), so the data files wait for the car.
+
+## Telling the driver
+
+In *Armazenamento e nuvem* (the trip manager). A line at the sheet's foot, under the camera and storage cards, says that with USB or
+the cloud the trips are saved too, with video or without; **VER COMO** opens a popup with two pictures of
+this page in turn (a trip and the history, 4 s each), its file name and its folder in the three places, connected or not. The popup also opens by itself once for each
+place (`h6_viewer_tip`): on choosing USB with a stick in, and on closing the cloud dialog with Drive or
+Dropbox connected. The cloud card says when the trips were last saved, or what the next time waits for, and before
+connecting that they include routes and places.
+
+The picture, `trip-viewer/exemplo.webp` (39 kB, read only when the popup opens), is this page with a
+made-up trip on Rio's waterfront and a drawn road for the video: no real trip, no real footage.
+`trip-viewer/exemplo-historico.webp` (27 kB) is HISTÓRICO over two months of made-up trips.
 
 ## Build
 

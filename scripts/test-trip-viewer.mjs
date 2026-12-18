@@ -398,6 +398,16 @@ assert.equal(sum.iceKmPerL, 10, 'engine km per litre leaves the electric km out'
 ran++;
 console.log('ok - the car\'s trip figures and the viewer\'s are one copy');
 
+// The pictures in the car's popup: packed with the app, and small (they are only read when the popup opens).
+for (const pic of ['exemplo.webp', 'exemplo-historico.webp']) {
+  assert.ok(readFileSync(resolve(root, 'trip-viewer', pic)).length < 80 * 1024, pic + ' is small');
+  assert.ok(readFileSync(resolve(root, 'scripts', 'prepare-android-www.mjs'), 'utf8').includes("'" + pic + "'")
+    && readFileSync(resolve(root, 'app', 'build.gradle'), 'utf8').includes('rootProject.file("trip-viewer/' + pic + '")'), pic + ' is in the APK');
+}
+assert.ok(readFileSync(resolve(root, 'app', 'build.gradle'), 'utf8').includes('include "trip-viewer/exemplo*.webp"'), 'both pictures are synced');
+ran++;
+console.log('ok - the sample pictures ship with the app');
+
 // One file: every marked tag inlined, the car's data file left as a plain script beside it.
 const built = buildTripViewer();
 assert.ok(!/ data-inline>/.test(built), 'nothing left to inline');

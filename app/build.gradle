@@ -99,6 +99,8 @@ def prepareViewerSource = tasks.register("prepareViewerSource", Exec) {
         rootProject.file("appLauncherClient.js"),
         rootProject.file("tripKit.js"),
         rootProject.file("trip-viewer/viagens.html"),
+        rootProject.file("trip-viewer/exemplo.webp"),
+        rootProject.file("trip-viewer/exemplo-historico.webp"),
         rootProject.file("scripts/build-trip-viewer.mjs"),
         rootProject.file("scripts/prepare-android-www.mjs")
     )
@@ -116,6 +118,7 @@ def viewerAssets = tasks.register("syncViewerAssets", Sync) {
         include "appLauncherClient.js"
         include "tripKit.js"
         include "trip-viewer.html"
+        include "trip-viewer/exemplo*.webp"
         include "vendor/**"
     }
     from(rootProject.file("assets")) {

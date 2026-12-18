@@ -132,6 +132,11 @@ final class CloudCopy {
     private long prunedAt = -PRUNE_SETTLE_MS;
     /** The trip viewer beside the videos (CloudSite) is behind: built once the queue is empty. */
     private volatile boolean siteDue;
+    /** Trips saved since this process started: one saved while the viewer is being sent makes it due again. */
+    private int tripsSaved;
+    /** When the trips were last sent whole (0: never), and what the next time waits for ("" : nothing). */
+    private volatile long historyAt;
+    private volatile String siteWait = "";
 
     static synchronized CloudCopy get(Context c) {
         if (instance == null) instance = new CloudCopy(c.getApplicationContext());
@@ -157,6 +162,7 @@ final class CloudCopy {
         // updated since the last run may bring another page.
         siteDue = prefs.getBoolean("siteDue", refresh != null && !prefs.contains("site"))
                 || refresh != null && prefs.getLong("siteFor", 0) != installedAt();
+        historyAt = prefs.getLong("siteAt", 0);
         // Connected when sending every new trip was still a choice.
         if (refresh != null && autoFrom == 0) setAuto();
         try {
@@ -215,6 +221,7 @@ final class CloudCopy {
         if (refresh != null || !login.isEmpty()) o.put("cloudProvider", provider);
         if (refresh != null) {
             o.put("cloudOn", true).put("cloudAccount", account).put("cloudSince", autoFrom);
+            o.put("cloudHistoryAt", historyAt).put("cloudHistoryDue", siteDue).put("cloudHistoryWait", siteDue ? siteWait : "");
             if (spaceKnown) o.put("cloudUsed", spaceUsed).put("cloudSpace", spaceTotal);
         }
         if ("login".equals(phase)) o.put("cloudQr", codeQr).put("cloudQrSize", codeQrSize).put("cloudCode", codeText).put("cloudOnScreen", onScreen);
@@ -367,6 +374,7 @@ final class CloudCopy {
         account = "";
         autoFrom = 0;
         spaceKnown = false;
+        historyAt = 0;
         // What was sent stays known for the same account, or connecting again would send it all twice.
         // The account itself does not: only a hash of it.
         String of = prefs.getString("sentOf", null);
@@ -413,7 +421,7 @@ final class CloudCopy {
             if (refresh != null && pending()) work();
             else {
                 if (!"expired".equals(held) && !"full".equals(held)) held = "";
-                if (refresh != null && siteDue) siteWork();
+                if (refresh != null && siteDue && held.isEmpty()) siteWork();
             }
         } catch (RuntimeException e) {
             // A periodic task that throws is never run again.
@@ -612,7 +620,8 @@ final class CloudCopy {
         }
         SharedPreferences.Editor e = prefs.edit();
         if (other) {
-            e.remove("folder").remove("site");
+            e.remove("folder").remove("site").remove("siteAt");
+            historyAt = 0;
             synchronized (this) {
                 e.putString("sent", sent.toString()).putString("sentOthers", others.toString());
             }
@@ -942,6 +951,23 @@ final class CloudCopy {
         }
     }
 
+    /**
+     * Any thread. A trip was saved, with video or without: an account that is connected gets the trips
+     * again (owner, 2026-12-18), when the network and the parked car allow it, as a video would.
+     */
+    void tripSaved() {
+        if (refresh == null) return;
+        synchronized (this) {
+            tripsSaved++;
+            setSiteDue(true);
+        }
+    }
+
+    /** Pure: after a run, another is due when a trip was saved meanwhile, or data files are left and this run made some. */
+    static boolean stillDue(int savedBefore, int savedNow, int left, boolean progressed) {
+        return savedNow != savedBefore || left > 0 && progressed;
+    }
+
     private void setSiteDue(boolean due) {
         siteDue = due;
         prefs.edit().putBoolean("siteDue", due).apply();
@@ -953,8 +979,13 @@ final class CloudCopy {
      */
     private void siteWork() {
         Network allowed = allowedNetwork();
-        if (allowed == null || !holding().isEmpty() || SystemClock.elapsedRealtime() < nextTryAt) return;
+        siteWait = allowed == null ? "nowifi" : holding();
+        if (!siteWait.isEmpty() || SystemClock.elapsedRealtime() < nextTryAt) return;
         int mine = era;
+        int before;
+        synchronized (this) {
+            before = tripsSaved;
+        }
         CloudStore drive = store();
         CloudStore.Net net = url -> (HttpURLConnection) allowed.openConnection(url);
         List<Long> owed = new ArrayList<>();
@@ -976,17 +1007,22 @@ final class CloudCopy {
             for (java.util.Map.Entry<Long, Boolean> e : now.entrySet()) {
                 if (owed.contains(e.getKey())) o.put(Long.toString(e.getKey()), e.getValue());
             }
-            prefs.edit().putString("site", o.toString()).putLong("siteFor", installedAt()).apply();
+            historyAt = System.currentTimeMillis();
+            prefs.edit().putString("site", o.toString()).putLong("siteFor", installedAt()).putLong("siteAt", historyAt).apply();
             // More trips than one run makes: the next tick goes on.
             int left = 0;
             for (long start : owed) if (!now.containsKey(start)) left++;
-            setSiteDue(left > 0 && now.size() > state.size());
+            synchronized (this) {
+                setSiteDue(stillDue(before, tripsSaved, left, now.size() > state.size()));
+            }
             Log.w(TAG, "viewer sent: " + o.length() + " trips, " + (SystemClock.elapsedRealtime() - t0) + " ms");
         } catch (CloudStore.Refused e) {
             Log.w(TAG, "viewer: " + e.getMessage());
             if ("invalid_grant".equals(e.reason)) {
                 access = null;
                 held = "expired";
+            } else if (drive.isFull(e)) {
+                held = "full";
             } else {
                 if (e.code == 401) access = null;
                 if (e.code == 404) prefs.edit().remove("folder").apply();

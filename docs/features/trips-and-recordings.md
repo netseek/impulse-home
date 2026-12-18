@@ -41,7 +41,7 @@ On by default since 2026-12-14; choosing "Lista" in the old Dados screen (`h6_tr
 - **No export per trip and no selection** (owner, 2026-12-14): USB and the cloud replace them. The export code and the phone's QR code stay for head units without a recorder.
 - **Armazenamento e nuvem** (the labelled button beside close): Câmera, Armazenamento and Nuvem, sized for the 436 px the car leaves a popup. Units and prices stay in ENERGIA's gear. EXPORTAR is gone here (owner, 2026-12-14); only head units without a recorder still have it.
   - *Armazenamento* has one line on what is where: recordings left in LOCAL while USB is chosen (MOVER), recordings that stay on the USB after going back to LOCAL, or "Sem USB: gravando em LOCAL".
-  - *Nuvem* shows the connected account, or Conectar / Indisponível under each provider. Indisponível: the build has no keys for it (`cloudGoogleCan`, `cloudDropboxCan`). Every trip with video that ends after connecting is sent by itself; after connecting, the dialog asks whether to send the earlier ones too, and the card keeps that offer until they are sent. *Rede* is QUALQUER (the car's mobile data included), WI-FI (the default) or one Wi-Fi out of those saved in the car. *Cheia* is PARAR (the default) or APAGAR ANTIGAS, for when the account is full (step 11). Below: trips sent and pending, what the queue waits for, and the account's used, total and free space (read on connecting, after each trip, and when the sheet opens). DESCONECTAR asks once more.
+  - *Nuvem* shows the connected account, or Conectar / Indisponível under each provider. Indisponível: the build has no keys for it (`cloudGoogleCan`, `cloudDropboxCan`). Every trip goes to the account by itself, with video or without ([trip-viewer](trip-viewer.md)), and so does the video of those that end after connecting; after connecting, the dialog asks whether to send the earlier ones too, and the card keeps that offer until they are sent. *Rede* is QUALQUER (the car's mobile data included), WI-FI (the default) or one Wi-Fi out of those saved in the car. *Cheia* is PARAR (the default) or APAGAR ANTIGAS, for when the account is full (step 11). Below: when the trips were last saved, the videos sent and pending, what the queue waits for, and the account's used, total and free space (read on connecting, after each trip, and when the sheet opens). DESCONECTAR asks once more.
 - **Demo video (debug builds only; owner, 2026-12-15):** with no car on the bus some demo trips have a sample video, so the timelapse, the player, ★ and delete can be tried on the emulator. As in the car, most have figures and no video: every third has video and one reads Expirado. `DemoVideo` makes the sample once with the device's own encoder (a minute of H.264, a key frame every 5 s, no file in the repository); the page names each recording `demo-<start>-<end>` (`_demoRecordings`), and native serves it as one-minute clips of that file. ABRIR opens it as a trip (`playDemoTrip`) with the demo trip's samples from the page, so the panel, chart and map are there. ★ and delete stay in the page. Release builds never answer (`demoVideo()` is false). A real drive looks better: `npm run emu:demo-video -- <your.mp4>` cuts a minute from its middle on the PC (Windows' own encoder, 640 px wide, about 4 MB), pushes it to the app's external folder, and the app re-encodes it as a recorder clip (640 px, 10 fps, about 3.8 MB) and deletes the copy. Your video stays out of the repository.
 - **USB pulled while recording:** the recorder closes the clip and starts the next in LOCAL; at most the open clip (up to one minute) is lost. With the stick back, the next clip goes to it. Trips whose video is on the missing stick read "Sem USB", never "Expirado". Not yet tried on the car.
 
@@ -261,9 +261,9 @@ Phone, after the car:
     - Always sends each trip with video that ends after the account was connected (owner, 2026-12-14);
       signing in again to the same account goes on from where it was.
     - Older trips go only when the driver says so (owner, 2026-12-15): on connecting, the dialog says
-      "As próximas viagens vão sozinhas" and asks about the N old ones (ENVIAR / AGORA NÃO), and the
+      "Suas viagens e os próximos vídeos vão sozinhos" and asks about the N old ones (ENVIAR / AGORA NÃO), and the
       Nuvem card keeps the same offer. Trips another account already has (Drive before Dropbox, say)
-      are counted apart ("8 já estão no Google Drive") and go only with TODAS. A new connection (another account, or none before) drops any queue it finds, which an
+      are counted apart ("8 já estão no Google Drive") and go only with TODOS. A new connection (another account, or none before) drops any queue it finds, which an
       earlier build may have left; trips picked in the dialog are queued after that
       (`CloudCopy.droppedOnConnect`).
     - The access token and the queue are in the app's private storage. Desconectar withdraws the
@@ -279,7 +279,7 @@ Phone, after the car:
       named as ours; if deleting all that is allowed would not make room, nothing goes and the queue
       holds as with PARAR. Drive deletes for good (its bin counts against the account); Dropbox's
       deleted files no longer count. A trip deleted there is marked in the sent list, so it is not
-      sent again by itself, and the card counts it ("· 2 apagadas"). The scopes above already allow
+      sent again by itself, and the card counts it ("· 2 apagados"). The scopes above already allow
       it: Drive's `drive.file` reaches only the app's own files, Dropbox's app folder only its own.
     - **Signing in, with no page of ours on the internet** (owner, 2026-12-14). The repository is
       public, so the keys are in `local.properties` or the environment only (`app/build.gradle`);

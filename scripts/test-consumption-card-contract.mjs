@@ -285,10 +285,10 @@ const CHECKS = {
     Object.assign(app, { _recorderState: () => st, _recordings: trips });
     const note = app._cloudConnectedNote(st, 1, 1);
     return app._cloudOldTrips().join() === '2' && app._cloudOldTrips(true).join() === '1,2'
-      && note === 'As próximas viagens vão sozinhas. 1 viagem antiga fora da nuvem; 1 já está no Google Drive. Enviar também?'
-      && app._cloudConnectedNote(Object.assign({}, st, { cloudAccount: 'conta' }), 0, 0) === 'conta · As próximas viagens vão sozinhas.'
+      && note === 'Suas viagens e os próximos vídeos vão sozinhos. 1 vídeo antigo fora da nuvem; 1 já está no Google Drive. Enviar também?'
+      && app._cloudConnectedNote(Object.assign({}, st, { cloudAccount: 'conta' }), 0, 0) === 'conta · Suas viagens e os próximos vídeos vão sozinhos.'
       && app._cloudElsewhereText(Object.assign({}, st, { cloudProvider: 'gdrive' }), 2) === '2 já estão na outra conta'
-      && (method(html, '_cloudLeaveFields') || '').includes("consumptionCloudAccount: 'Os vídeos enviados continuam na nuvem'");
+      && (method(html, '_cloudLeaveFields') || '').includes("consumptionCloudAccount: 'O que foi enviado continua na nuvem'");
   },
   // When the account is full: PARAR unless the driver chose APAGAR ANTIGAS. A trip deleted there to
   // make room reads as not sent, and the count says how many went.
@@ -300,10 +300,55 @@ const CHECKS = {
     const on = (st) => app._cloudNetFields(st).consumptionCloudFulls.filter((c) => c.cls === 'on').map((c) => c.label).join();
     app._recorderState = () => ({ cloudTrips: { 1: 'pruned', 2: 'sent' } });
     return on({}) === 'PARAR' && on({ cloudFullMode: 'prune' }) === 'APAGAR ANTIGAS'
-      && app._cloudCountText({ cloudSent: 3, cloudPending: 0, cloudPruned: 2 }) === '3 enviadas · 0 pendentes · 2 apagadas'
-      && app._cloudCountText({ cloudSent: 1, cloudPending: 1 }) === '1 enviada · 1 pendente'
+      && app._cloudCountText({ cloudSent: 3, cloudPending: 0, cloudPruned: 2 }) === '3 vídeos enviados · 0 pendentes · 2 apagados'
+      && app._cloudCountText({ cloudSent: 1, cloudPending: 1 }) === '1 vídeo enviado · 1 pendente' && app._cloudCountText({}) === ''
       && app._energyCloudOf(1) === '' && app._energyCloudOf(2) === 'sent'
       && html.split('{{ focusedConsumptionCloudFulls }}').length === 2;
+  },
+  // A connected account gets every trip, with video or without (owner, 2026-12-18): the card says when
+  // it last did, or what the next time waits for.
+  'the cloud card says when the trips were saved': ({ html }) => {
+    const app = new Function(`return ({ ${['_cloudHistoryText', '_cloudHistoryState', '_energyCloudState']
+      .map((m) => method(html, m)).join(',\n')} });`)();
+    const now = new Date(2026, 11, 18, 13, 0).getTime();
+    const text = (...d) => app._cloudHistoryText({ cloudHistoryAt: new Date(...d).getTime() }, now);
+    return text(2026, 11, 18, 9, 21) === 'Viagens salvas hoje, 09:21' && text(2026, 11, 17, 23, 59) === 'Viagens salvas ontem, 23:59'
+      && text(2026, 11, 2, 8, 5) === 'Viagens salvas em 02/12, 08:05' && app._cloudHistoryText({}, now) === 'Viagens ainda não salvas'
+      && app._cloudHistoryState({ cloud: 'ready' }) === 'Em dia'
+      && app._cloudHistoryState({ cloud: 'ready', cloudHistoryDue: true, cloudHistoryWait: 'nowifi', cloudNet: 'wifi' }) === 'Espera o Wi-Fi'
+      && app._cloudHistoryState({ cloud: 'ready', cloudHistoryDue: true, cloudHistoryWait: 'driving' }) === 'Espera estacionar'
+      && app._cloudHistoryState({ cloud: 'ready', cloudHistoryDue: true, cloudHistoryWait: '' }) === 'Salvando';
+  },
+  // Where the trips are on a computer: offered once for each place, and any time from VER COMO.
+  'the computer page is explained once for each place': ({ html }) => {
+    const kept = {};
+    const storage = { getItem: (k) => kept[k] || null, setItem: (k, v) => { kept[k] = v; } };
+    const app = new Function('localStorage', 'TRIP_ICONS', `return ({ ${['_offerViewerTip', '_viewerPlaces'].map((m) => method(html, m)).join(',\n')} });`)(storage, { usb: 'M0 0' });
+    const shown = [];
+    let played = 0;
+    app._uiOnlySetState = (s) => shown.push(s.energyViewerTip);
+    app._playViewerPics = () => { played++; };
+    ['usb', 'usb', 'dropbox', 'gdrive', 'dropbox'].forEach((p) => app._offerViewerTip(p));
+    const names = (tip) => app._viewerPlaces(tip).map((p) => p.name + ' ' + p.path).join();
+    return shown.join() === 'usb,dropbox,gdrive' && played === 3 && names('dropbox') === 'Dropbox Aplicativos › Impulse Home' && names('gdrive') === 'Google Drive Meu Drive › Impulse' && names(null) === ''
+      && app._viewerPlaces('all').every((p) => p.c1 && p.d1)
+      && names('all') === 'USB Android › data › com.havalh6.viewer › files › recordings,Google Drive Meu Drive › Impulse,Dropbox Aplicativos › Impulse Home'
+      && (method(html, '_closeEnergyDrive') || '').includes("if (rec.cloudOn) this._offerViewerTip(")
+      && html.includes("if ((this._recordings || {}).usb) this._offerViewerTip('usb');")
+      && html.split('src="trip-viewer/exemplo.webp"').length === 2 && html.split('src="trip-viewer/exemplo-historico.webp"').length === 2;
+  },
+  // Its two pictures take turns while it is open, without a commit, and the timer ends with it.
+  'the computer page shows the trip and the history in turn': ({ html }) => {
+    let tick = null, stopped = 0, open = true, flips = 0;
+    const doc = { querySelector: () => (open ? { classList: { toggle: (c) => { if (c === 'hist') flips++; } } } : null) };
+    const app = new Function('document', 'setInterval', 'clearInterval', `return ({ ${method(html, '_playViewerPics')} });`)(doc, (fn) => { tick = fn; return 1; }, (id) => { if (id) stopped++; });
+    app._playViewerPics();
+    tick(); tick();
+    const running = stopped;
+    open = false;
+    tick();
+    return flips === 2 && running === 0 && stopped === 1 && html.includes("energyViewerTip: 'all' }); this._playViewerPics();")
+      && !/setState|SetState/.test(method(html, '_playViewerPics'));
   },
   // One place for trips and video: every way in opens the trip manager, and Dados is gone. Consumo
   // only links to it: no recording controls, no delete, no export there.
@@ -417,8 +462,14 @@ const MUTANTS = {
     "const there = also ? {} : st.cloudElsewhere || {};", 'const there = {};') }),
   'a full cloud stops unless told to delete': (s) => ({ ...s, html: s.html.replace(
     "cls: st.cloudFullMode !== 'prune' ? 'on' : ''", "cls: st.cloudFullMode !== 'stop' ? 'on' : ''") }),
+  'the cloud card says when the trips were saved': (s) => ({ ...s, html: s.html.replace(
+    "if (!st.cloudHistoryDue) return 'Em dia';", "return 'Em dia';") }),
+  'the computer page is explained once for each place': (s) => ({ ...s, html: s.html.replace(
+    '    if (seen[place]) return;\n', '') }),
   'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
     'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
+  'the computer page shows the trip and the history in turn': (s) => ({ ...s, html: s.html.replace(
+    'else clearInterval(this._viewerPicsTimer);', '') }),
   'the timelapse does not commit': (s) => ({ ...s, html: s.html.replace(
     '      next.src = set.frames[i];', '      this._uiOnlySetState({ recRev: i });') }),
   'a sign-in left unfinished is cancelled': (s) => ({ ...s, html: s.html.replace(

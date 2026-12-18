@@ -61,6 +61,9 @@ fs.writeFileSync(path.join(outDir, 'index.html'), html);
 
 // The trip viewer the car writes to a USB stick (UsbTripSite): one file, for a PC's browser, not downleveled.
 fs.writeFileSync(path.join(outDir, 'trip-viewer.html'), buildTripViewer());
+// The popup that tells the driver about it shows these two pictures (_playViewerPics).
+fs.mkdirSync(path.join(outDir, 'trip-viewer'), { recursive: true });
+for (const name of ['exemplo.webp', 'exemplo-historico.webp']) fs.copyFileSync(path.join(root, 'trip-viewer', name), path.join(outDir, 'trip-viewer', name));
 
 for (const name of ['telemetryClient.js', 'appLauncherClient.js', 'tripKit.js']) {
   fs.copyFileSync(path.join(root, name), path.join(outDir, name));

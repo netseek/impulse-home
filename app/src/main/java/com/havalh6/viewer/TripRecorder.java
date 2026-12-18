@@ -649,7 +649,9 @@ final class TripRecorder implements TripEngine.Listener {
     private void tripSaved(TripSummary summary) {
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
+        // With video or without: the stick and the connected account get the trips.
         if (CameraRecorder.get(app).usbDir() != null) UsbTripSite.soon(app);
+        CloudCopy.get(app).tripSaved();
         Log.w(TAG, String.format(Locale.US,
                 "trip closed %d: %.1f km (int %.2f, odo jumps %d) fuel %.2f L out %.2f kWh in %.2f kWh ev %.0f%% raw=%s",
                 summary.startMs, summary.km, summary.kmIntegrated, summary.odoJumps, summary.fuelL,

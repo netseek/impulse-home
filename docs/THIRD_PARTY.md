@@ -28,6 +28,9 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 |---|---|---|
 | OpenStreetMap data via [OpenFreeMap](https://openfreemap.org) tiles and styles | ODbL 1.0 (data); attribution "© OpenStreetMap" shown on the card | MAPA's idle 3D map, only while the card is on screen and online |
 
+One still picture is bundled: `trip-viewer/exemplo.webp` shows a piece of that map, with the credit
+"© OpenStreetMap · OpenFreeMap" drawn on it.
+
 ## Fonts
 
 | Font | License | Path |
