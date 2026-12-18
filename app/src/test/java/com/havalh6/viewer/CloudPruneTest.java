@@ -1,6 +1,7 @@
 package com.havalh6.viewer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -75,5 +76,69 @@ public class CloudPruneTest {
         assertEquals(gb + CloudPrune.MARGIN - gb / 2, CloudPrune.need(gb, 14 * gb + gb / 2, 15 * gb));
         assertEquals("fits", 0, CloudPrune.need(gb, gb, 15 * gb));
         assertEquals("no size known", -1, CloudPrune.need(gb, gb, 0));
+    }
+
+    // ── the driver's own limits: days and GB ──
+
+    private static final java.util.Set<String> NONE = Collections.emptySet();
+    private static final long NOW = CloudPrune.timeOf("viagem-20261203-1200");
+    private static final String NEW = "viagem-20261203-1100";
+
+    @Test
+    public void tripsPastTheDaysGoWhole() {
+        CloudPrune.Plan p = CloudPrune.past(FOLDER, NONE, 1, 0, 0, null, NOW);
+        assertEquals(Arrays.asList("a1", "a2", "b"), p.ids);
+        assertTrue("Sem limite", CloudPrune.past(FOLDER, NONE, 0, 0, 0, null, NOW).ids.isEmpty());
+    }
+
+    @Test
+    public void overTheSizeTheOldestGoUntilItFits() {
+        assertEquals(Arrays.asList("a1", "a2"), CloudPrune.past(FOLDER, NONE, 0, 512 * MB, 0, null, NOW).ids);
+        assertTrue("exactly the limit", CloudPrune.past(FOLDER, NONE, 0, 1000 * MB, 0, null, NOW).ids.isEmpty());
+    }
+
+    @Test
+    public void theTripAboutToGoCountsToo() {
+        CloudPrune.Plan p = CloudPrune.past(FOLDER, NONE, 0, 1024 * MB, 100 * MB, NEW, NOW);
+        assertTrue(p.fits);
+        assertEquals(Arrays.asList("a1", "a2"), p.ids);
+    }
+
+    @Test
+    public void anOldTripSentLateNeverPushesANewerOneOut() {
+        CloudPrune.Plan p = CloudPrune.past(FOLDER, NONE, 0, 1024 * MB, 100 * MB, "viagem-20261130-0900", NOW);
+        assertFalse(p.fits);
+        assertTrue(p.ids.isEmpty());
+        // Deleting the older ones would still not be enough: they stay.
+        p = CloudPrune.past(FOLDER, NONE, 0, 512 * MB, 300 * MB, "viagem-20261201-2000", NOW);
+        assertFalse(p.fits);
+        assertTrue(p.ids.isEmpty());
+    }
+
+    @Test
+    public void starredTripsNeitherGoNorCount() {
+        java.util.Set<String> star = new HashSet<>(Arrays.asList("viagem-20261201-0800"));
+        assertTrue(CloudPrune.past(FOLDER, star, 0, 512 * MB, 0, null, NOW).ids.isEmpty());
+        assertEquals(Arrays.asList("b"), CloudPrune.past(FOLDER, star, 1, 0, 0, null, NOW).ids);
+    }
+
+    @Test
+    public void partsAlreadySentAreNotCountedTwice() {
+        // The trip of 500 MB with its first part there: 400 + 100 + 500.
+        assertTrue(CloudPrune.fits(FOLDER, NONE, 1000 * MB, 500 * MB, "viagem-20261201-0800"));
+        assertTrue(CloudPrune.past(FOLDER, NONE, 0, 1000 * MB, 500 * MB, "viagem-20261201-0800", NOW).ids.isEmpty());
+    }
+
+    @Test
+    public void withPararTheQueueWaitsForRoom() {
+        assertFalse(CloudPrune.fits(FOLDER, NONE, 1024 * MB, 100 * MB, NEW));
+        assertTrue(CloudPrune.fits(FOLDER, NONE, 2048 * MB, 100 * MB, NEW));
+        assertTrue("Sem limite", CloudPrune.fits(FOLDER, NONE, 0, 100 * MB, NEW));
+    }
+
+    @Test
+    public void aNameWithNoRealDateIsNeverOld() {
+        assertEquals(-1, CloudPrune.timeOf("viagem-"));
+        assertEquals(-1, CloudPrune.timeOf(null));
     }
 }

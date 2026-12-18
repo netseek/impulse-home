@@ -20,6 +20,7 @@ const SOURCE = {
   renderer: read('app/src/main/java/com/havalh6/viewer/TripMapRenderer.java'),
   store: read('app/src/main/java/com/havalh6/viewer/TripStore.java'),
   recorder: read('app/src/main/java/com/havalh6/viewer/TripRecorder.java'),
+  cameraRecorder: read('app/src/main/java/com/havalh6/viewer/CameraRecorder.java'),
   files: read('app/src/main/java/com/havalh6/viewer/TripExport.java'),
   provider: read('app/src/main/java/com/havalh6/viewer/TripExportProvider.java'),
   manifest: read('app/src/main/AndroidManifest.xml'),
@@ -293,17 +294,44 @@ const CHECKS = {
   // When the account is full: PARAR unless the driver chose APAGAR ANTIGAS. A trip deleted there to
   // make room reads as not sent, and the count says how many went.
   'a full cloud stops unless told to delete': ({ html }) => {
-    const app = new Function(`return ({ ${['_cloudNetFields', '_cloudCountText', '_energyCloudOf']
-      .map((m) => method(html, m)).join(',\n')} });`)();
+    const app = new Function('REC_DAY_CHOICES', 'REC_MB_CHOICES', `return ({ ${['_cloudNetFields', '_limitChips', '_cloudCountText', '_energyCloudOf']
+      .map((m) => method(html, m)).join(',\n')} });`)([0], [0]);
     app.state = {};
     app._cloudAct = () => {};
     const on = (st) => app._cloudNetFields(st).consumptionCloudFulls.filter((c) => c.cls === 'on').map((c) => c.label).join();
-    app._recorderState = () => ({ cloudTrips: { 1: 'pruned', 2: 'sent' } });
+    app._recorderState = () => ({ cloudTrips: { 1: 'pruned', 2: 'sent', 3: 'over' } });
     return on({}) === 'PARAR' && on({ cloudFullMode: 'prune' }) === 'APAGAR ANTIGAS'
       && app._cloudCountText({ cloudSent: 3, cloudPending: 0, cloudPruned: 2 }) === '3 vídeos enviados · 0 pendentes · 2 apagados'
       && app._cloudCountText({ cloudSent: 1, cloudPending: 1 }) === '1 vídeo enviado · 1 pendente' && app._cloudCountText({}) === ''
-      && app._energyCloudOf(1) === '' && app._energyCloudOf(2) === 'sent'
+      && app._energyCloudOf(1) === '' && app._energyCloudOf(3) === '' && app._energyCloudOf(2) === 'sent'
       && html.split('{{ focusedConsumptionCloudFulls }}').length === 2;
+  },
+  // The cloud has the car's limits (owner, 2026-12-18), the page's choices are the recorder's, and no
+  // limit is written out. Full by the driver's own limit does not read as a full account.
+  'the cloud is limited by days and GB like the car': ({ html, cameraRecorder }) => {
+    const list = (src, re) => ((re.exec(src) || [])[1] || '').replace(/\s/g, '');
+    const days = list(html, /const REC_DAY_CHOICES = \[([^\]]*)\]/), mbs = list(html, /const REC_MB_CHOICES = \[([^\]]*)\]/);
+    if (!days || days !== list(cameraRecorder, /DAY_CHOICES = \{([^}]*)\}/) || mbs !== list(cameraRecorder, /MB_CHOICES = \{([^}]*)\}/)) return false;
+    const DAYS = JSON.parse('[' + days + ']'), MBS = JSON.parse('[' + mbs + ']');
+    const app = new Function('REC_DAY_CHOICES', 'REC_MB_CHOICES', `return ({ ${['_cloudNetFields', '_limitChips', '_cloudFullText', '_cloudOldTrips']
+      .map((m) => method(html, m)).join(',\n')} });`)(DAYS, MBS);
+    app.state = {};
+    const sent = [];
+    app._cloudAct = (a) => sent.push(a);
+    const f = app._cloudNetFields({ cloudMaxDays: 30, cloudMaxMb: 4096 });
+    const on = (chips) => chips.filter((c) => c.cls.split(' ').includes('on')).map((c) => c.label).join();
+    f.consumptionCloudDays[0].onClick();
+    f.consumptionCloudMbs[MBS.indexOf(8192)].onClick();
+    const none = app._cloudNetFields({});
+    // The offer of old videos leaves out what the days limit would refuse, unless starred.
+    const day = 86400000, now = Date.now();
+    app._recorderState = () => ({ cloudOn: true, cloudSince: now, cloudMaxDays: 7 });
+    app._recordings = { trips: [40, 20, 2].map((d) => ({ start: now - d * day, end: now - d * day + 1 })), recordings: [{ kept: true, trip: now - 40 * day }] };
+    return MBS.includes(4096) && MBS.includes(8192) && on(f.consumptionCloudDays) === '30' && on(f.consumptionCloudMbs) === '4'
+      && sent.join() === 'days:1,mb:8192' && on(none.consumptionCloudDays) === 'sem limite' && on(none.consumptionCloudMbs) === 'sem limite'
+      && f.consumptionCloudMbs[0].label === '0,5' && app._cloudOldTrips().join() === [now - 40 * day, now - 2 * day].join()
+      && app._cloudFullText({ cloudFullBy: 'limit' }) === 'Limite de GB atingido' && app._cloudFullText({}) === 'Nuvem cheia'
+      && ['focusedConsumptionCloudDays', 'focusedConsumptionCloudMbs'].every((k) => html.split('{{ ' + k + ' }}').length === 2);
   },
   // A connected account gets every trip, with video or without (owner, 2026-12-18): the card says when
   // it last did, or what the next time waits for.
@@ -462,6 +490,8 @@ const MUTANTS = {
     "const there = also ? {} : st.cloudElsewhere || {};", 'const there = {};') }),
   'a full cloud stops unless told to delete': (s) => ({ ...s, html: s.html.replace(
     "cls: st.cloudFullMode !== 'prune' ? 'on' : ''", "cls: st.cloudFullMode !== 'stop' ? 'on' : ''") }),
+  'the cloud is limited by days and GB like the car': (s) => ({ ...s, html: s.html.replace(
+    'const REC_MB_CHOICES = [512, 1024, 2048, 4096, 8192, 0];', 'const REC_MB_CHOICES = [512, 1024, 2048, 4096, 0];') }),
   'the cloud card says when the trips were saved': (s) => ({ ...s, html: s.html.replace(
     "if (!st.cloudHistoryDue) return 'Em dia';", "return 'Em dia';") }),
   'the computer page is explained once for each place': (s) => ({ ...s, html: s.html.replace(

@@ -59,6 +59,23 @@ final class CloudCopy {
     /** Right after making room, the account may still count the old files: not a reason to delete more. */
     private static final long PRUNE_SETTLE_MS = 10 * 60_000;
 
+    /** Days and GB: how often what is there is checked against them, with nothing to send. */
+    private static final long LIMITS_MS = 6 * 3600_000L;
+    /** After the driver changes a limit: time to change it back before anything is deleted for good. */
+    private static final long LIMITS_SETTLE_MS = 60_000;
+    /** In {@link #ended}: a trip the driver's own limits keep out of the cloud. */
+    private static final String OVER = "over";
+
+    /** The driver's own limits stop this trip: it does not go at all, or (hold) waits for room as with a full account. */
+    private static final class Limited extends IOException {
+        final boolean hold;
+
+        Limited(boolean hold) {
+            super(hold ? "size limit reached" : "outside the limits");
+            this.hold = hold;
+        }
+    }
+
     private static CloudCopy instance;
 
     private final Context app;
@@ -96,6 +113,14 @@ final class CloudCopy {
     private volatile String netName;
     /** FULL_STOP or FULL_PRUNE. */
     private volatile String fullMode;
+    /** The driver's limits for our videos there, as the recorder's in the car: days and MB; 0 is Sem limite. */
+    private volatile int maxDays;
+    private volatile int maxMb;
+    /** "full" is the size limit's, not the account's. */
+    private volatile boolean fullByLimit;
+    /** Nothing is sent or deleted before this (elapsedRealtime): LIMITS_SETTLE_MS after a change. */
+    private volatile long limitsFrom;
+    private volatile boolean limitsDue = true;
     /** The account's bytes, as last read; total 0: no limit. {@link #spaceKnown} until then. */
     private volatile long spaceUsed;
     private volatile long spaceTotal;
@@ -130,6 +155,7 @@ final class CloudCopy {
     private long spaceAt = -SPACE_MS;
     private long retryMs = RETRY_MIN_MS;
     private long prunedAt = -PRUNE_SETTLE_MS;
+    private long limitsAt;
     /** The trip viewer beside the videos (CloudSite) is behind: built once the queue is empty. */
     private volatile boolean siteDue;
     /** Trips saved since this process started: one saved while the viewer is being sent makes it due again. */
@@ -155,6 +181,8 @@ final class CloudCopy {
         netMode = prefs.getString("netMode", NET_WIFI);
         netName = prefs.getString("netName", "");
         fullMode = FULL_PRUNE.equals(prefs.getString("fullMode", FULL_STOP)) ? FULL_PRUNE : FULL_STOP;
+        maxDays = CameraRecorder.pick(prefs.getInt("maxDays", 0), CameraRecorder.DAY_CHOICES, 0);
+        maxMb = CameraRecorder.pick(prefs.getInt("maxMb", 0), CameraRecorder.MB_CHOICES, 0);
         spaceKnown = prefs.contains("spaceUsed");
         spaceUsed = prefs.getLong("spaceUsed", 0);
         spaceTotal = prefs.getLong("spaceTotal", 0);
@@ -218,6 +246,7 @@ final class CloudCopy {
         o.put("cloudGoogleCan", can("gdrive")).put("cloudDropboxCan", can("dropbox"));
         o.put("cloud", phase).put("cloudError", error).put("cloudNet", netMode).put("cloudNetName", netName);
         o.put("cloudFullMode", fullMode).put("cloudPruned", prefs.getInt("pruned", 0));
+        o.put("cloudMaxDays", maxDays).put("cloudMaxMb", maxMb).put("cloudFullBy", fullByLimit ? "limit" : "account");
         if (refresh != null || !login.isEmpty()) o.put("cloudProvider", provider);
         if (refresh != null) {
             o.put("cloudOn", true).put("cloudAccount", account).put("cloudSince", autoFrom);
@@ -273,6 +302,10 @@ final class CloudCopy {
             allow(NET_ONE, action.substring(4));
             return;
         }
+        if (action.startsWith("days:") || action.startsWith("mb:")) {
+            limit(action.startsWith("days:"), action.substring(action.indexOf(':') + 1));
+            return;
+        }
         switch (action) {
             case "connect":
                 error = "";
@@ -300,6 +333,10 @@ final class CloudCopy {
             case "full-prune":
                 fullMode = "full-prune".equals(action) ? FULL_PRUNE : FULL_STOP;
                 prefs.edit().putString("fullMode", fullMode).apply();
+                if (maxDays > 0 || maxMb > 0) {
+                    limitsChanged();
+                    break;
+                }
                 // Held for want of room: deleting may now make it.
                 if (FULL_PRUNE.equals(fullMode) && "full".equals(held)) {
                     held = "";
@@ -362,6 +399,38 @@ final class CloudCopy {
         soon();
     }
 
+    private void limit(boolean days, String value) {
+        int v;
+        try {
+            v = Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return;
+        }
+        if (days) maxDays = CameraRecorder.pick(v, CameraRecorder.DAY_CHOICES, maxDays);
+        else maxMb = CameraRecorder.pick(v, CameraRecorder.MB_CHOICES, maxMb);
+        prefs.edit().putInt("maxDays", maxDays).putInt("maxMb", maxMb).apply();
+        limitsChanged();
+    }
+
+    /** New limits are tried on every trip again, a minute from now. */
+    private void limitsChanged() {
+        limitsFrom = SystemClock.elapsedRealtime() + LIMITS_SETTLE_MS;
+        limitsDue = true;
+        synchronized (this) {
+            List<String> over = new ArrayList<>();
+            for (java.util.Iterator<String> it = ended.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if (OVER.equals(ended.optString(k))) over.add(k);
+            }
+            for (String k : over) ended.remove(k);
+        }
+        if ("full".equals(held)) held = "";
+    }
+
+    private long capBytes() {
+        return (long) maxMb * 1024 * 1024;
+    }
+
     private void disconnect() {
         String old = refresh;
         CloudStore from = store();
@@ -383,7 +452,8 @@ final class CloudCopy {
             ended = new JSONObject();
             prefs.edit().clear().putString("sent", sent.toString()).putString("sentOf", of)
                     .putString("sentBy", provider).putString("sentOthers", others.toString()).putString("site", prefs.getString("site", "{}"))
-                    .putString("netMode", netMode).putString("netName", netName).putString("fullMode", fullMode).apply();
+                    .putString("netMode", netMode).putString("netName", netName).putString("fullMode", fullMode)
+                    .putInt("maxDays", maxDays).putInt("maxMb", maxMb).putStringSet("starred", starredKept()).apply();
         }
         worker.execute(() -> {
             access = null;
@@ -418,11 +488,15 @@ final class CloudCopy {
         try {
             if (!login.isEmpty()) return;
             if (refresh != null) addNew();
+            if (refresh != null && SystemClock.elapsedRealtime() < limitsFrom) return;
+            if (refresh != null) limitsWork();
             if (refresh != null && pending()) work();
             else {
                 if (!"expired".equals(held) && !"full".equals(held)) held = "";
                 if (refresh != null && siteDue && held.isEmpty()) siteWork();
             }
+            // The size limit holds videos, not the trips' figures: those still go.
+            if (refresh != null && siteDue && "full".equals(held) && fullByLimit) siteWork();
         } catch (RuntimeException e) {
             // A periodic task that throws is never run again.
             Log.w(TAG, "tick", e);
@@ -715,10 +789,12 @@ final class CloudCopy {
         nextAutoAt = now + AUTO_MS;
         List<Long> found = new ArrayList<>();
         try {
-            JSONArray trips = new JSONObject(CameraRecorder.get(app).listJson()).optJSONArray("trips");
+            JSONObject list = new JSONObject(CameraRecorder.get(app).listJson());
+            java.util.Set<String> starred = starredIn(list);
+            JSONArray trips = list.optJSONArray("trips");
             for (int i = 0; trips != null && i < trips.length(); i++) {
                 JSONObject t = trips.getJSONObject(i);
-                if (t.optBoolean("open") || t.getLong("end") < autoFrom) continue;
+                if (t.optBoolean("open") || t.getLong("end") < autoFrom || aged(t.getLong("start"), starred)) continue;
                 String start = Long.toString(t.getLong("start"));
                 synchronized (this) {
                     if (!sent.has(start) && !ended.has(start)) found.add(t.getLong("start"));
@@ -751,6 +827,11 @@ final class CloudCopy {
             job = queue.get(0);
         }
         int mine = era;
+        // Waited for a network past the days limit, or asked for by hand when it was already past.
+        if (CameraRecorder.tooOld(job.trip, System.currentTimeMillis(), maxDays) && aged(job.trip, starredTrips())) {
+            leaveOut(job, mine);
+            return;
+        }
         CloudStore drive = store();
         CloudStore.Net net = url -> (HttpURLConnection) allowed.openConnection(url);
         try {
@@ -769,6 +850,13 @@ final class CloudCopy {
             readSpace(true);
         } catch (CloudUpload.Paused e) {
             Log.w(TAG, "paused");
+        } catch (Limited e) {
+            Log.w(TAG, e.getMessage());
+            if (!e.hold) leaveOut(job, mine);
+            else if (mine == era) {
+                fullByLimit = true;
+                held = "full";
+            }
         } catch (CloudStore.Refused e) {
             if (mine == era) refused(drive, net, e, job);
         } catch (IOException e) {
@@ -786,13 +874,112 @@ final class CloudCopy {
         }
     }
 
+    /** Past the days limit; never a starred trip. */
+    private boolean aged(long trip, java.util.Set<String> starred) {
+        return CameraRecorder.tooOld(trip, System.currentTimeMillis(), maxDays) && !starred.contains(CloudPrune.key(trip));
+    }
+
+    /** The driver's limits keep this trip out: the queue goes on without it. */
+    private void leaveOut(CloudUpload.Job job, int mine) {
+        synchronized (this) {
+            if (mine != era) return;
+            queue.remove(job);
+            end(job.trip, OVER);
+            saveQueue();
+        }
+        soon();
+    }
+
+    /**
+     * Worker thread, before a trip of {@code bytes} goes: the size limit. With APAGAR ANTIGAS the
+     * older ones make room; with PARAR nothing is deleted and the queue holds. A trip that could
+     * never be inside is left out, so it does not hold up the rest.
+     */
+    private void admit(CloudStore drive, CloudStore.Net net, String folder, long trip, long bytes, int mine) throws IOException {
+        long cap = capBytes();
+        if (cap <= 0) return;
+        String key = CloudPrune.key(trip);
+        java.util.Set<String> starred = starredTrips();
+        if (starred.contains(key)) return;
+        if (bytes > cap) throw new Limited(false);
+        List<CloudStore.Item> files = drive.list(net, access, folder);
+        if (!FULL_PRUNE.equals(fullMode)) {
+            if (!CloudPrune.fits(files, starred, cap, bytes, key)) throw new Limited(true);
+            return;
+        }
+        CloudPrune.Plan p = CloudPrune.past(files, starred, 0, cap, bytes, key, System.currentTimeMillis());
+        if (!p.fits) throw new Limited(false);
+        if (settled(mine)) remove(drive, net, p);
+        else throw new CloudUpload.Paused();
+    }
+
+    /** Same account, and the driver has not just changed the limits or chosen PARAR: deleting may go on. */
+    private boolean settled(int mine) {
+        return mine == era && SystemClock.elapsedRealtime() >= limitsFrom && FULL_PRUNE.equals(fullMode);
+    }
+
+    /**
+     * Worker thread. With APAGAR ANTIGAS, what is past the driver's limits goes, also when there is
+     * nothing to send. Under the same rules as an upload. With PARAR nothing is ever deleted.
+     */
+    private void limitsWork() {
+        if (!FULL_PRUNE.equals(fullMode) || maxDays <= 0 && maxMb <= 0 || "expired".equals(held)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!limitsDue && now - limitsAt < LIMITS_MS || now < nextTryAt || !holding().isEmpty()) return;
+        Network allowed = allowedNetwork();
+        if (allowed == null) return;
+        int mine = era;
+        CloudStore drive = store();
+        CloudStore.Net net = url -> (HttpURLConnection) allowed.openConnection(url);
+        try {
+            if (access == null || now > accessUntil) took(drive.refresh(net, refresh));
+            // Read after the provider answered over HTTPS: a clock far off would have failed there.
+            CloudPrune.Plan p = CloudPrune.past(drive.list(net, access, folder(drive, net)), starredTrips(), maxDays, capBytes(), 0, null,
+                    System.currentTimeMillis());
+            if (!settled(mine)) return;
+            remove(drive, net, p);
+            limitsAt = now;
+            limitsDue = false;
+        } catch (CloudStore.Refused e) {
+            Log.w(TAG, "limits: " + e.getMessage());
+            if ("invalid_grant".equals(e.reason)) {
+                access = null;
+                if (mine == era) held = "expired";
+                return;
+            }
+            if (e.code == 401) access = null;
+            if (e.code == 404) prefs.edit().remove("folder").apply();
+            later();
+        } catch (IOException e) {
+            Log.w(TAG, "limits: " + e.getMessage());
+            later();
+        }
+    }
+
+    /** Worker thread. Deletes a plan's files there and remembers their trips as gone. */
+    private void remove(CloudStore drive, CloudStore.Net net, CloudPrune.Plan p) throws IOException {
+        if (p.ids.isEmpty()) return;
+        for (String id : p.ids) drive.delete(net, access, id);
+        synchronized (this) {
+            pruned(p.trips);
+        }
+        prefs.edit().putInt("pruned", prefs.getInt("pruned", 0) + p.trips.size()).apply();
+        Log.w(TAG, "made room: " + p.trips.size() + " trips deleted there");
+        prunedAt = SystemClock.elapsedRealtime();
+        setSiteDue(true); // their data files go, and viagens.js forgets their video
+        readSpace(true);
+    }
+
     private void refused(CloudStore drive, CloudStore.Net net, CloudStore.Refused e, CloudUpload.Job job) {
         Log.w(TAG, "upload: " + e.getMessage());
         if ("invalid_grant".equals(e.reason)) {
             access = null;
             held = "expired";
         } else if (drive.isFull(e)) {
-            if (!(FULL_PRUNE.equals(fullMode) && madeRoom(drive, net, job))) held = "full";
+            if (!(FULL_PRUNE.equals(fullMode) && madeRoom(drive, net, job))) {
+                fullByLimit = false;
+                held = "full";
+            }
         } else {
             if (e.code == 401) access = null;
             // Our folder may have been deleted, or the upload forgotten: both are made again.
@@ -830,15 +1017,7 @@ final class CloudCopy {
                 Log.w(TAG, "full, and no trip can go to make room");
                 return false;
             }
-            for (String id : p.ids) drive.delete(net, access, id);
-            synchronized (this) {
-                pruned(p.trips);
-            }
-            prefs.edit().putInt("pruned", prefs.getInt("pruned", 0) + p.trips.size()).apply();
-            Log.w(TAG, "made room: " + p.trips.size() + " trips deleted there");
-            prunedAt = SystemClock.elapsedRealtime();
-            setSiteDue(true); // their data files go, and viagens.js forgets their video
-            readSpace(true);
+            remove(drive, net, p);
             soon(); // the trip again, now
             return true;
         } catch (IOException e) {
@@ -849,16 +1028,28 @@ final class CloudCopy {
 
     /** Starred (Salvas) trips, by CloudPrune.key: never deleted to make room. */
     private java.util.Set<String> starredTrips() {
-        java.util.Set<String> out = new java.util.HashSet<>();
         try {
-            JSONArray recs = new JSONObject(CameraRecorder.get(app).listJson()).optJSONArray("recordings");
-            for (int i = 0; recs != null && i < recs.length(); i++) {
-                JSONObject r = recs.getJSONObject(i);
-                if (r.optBoolean("kept") && r.has("trip")) out.add(CloudPrune.key(r.getLong("trip")));
-            }
+            return starredIn(new JSONObject(CameraRecorder.get(app).listJson()));
         } catch (JSONException e) {
             Log.w(TAG, "recordings unreadable");
+            return starredKept();
         }
+    }
+
+    private java.util.Set<String> starredKept() {
+        return new java.util.HashSet<>(prefs.getStringSet("starred", java.util.Collections.emptySet()));
+    }
+
+    /** With a USB stick out its starred trips are not in the list: the ones seen before still count. */
+    private java.util.Set<String> starredIn(JSONObject list) throws JSONException {
+        java.util.Set<String> out = new java.util.HashSet<>(), before = starredKept();
+        JSONArray recs = list.optJSONArray("recordings");
+        for (int i = 0; recs != null && i < recs.length(); i++) {
+            JSONObject r = recs.getJSONObject(i);
+            if (r.optBoolean("kept") && r.has("trip")) out.add(CloudPrune.key(r.getLong("trip")));
+        }
+        if (!CameraRecorder.get(app).allDisks()) out.addAll(before);
+        if (!out.equals(before)) prefs.edit().putStringSet("starred", new java.util.HashSet<>(out)).apply();
         return out;
     }
 
@@ -910,6 +1101,7 @@ final class CloudCopy {
         long sum = 0;
         for (TripExportSite.Video v : videos) sum += v.length();
         total = sum;
+        admit(drive, net, folder, job.trip, sum, mine);
         sendingTrip = job.trip;
         return CloudUpload.send(drive, net, access, folder, videos, job, new CloudUpload.Host() {
             @Override
@@ -1022,6 +1214,7 @@ final class CloudCopy {
                 access = null;
                 held = "expired";
             } else if (drive.isFull(e)) {
+                fullByLimit = false;
                 held = "full";
             } else {
                 if (e.code == 401) access = null;

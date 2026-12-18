@@ -97,7 +97,7 @@ final class CameraRecorder {
     /** 0 is "Sem limite" (owner, 2026-12-15): no age rule, only the size limit and free space. */
     static final int[] DAY_CHOICES = {1, 3, 7, 14, 30, 0};
     /** 0 is "Sem limite": clips stay until the card nears full (UNLIMITED_FREE_BYTES free). */
-    static final int[] MB_CHOICES = {512, 1024, 2048, 0};
+    static final int[] MB_CHOICES = {512, 1024, 2048, 4096, 8192, 0};
     private static final long UNLIMITED_FREE_BYTES = 1024L * 1024 * 1024;
     /** In trip mode, P must hold this long before recording stops: a P on the way into a
      *  parking space, then R, is one manoeuvre, not two clips. */
@@ -181,8 +181,7 @@ final class CameraRecorder {
         maxDays = pick(prefs.getInt("maxDays", 7), DAY_CHOICES, 7);
         // A larger cap from the old choices (5 / 10 / 20 GB) means "keep a lot": unlimited, so
         // nobody's clips are pruned by the change of choices.
-        int savedMb = prefs.getInt("maxMb", 2048);
-        maxMb = savedMb > 2048 ? 0 : pick(savedMb, MB_CHOICES, 2048);
+        maxMb = savedMb(prefs.getInt("maxMb", 2048));
         quality = QUALITY_HIGH.equals(prefs.getString("quality", QUALITY_NORMAL)) ? QUALITY_HIGH : QUALITY_NORMAL;
         HandlerThread t = new HandlerThread("h6-rec");
         t.start();
@@ -768,11 +767,15 @@ final class CameraRecorder {
         try {
             List<long[]> ranges = new ArrayList<>();
             for (RecordingGroups.Group g : groups()) ranges.add(new long[]{g.start(), g.end()});
-            boolean allDisks = usb != null || !prefs.getBoolean(PREF_USB_SEEN, false);
-            TripRecorder.get(app).syncVideo(ranges, removed && allDisks);
+            TripRecorder.get(app).syncVideo(ranges, removed && allDisks());
         } catch (RuntimeException e) {
             Log.w(TAG, "trip video sync failed", e);
         }
+    }
+
+    /** The list of clips is whole: no USB stick that once held some is out. */
+    boolean allDisks() {
+        return usb != null || !prefs.getBoolean(PREF_USB_SEEN, false);
     }
 
     // ── files (rec thread) ──────────────────────────────────────────────────
@@ -832,7 +835,12 @@ final class CameraRecorder {
         }
     }
 
-    private static int pick(int v, int[] choices, int fallback) {
+    /** Pure: the size limit kept by an earlier version; a larger one than 2 GB that is no longer a choice is Sem limite. */
+    static int savedMb(int v) {
+        return pick(v, MB_CHOICES, v > 2048 ? 0 : 2048);
+    }
+
+    static int pick(int v, int[] choices, int fallback) {
         for (int c : choices) if (c == v) return v;
         return fallback;
     }

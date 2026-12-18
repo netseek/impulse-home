@@ -2124,6 +2124,8 @@ window.HavalSplash = (function () {
               <sc-if value="{{ focusedConsumptionCloudOff }}" hint-placeholder-val="{{ false }}"><button type="button" class="hv-cloud-tile {{ focusedConsumptionDriveClass }}" onClick="{{ focusedConsumptionCloudDrive }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg><span><strong>Google Drive</strong><small>{{ focusedConsumptionCloudDriveState }}</small></span></button><button type="button" class="hv-cloud-tile {{ focusedConsumptionDropboxClass }}" onClick="{{ focusedConsumptionCloudDropbox }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg><span><strong>Dropbox</strong><small>{{ focusedConsumptionCloudDropboxState }}</small></span></button><sc-if value="{{ focusedConsumptionCloudNote }}" hint-placeholder-val="{{ false }}"><small class="hv-energy-setnote">{{ focusedConsumptionCloudNote }}</small></sc-if></sc-if>
               <sc-if value="{{ focusedConsumptionCloudOn }}" hint-placeholder-val="{{ false }}"><div class="hv-cloud-tile on"><sc-if value="{{ focusedConsumptionCloudIsDrive }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FBBC04" d="M12 1.8 17.6 11H6.4L12 1.8z"></path><path fill="#34A853" d="M2.2 20.6 6.2 12.4h6.6l-3.6 8.2H2.2z"></path><path fill="#4285F4" d="M21.8 20.6h-6.8l-3.4-8.2h6.4l3.8 8.2z"></path></svg></sc-if><sc-if value="{{ focusedConsumptionCloudIsDropbox }}" hint-placeholder-val="{{ false }}"><svg class="hv-rec-brand" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061FF" d="M7 2.2 12 5.5 7 8.8 2 5.5 7 2.2zm10 0 5 3.3-5 3.3-5-3.3 5-3.3zM7 10.2l5 3.3-5 3.3-5-3.3 5-3.3zm10 0 5 3.3-5 3.3-5-3.3 5-3.3z"></path></svg></sc-if><span><strong>{{ focusedConsumptionCloudName }}</strong><small>{{ focusedConsumptionCloudAccount }}</small></span><button type="button" class="{{ focusedConsumptionCloudLeaveClass }}" onClick="{{ focusedConsumptionCloudLeave }}">{{ focusedConsumptionCloudLeaveLabel }}</button></div>
               <div class="hv-energy-setrow line"><small>Rede</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudNets }}" as="cn" hint-placeholder-count="3"><button type="button" class="{{ cn.cls }}" onClick="{{ cn.onClick }}">{{ cn.label }}</button></sc-for></div></div>
+              <div class="hv-energy-setrow line"><small>Dias</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudDays }}" as="cd" hint-placeholder-count="6"><button type="button" class="{{ cd.cls }}" onClick="{{ cd.onClick }}">{{ cd.label }}</button></sc-for></div></div>
+              <div class="hv-energy-setrow line"><small>GB</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudMbs }}" as="cg" hint-placeholder-count="6"><button type="button" class="{{ cg.cls }}" onClick="{{ cg.onClick }}">{{ cg.label }}</button></sc-for></div></div>
               <div class="hv-energy-setrow line"><small>Cheia</small><div class="hv-energy-seg hv-energy-setone"><sc-for list="{{ focusedConsumptionCloudFulls }}" as="cf" hint-placeholder-count="2"><button type="button" class="{{ cf.cls }}" onClick="{{ cf.onClick }}">{{ cf.label }}</button></sc-for></div></div>
               <div class="hv-energy-recnote"><span class="hv-cloud-lines"><b>{{ focusedConsumptionCloudHistory }}</b><b>{{ focusedConsumptionCloudCount }}</b></span><small>{{ focusedConsumptionCloudState }}</small><sc-if value="{{ focusedConsumptionCloudRetry }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ focusedConsumptionCloudRetryTap }}">{{ focusedConsumptionCloudRetry }}</button></sc-if></div>
               <sc-if value="{{ focusedConsumptionCloudSpace }}" hint-placeholder-val="{{ false }}"><div class="hv-cloud-space"><sc-if value="{{ focusedConsumptionCloudSpaceBar }}" hint-placeholder-val="{{ false }}"><i><b class="{{ focusedConsumptionCloudSpaceClass }}" style="{{ focusedConsumptionCloudSpaceBar }}"></b></i></sc-if><small>{{ focusedConsumptionCloudSpace }}</small></div></sc-if>
@@ -8670,7 +8672,7 @@ window.HavalSplash = (function () {
     /* EXPORTAR VIAGENS sits under the short middle section, so the sheet still fits without scrolling. */
     .hv-energy-settings > .hv-energy-set-tall { grid-row:span 2; }
     .hv-energy-settings > .hv-energy-set-export { grid-column:2; grid-row:2; }
-    .hv-energy-settings.rec > section { grid-column:auto; grid-row:auto; }
+    .hv-energy-settings.rec > section { grid-column:auto; grid-row:auto; padding:14px 22px; }
     /* CÂMERA | ARMAZENAMENTO | NUVEM. The car leaves the popup 436 px, so a label shares its control's line. */
     .hv-card-focus > .hv-energy-settings.rec { top:80px; background:#0f161d; padding:0; align-content:stretch; }
     /* The sheet stays put; only NUVEM, the longest, scrolls when the car's 436 px cut it short. */
@@ -8687,6 +8689,7 @@ window.HavalSplash = (function () {
     .hv-energy-setrow.line > small { flex:none; min-width:52px; }
     .hv-energy-setrow.line > .hv-energy-seg { flex:1; min-width:0; }
     .hv-energy-setrow.line > .hv-energy-seg > button { min-width:0; padding:0 6px; }
+    .hv-energy-setrow.line > .hv-energy-seg > button.nolimit { padding:0 2px; font-size:18px; line-height:1; letter-spacing:0; white-space:normal; }
     .hv-energy-recnote { display:flex; align-items:center; gap:10px; min-height:28px; font:600 var(--hv-fp-label)/1.2 var(--hv-font); color:var(--hv-text-secondary); }
     .hv-energy-recnote > span { flex:1; min-width:0; }
     #hv-root .hv-energy-recnote > button { flex:none; height:44px; padding:0 14px; border:0; border-radius:12px; background:rgba(127,145,160,.22); color:var(--hv-widget-fg,#edf5fa); font:600 var(--hv-fp-label)/1 var(--hv-font); }
@@ -8712,8 +8715,13 @@ window.HavalSplash = (function () {
     .hv-cloud-wifis span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .hv-cloud-wifis button small { flex:none; color:#5dcaa5; font-size:var(--hv-fp-label); }
     .hv-cloud-tile.off { opacity:.5; }
-    .hv-energy-settings > .hv-energy-set-cloud { gap:6px; }
-    .hv-energy-set-cloud > .hv-energy-recnote { flex:none; }
+    /* NUVEM is the fullest card: its fields share the height left over, and scroll, 6 px apart, when there is none. */
+    .hv-energy-settings > .hv-energy-set-cloud { gap:6px; justify-content:space-between; }
+    .hv-energy-set-cloud > * { flex:none; }
+    .hv-energy-set-cloud > .hv-cloud-tile.on { min-height:60px; padding-block:2px; }
+    .hv-energy-set-cloud > .hv-energy-setrow.line > small { min-width:62px; }
+    .hv-energy-set-cloud > .hv-cloud-space { flex-direction:row; align-items:center; gap:14px; }
+    .hv-energy-set-cloud > .hv-cloud-space > i { flex:1; }
     .hv-energy-recnote > .hv-cloud-lines { flex:1; min-width:0; }
     .hv-cloud-lines > b { display:block; font-weight:600; line-height:1.2; }
     .hv-cloud-lines > b:empty { display:none; }
@@ -11735,7 +11743,7 @@ const REC_MODES = [['manual', 'Manual'], ['trip', 'Automática']];
 // CameraRecorder.DAY_CHOICES. 0 is Sem limite: no age rule, only the space limit.
 const REC_DAY_CHOICES = [1, 3, 7, 14, 30, 0];
 // CameraRecorder.MB_CHOICES. 0 is Sem limite: the oldest go only when 1 GB of the card is left.
-const REC_MB_CHOICES = [512, 1024, 2048, 0];
+const REC_MB_CHOICES = [512, 1024, 2048, 4096, 8192, 0];
 // Layout manager → Cards & widgets explains each half in the driver's language.
 const H6_STUDIO_EXPLAIN_CARDS = 'Toque para adicionar à barra.';
 const H6_STUDIO_EXPLAIN_WIDGETS = 'Escolha o widget e a posição.';
@@ -48730,10 +48738,10 @@ class Component extends DCLogic {
     return this._energyRecs().filter((c) => c.trip != null && String(c.trip) === String(start));
   }
 
-  /** '', 'queued', 'sending' or 'sent'. Deleted there to make room ('pruned') reads as not sent. */
+  /** '', 'queued', 'sending' or 'sent'. Deleted there to make room ('pruned') or past the limits ('over') reads as not sent. */
   _energyCloudOf(start) {
     const now = (this._recorderState().cloudTrips || {})[String(start)];
-    return now && now !== 'gone' && now !== 'pruned' ? now : '';
+    return now && ['gone', 'pruned', 'over'].indexOf(now) < 0 ? now : '';
   }
 
   /** The filter, and a row of its own for each recording that belongs to no listed trip. Newest first; in place. */
@@ -48863,8 +48871,8 @@ class Component extends DCLogic {
         onClick: (ev) => { f.recDestItems[1].onClick(ev); if ((this._recordings || {}).usb) this._offerViewerTip('usb'); },
       }) : it)),
       ...this._recStorageNote(st, this._recordings || {}),
-      consumptionRecDays: short(f.recDayItems, (it, i) => (REC_DAY_CHOICES[i] ? String(REC_DAY_CHOICES[i]) : '∞')),
-      consumptionRecMbs: short(f.recMbItems, (it, i) => (REC_MB_CHOICES[i] ? String(REC_MB_CHOICES[i] / 1024).replace('.', ',') : '∞')),
+      consumptionRecDays: this._limitChips(REC_DAY_CHOICES, st.maxDays, (d, ev) => this._setRecorderPolicy({ maxDays: d }, ev)),
+      consumptionRecMbs: this._limitChips(REC_MB_CHOICES, st.maxMb, (mb, ev) => this._setRecorderPolicy({ maxMb: mb }, ev)),
       consumptionRecMoveYes: f.recMoveYes,
       consumptionCloudOff: !account,
       consumptionCloudOn: account,
@@ -48919,7 +48927,7 @@ class Component extends DCLogic {
     const can = { google: st.cloudGoogleCan !== false, dropbox: st.cloudDropboxCan !== false };
     const text = (k) => (can[k] ? 'Conectar' : 'Indisponível');
     const tap = (k) => (ev) => (can[k] ? this._openEnergyCloud(null, ev, k) : this._cardControlEvent(ev));
-    const bad = { expired: 'Acesso expirado', full: 'Nuvem cheia' }[st.cloud];
+    const bad = { expired: 'Acesso expirado', full: this._cloudFullText(st) }[st.cloud];
     return {
       consumptionCloudHead: !account ? 'Não conectado' : bad || '✓ Conectado',
       consumptionCloudHeadClass: !account ? '' : bad ? 'warn' : 'ok',
@@ -48935,7 +48943,11 @@ class Component extends DCLogic {
     };
   }
 
-  /** Trips with video from before the account was connected, never sent: later ones go by themselves. */
+  /** Pure: full is the account's, or the driver's own GB limit. */
+  _cloudFullText(st) {
+    return st.cloudFullBy === 'limit' ? 'Limite de GB atingido' : 'Nuvem cheia';
+  }
+
   /**
    * Trips from before connecting that this account does not have. Those another account already has
    * (Drive before Dropbox, say) are left out unless {@code also}: sending them again is a choice.
@@ -48945,7 +48957,12 @@ class Component extends DCLogic {
     if (!st.cloudOn) return [];
     const sent = st.cloudTrips || {};
     const there = also ? {} : st.cloudElsewhere || {};
+    // Past the cloud's days limit only a starred one would go (CloudCopy.aged).
+    const days = Number(st.cloudMaxDays) || 0;
+    const from = days ? Date.now() - days * 86400000 : 0;
+    const kept = from ? ((this._recordings || {}).recordings || []).filter((r) => r.kept).map((r) => r.trip) : [];
     return ((this._recordings || {}).trips || []).filter((t) => !t.open && !sent[String(t.start)] && !there[String(t.start)]
+      && (t.start >= from || kept.indexOf(t.start) >= 0)
       && t.end < (Number(st.cloudSince) || Infinity)).map((t) => t.start);
   }
 
@@ -49066,6 +49083,16 @@ class Component extends DCLogic {
     };
   }
 
+  /** Pure: the days or the GB of a limit, in the car or in the cloud; 0 is "sem limite", small, on two lines. */
+  _limitChips(choices, now, pick) {
+    const gb = choices === REC_MB_CHOICES;
+    return choices.map((v) => ({
+      label: v ? String(gb ? v / 1024 : v).replace('.', ',') : 'sem limite',
+      cls: [v === (Number(now) || 0) ? 'on' : '', v ? '' : 'nolimit'].filter(Boolean).join(' '),
+      onClick: (ev) => pick(v, ev),
+    }));
+  }
+
   /** What uploads may use: any internet, any Wi-Fi, or one Wi-Fi picked from those saved in the car. */
   _cloudNetFields(st) {
     const net = st.cloudNet || 'wifi';
@@ -49078,7 +49105,10 @@ class Component extends DCLogic {
         { label: 'WI-FI', cls: net === 'wifi' ? 'on' : '', onClick: (ev) => this._cloudAct('net-wifi', ev) },
         { label: one && st.cloudNetName ? st.cloudNetName : 'ESCOLHER', cls: one ? 'on' : '', onClick: (ev) => this._openCloudWifis(ev) },
       ],
-      // When the account is full (owner, 2026-12-15): stop, or delete the oldest trips sent (CloudPrune).
+      // Our videos there, limited as in the car (owner, 2026-12-18). What is past a limit waits or goes, as Cheia says.
+      consumptionCloudDays: this._limitChips(REC_DAY_CHOICES, st.cloudMaxDays, (d, ev) => this._cloudAct('days:' + d, ev)),
+      consumptionCloudMbs: this._limitChips(REC_MB_CHOICES, st.cloudMaxMb, (mb, ev) => this._cloudAct('mb:' + mb, ev)),
+      // When the account, or the limit above, is full (owner, 2026-12-15): stop, or delete the oldest trips sent (CloudPrune).
       consumptionCloudFulls: [
         { label: 'PARAR', cls: st.cloudFullMode !== 'prune' ? 'on' : '', onClick: (ev) => this._cloudAct('full-stop', ev) },
         { label: 'APAGAR ANTIGAS', cls: st.cloudFullMode === 'prune' ? 'on' : '', onClick: (ev) => this._cloudAct('full-prune', ev) },
@@ -49199,7 +49229,7 @@ class Component extends DCLogic {
   /** Pure: what holds the queue, in two words; '' when nothing does. */
   _energyCloudState(rec) {
     if (rec.cloud === 'expired') return 'Acesso expirado';
-    if (rec.cloud === 'full') return 'Nuvem cheia';
+    if (rec.cloud === 'full') return this._cloudFullText(rec);
     if (rec.cloud === 'sending') return 'Enviando ' + this._recCloudPct(rec) + '%';
     if (rec.cloud === 'nowifi') return rec.cloudNet === 'any' ? 'Sem internet' : 'Espera ' + (rec.cloudNet === 'one' && rec.cloudNetName ? rec.cloudNetName : 'o Wi-Fi');
     if (rec.cloudWait === 'driving') return 'Espera estacionar';
@@ -49232,9 +49262,9 @@ class Component extends DCLogic {
     }
     const trips = rec.cloudTrips || {};
     const how = (d.trips || []).map((t) => trips[String(t)] || 'queued');
-    if (how.every((h) => h === 'sent' || h === 'gone' || h === 'pruned')) {
+    if (how.every((h) => ['sent', 'gone', 'pruned', 'over'].indexOf(h) >= 0)) {
       v.done = how.indexOf('sent') >= 0;
-      v.state = v.done ? 'Sincronizado' : how.indexOf('pruned') >= 0 ? 'Apagada para abrir espaço' : 'Sem vídeo';
+      v.state = v.done ? 'Sincronizado' : how.indexOf('over') >= 0 ? 'Fora do limite da nuvem' : how.indexOf('pruned') >= 0 ? 'Apagada para abrir espaço' : 'Sem vídeo';
       return v;
     }
     v.state = this._energyCloudState(rec) || 'Na fila';

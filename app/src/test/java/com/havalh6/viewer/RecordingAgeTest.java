@@ -1,5 +1,6 @@
 package com.havalh6.viewer;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -26,5 +27,15 @@ public class RecordingAgeTest {
         boolean found = false;
         for (int d : CameraRecorder.DAY_CHOICES) found |= d == 0;
         assertTrue(found);
+    }
+
+    @Test
+    public void fourAndEightGbAreKeptAndOldLargerLimitsStayUnlimited() {
+        assertEquals(4096, CameraRecorder.savedMb(4096));
+        assertEquals(8192, CameraRecorder.savedMb(8192));
+        assertEquals(1024, CameraRecorder.savedMb(1024));
+        // 5, 10 and 20 GB were choices once: nobody's clips go because they no longer are.
+        for (int gb : new int[] {5, 10, 20}) assertEquals(0, CameraRecorder.savedMb(gb * 1024));
+        assertEquals(2048, CameraRecorder.savedMb(700));
     }
 }
