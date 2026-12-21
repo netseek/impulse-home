@@ -1227,6 +1227,7 @@ final class NativeHome extends FrameLayout implements NativeDesktopView.Host, Na
         switch (action) {
             case "ac": case "openClimate": onCard("climate"); return;
             case "openConsumption": onCard("consumption"); return;
+            case "openRecordings": activity.openRecordings(); return;
             case "openPower": onCard("power"); return;
             case "openVehicleStatus": onCard("status"); return;
             case "openTires": case "openRoofControls": onWidgetPanel("status"); return;

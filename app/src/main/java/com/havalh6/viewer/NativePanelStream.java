@@ -141,9 +141,12 @@ final class NativePanelStream {
         ObjectAnimator recBlink;
         LinearLayout menu;
         // MAPA
-        LinearLayout tbt;
-        NativePanelNavigationView.TurnIcon turn;
-        TextView tbtDistance, tbtStreet, tbtTrip;
+        FrameLayout tbt;
+        LinearLayout tbtFull, tbtPill, tbtManeuver;
+        NativePanelNavigationView.TurnIcon turn, pillTurn;
+        TextView tbtDistance, tbtStreet, pillDistance, pillStreet, pillTrip;
+        /** Restante, Tempo, Chegada: the value over its name. */
+        final LinearLayout[] tbtMetrics = new LinearLayout[3];
 
         Card(NativePanels.Panel panel, String stream, String id, int columns, int rows) {
             this.panel = panel;
@@ -159,7 +162,7 @@ final class NativePanelStream {
             int pad = ui.dp(10);
             under.setPadding(pad, pad, pad, pad);
             title = panel.text("", columns >= 2 ? 13 : 11, true);
-            title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            title.setTypeface(Typeface.create(title.getTypeface(), Typeface.BOLD));
             title.setLetterSpacing(.08f);
             title.setGravity(Gravity.CENTER);
             hint = panel.text("", columns >= 2 ? 15 : 12, false);
@@ -242,7 +245,12 @@ final class NativePanelStream {
             mbg.setColor(0xcc0b1015);
             mbg.setCornerRadius(ui.dp(16));
             menu.setBackground(mbg);
-            frame.addView(menu, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+            // Web parity: the camera options sit over the top-left corner (CSS applyStreamMenu),
+            // not centered over the picture.
+            FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            int mm = ui.dp(10);
+            menuLp.setMargins(mm, mm, mm, mm);
+            frame.addView(menu, menuLp);
             menu.setVisibility(View.GONE);
             menu.setClickable(true);
         }
@@ -258,6 +266,10 @@ final class NativePanelStream {
                     hideMenu();
                 });
             }
+            addMenuButton("● Gravações", false, () -> {
+                hideMenu();
+                ui.action("openRecordings");
+            });
             addMenuButton("×", false, this::hideMenu);
         }
 
@@ -321,49 +333,110 @@ final class NativePanelStream {
             }
         }
 
+        /**
+         * The web card, same measures: the arrow over the distance on the left, the street and the
+         * trip (Restante, Tempo, Chegada, each over its name) on the right. "Mínimo" is the web pill:
+         * a small arrow, distance and street on one line, the trip under them.
+         */
         private void buildTurnCard() {
-            tbt = new LinearLayout(ui.context);
-            tbt.setOrientation(LinearLayout.VERTICAL);
-            int pad = ui.dp(10);
-            tbt.setPadding(pad, ui.dp(8), pad, ui.dp(8));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xe60b1015);
-            bg.setCornerRadius(ui.dp(14));
-            tbt.setBackground(bg);
-            LinearLayout top = new LinearLayout(ui.context);
-            top.setGravity(Gravity.CENTER_VERTICAL);
+            tbt = new FrameLayout(ui.context);
+            float u = tbtScale();
+
+            tbtFull = tbtBox(0xeb161e28, 20 * u);
+            ((GradientDrawable) tbtFull.getBackground()).setStroke(Math.max(1, ui.dp(1)), 0x1fffffff);
+            tbtFull.setPadding(ui.dp(20 * u), ui.dp(14 * u), ui.dp(24 * u), ui.dp(14 * u));
+            tbtManeuver = new LinearLayout(ui.context);
+            tbtManeuver.setOrientation(LinearLayout.VERTICAL);
+            tbtManeuver.setGravity(Gravity.CENTER_HORIZONTAL);
             turn = new NativePanelNavigationView.TurnIcon(ui);
-            int icon = ui.dp(columns >= 2 ? 34 : 24);
-            top.addView(turn, new LinearLayout.LayoutParams(icon, icon));
+            tbtManeuver.addView(turn, new LinearLayout.LayoutParams(ui.dp(52 * u), ui.dp(52 * u)));
+            tbtDistance = tbtText(22 * u, true);
+            tbtManeuver.addView(tbtDistance, wrap(0, 4 * u));
+            tbtFull.addView(tbtManeuver);
             LinearLayout words = new LinearLayout(ui.context);
             words.setOrientation(LinearLayout.VERTICAL);
-            tbtDistance = white(columns >= 2 ? 18 : 14, true);
-            tbtStreet = white(columns >= 2 ? 13 : 11, false);
-            words.addView(tbtDistance);
-            words.addView(tbtStreet);
-            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-2, -2);
-            wl.leftMargin = ui.dp(8);
-            top.addView(words, wl);
-            tbt.addView(top);
-            tbtTrip = white(11, false);
-            tbtTrip.setAlpha(.8f);
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
-            tl.topMargin = ui.dp(5);
-            tbt.addView(tbtTrip, tl);
+            tbtStreet = tbtText(26 * u, true);
+            words.addView(tbtStreet, wrap(0, 0));
+            LinearLayout metrics = new LinearLayout(ui.context);
+            String[] names = {"Restante", "Tempo", "Chegada"};
+            for (int i = 0; i < names.length; i++) {
+                LinearLayout metric = new LinearLayout(ui.context);
+                metric.setOrientation(LinearLayout.VERTICAL);
+                metric.addView(tbtText(22 * u, true));
+                TextView name = tbtText(13 * u, false);
+                name.setText(names[i]);
+                name.setTextColor(0xffc7d1db);
+                metric.addView(name);
+                LinearLayout.LayoutParams ml = wrap(0, 0);
+                ml.rightMargin = i < names.length - 1 ? ui.dp(24 * u) : 0;
+                metrics.addView(metric, ml);
+                tbtMetrics[i] = metric;
+            }
+            words.addView(metrics, wrap(0, 8 * u));
+            tbtFull.addView(words, wrap(22 * u, 0));
+            tbt.addView(tbtFull, new FrameLayout.LayoutParams(-2, -2));
+
+            tbtPill = tbtBox(0xd90b1118, 18);
+            tbtPill.setPadding(ui.dp(8), ui.dp(6), ui.dp(12), ui.dp(6));
+            pillTurn = new NativePanelNavigationView.TurnIcon(ui);
+            tbtPill.addView(pillTurn, new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)));
+            LinearLayout lines = new LinearLayout(ui.context);
+            lines.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout first = new LinearLayout(ui.context);
+            first.setGravity(Gravity.CENTER_VERTICAL);
+            pillDistance = tbtText(20, true);
+            pillStreet = tbtText(16, false);
+            first.addView(pillDistance, wrap(0, 0));
+            first.addView(pillStreet, wrap(10, 0));
+            lines.addView(first);
+            pillTrip = tbtText(14, false);
+            pillTrip.setAlpha(.8f);
+            lines.addView(pillTrip, wrap(0, 3));
+            tbtPill.addView(lines, wrap(8, 0));
+            tbt.addView(tbtPill, new FrameLayout.LayoutParams(-2, -2));
+
             frame.addView(tbt, new FrameLayout.LayoutParams(-2, -2));
             tbt.setVisibility(View.GONE);
         }
 
-        private TextView white(float sp, boolean bold) {
+        /** The full card is about 360 wide: on a one column map (1x2) it shrinks to fit. */
+        private float tbtScale() { return columns >= 2 ? 1f : .62f; }
+
+        private LinearLayout tbtBox(int color, float radius) {
+            LinearLayout box = new LinearLayout(ui.context);
+            box.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(color);
+            bg.setCornerRadius(ui.dp(radius));
+            box.setBackground(bg);
+            return box;
+        }
+
+        private LinearLayout.LayoutParams wrap(float left, float top) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.leftMargin = ui.dp(left);
+            lp.topMargin = ui.dp(top);
+            return lp;
+        }
+
+        private TextView tbtText(float size, boolean bold) {
             TextView t = new TextView(ui.context);
-            t.setTextSize(sp);
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size);
             t.setTextColor(0xffffffff);
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             t.setIncludeFontPadding(false);
-            t.setMaxWidth(ui.dp(columns >= 3 ? 260 : columns >= 2 ? 190 : 110));
-            if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            if (bold) t.setTypeface(Typeface.create(t.getTypeface(), Typeface.BOLD));
             return t;
+        }
+
+        private void tbtLine(TextView view, String text) {
+            ui.text(view, text);
+            view.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+
+        private static int textWidth(TextView view) {
+            return (int) Math.ceil(view.getPaint().measureText(view.getText().toString()));
         }
 
         private void syncTurnCard(boolean live) {
@@ -374,21 +447,43 @@ final class NativePanelStream {
             tbt.setVisibility(show ? View.VISIBLE : View.GONE);
             if (!show) {
                 turn.resetAnimation();
+                pillTurn.resetAnimation();
                 return;
             }
             boolean full = "full".equals(mode);
-            turn.update(nav.state);
-            tbtDistance.setText(nav.distance.isEmpty() ? nav.street : nav.distance);
-            tbtStreet.setText(nav.distance.isEmpty() ? "" : nav.street);
-            tbtStreet.setVisibility(full && !tbtStreet.getText().toString().isEmpty() ? View.VISIBLE : View.GONE);
-            StringBuilder trip = new StringBuilder();
-            for (String part : new String[]{nav.remaining, nav.duration, nav.eta}) {
-                if (part == null || part.isEmpty()) continue;
-                if (trip.length() > 0) trip.append("  ·  ");
-                trip.append(part);
+            tbtFull.setVisibility(full ? View.VISIBLE : View.GONE);
+            tbtPill.setVisibility(full ? View.GONE : View.VISIBLE);
+            int width = (frame.getWidth() > 0 ? frame.getWidth() : ui.dp(260 * columns)) - 2 * ui.dp(8);
+            String[] trip = {nav.remaining, nav.duration, nav.eta};
+            if (full) {
+                float u = tbtScale();
+                turn.update(nav.state);
+                tbtLine(tbtDistance, nav.distance);
+                tbtLine(tbtStreet, nav.street);
+                int left = Math.max(ui.dp(52 * u), textWidth(tbtDistance));
+                tbtStreet.setMaxWidth(Math.max(ui.dp(80), width - left - ui.dp(66 * u)));
+                for (int i = 0; i < trip.length; i++) {
+                    TextView value = (TextView) tbtMetrics[i].getChildAt(0);
+                    ui.text(value, trip[i]);
+                    if (i == 2) value.setTextColor(ui.accent());
+                    tbtMetrics[i].setVisibility(trip[i].isEmpty() ? View.GONE : View.VISIBLE);
+                }
+            } else {
+                pillTurn.update(nav.state);
+                tbtLine(pillDistance, nav.distance);
+                tbtLine(pillStreet, nav.street);
+                StringBuilder line = new StringBuilder();
+                for (int i = 0; i < trip.length; i++) {
+                    if (trip[i].isEmpty()) continue;
+                    if (line.length() > 0) line.append("  ·  ");
+                    if (i == 2 && columns >= 2) line.append("chegada ");
+                    line.append(trip[i]);
+                }
+                tbtLine(pillTrip, line.toString());
+                int room = width - ui.dp(66);
+                pillStreet.setMaxWidth(Math.max(ui.dp(40), room - textWidth(pillDistance) - ui.dp(10)));
+                pillTrip.setMaxWidth(Math.max(ui.dp(80), room));
             }
-            tbtTrip.setText(trip);
-            tbtTrip.setVisibility(full && trip.length() > 0 ? View.VISIBLE : View.GONE);
             String pos = tbtPos(ui.host);
             int vertical = pos.charAt(0) == 'b' ? Gravity.BOTTOM : Gravity.TOP;
             int horizontal = pos.charAt(1) == 'c' ? Gravity.CENTER_HORIZONTAL

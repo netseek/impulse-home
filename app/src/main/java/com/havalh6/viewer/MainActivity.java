@@ -13648,6 +13648,11 @@ public class MainActivity extends Activity {
 
     // ── Recordings (CameraRecorder, RecordingPlayer) ─────────────────────────
 
+    /** NativeHome action "openRecordings": the camera's recordings and their settings. */
+    void openRecordings() {
+        NativeRecordingStudio.open(this, this::openRecordingPlayer);
+    }
+
     private void openRecordingPlayer(String id) {
         if (rootLayout == null || recordingPlayer != null) return;
         if (DemoVideo.isId(id) && !DemoVideo.ready(this)) {
