@@ -21,7 +21,9 @@ final class LegacyViewerSettings {
             "climate_popup_wide","tire_display_v1","range_card_style","range_popup_wide",
             "range_source_mode","range_unit","energy_chart_density","energy_chart_span","fog_v2",
             "energy_ev_unit","energy_fuel_basis","energy_fuel_unit","energy_halts",
-            "energy_popup_wide","energy_prices"
+            "energy_popup_wide","energy_prices",
+            // CÂMERA / MAPA: per-widget camera view, stream rate, turn card over the map.
+            "cameraVariants","cameraTapHintSeen","streamFps","mapTbtMode","mapTbtModeSmall","mapTbtPos"
     };
     private LegacyViewerSettings() {}
 

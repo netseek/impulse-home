@@ -13228,6 +13228,7 @@ public class MainActivity extends Activity {
                 if (StreamProtocol.STREAM_CAMERA.equals(stream)) CameraRecorder.get(MainActivity.this).sync();
                 publishImpulseSnapshot();
                 pushStreamStateToPage(stream, state);
+                NativePanelStream.onStreamState(stream);
             }
 
             @Override
@@ -13241,10 +13242,13 @@ public class MainActivity extends Activity {
                 CameraRecorder.get(MainActivity.this).onHubChanged(ready);
                 // CÂMERA / MAPA are offered or greyed out on this ("requer Impulse atualizado").
                 emitUi("impulseHub", uiData("status", status));
+                NativePanelStream.onHubStatus(ready);
             }
         });
         impulseHub.connect();
         CameraRecorder.get(this).setHub(impulseHub);
+        // The native CÂMERA / MAPA cards draw the hub's streams.
+        NativePanelStream.setHub(impulseHub);
     }
 
     /**
@@ -13643,6 +13647,11 @@ public class MainActivity extends Activity {
     };
 
     // ── Recordings (CameraRecorder, RecordingPlayer) ─────────────────────────
+
+    /** NativeHome action "openRecordings": the camera's recordings and their settings. */
+    void openRecordings() {
+        NativeRecordingStudio.open(this, this::openRecordingPlayer);
+    }
 
     private void openRecordingPlayer(String id) {
         if (rootLayout == null || recordingPlayer != null) return;
@@ -15439,6 +15448,7 @@ public class MainActivity extends Activity {
         resumeVehicleChannels();
         activityResumed = true;
         if (home != null) home.resume();
+        NativePanelStream.setWindowActive(true);
         enterImmersiveMode();
         // Back in front: take the popup over again (no-op until the dashboard has revealed).
         if (climateOverlay != null) climateOverlay.hide();
@@ -15467,6 +15477,8 @@ public class MainActivity extends Activity {
         // Freeform on top keeps our window visible. A fullscreen app covering
         // the MMI hides it — that's when we close both slots.
         if (decor != null && decor.getWindowVisibility() == View.VISIBLE) return;
+        // Covered by a fullscreen app: nobody can see a stream widget, so let Impulse stop drawing.
+        NativePanelStream.setWindowActive(false);
         mediaNowPlaying.hide();
         // Covered by a fullscreen app: nobody can see a stream widget, so let Impulse stop drawing.
         setStreamViewsActive(false);
