@@ -73,7 +73,9 @@ empty strip just inside the display edge, above the lower rail). The inset is
 intentional: it leaves Android's outer-edge Back/Home gesture untouched. The
 desktop switcher arrows remain available for precise selection. Deleting the
 desktop on screen moves the index onto a remaining neighbour immediately —
-never a hole — so the page and the rail stay on a live desktop.
+never a hole — so the page and the rail stay on a live desktop. Visited boards
+stay mounted and hide with `visibility: hidden`; a MAPA idle map inherits that,
+so its canvas does not stay on screen after the switch.
 
 ## Freeform popups (emulator)
 
