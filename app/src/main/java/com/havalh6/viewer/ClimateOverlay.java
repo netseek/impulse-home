@@ -271,6 +271,20 @@ final class ClimateOverlay {
         write(FAN, String.valueOf(level));
     }
 
+    /**
+     * The small and large fan at the ends of the level bars: one level down or up. Down stops at 1,
+     * like the bars (off is the power button); up with the climate off only turns it on, at the
+     * level the car kept.
+     */
+    private void onFanStep(int delta) {
+        if (!flag(POWER)) {
+            if (delta > 0) powerOn();
+            return;
+        }
+        int level = Math.round(number(FAN, 0));
+        onFan(Math.max(1, Math.min(FAN_STEPS, level + delta)));
+    }
+
     // ---- drawing ------------------------------------------------------------------------------
 
     /** Design units; everything below is scaled by the display density. */
@@ -299,6 +313,10 @@ final class ClimateOverlay {
     private static final float SEG_W = 36f;
     private static final float SEG_GAP = 6f;
     private static final float FAN_Y = ROW2 + 130f;
+    /** The fan icons' distance in from the temperature zones; each is also a tap target. */
+    private static final float FAN_ICON_INSET = 36f;
+    private static final float FAN_DOWN_X = ZONE_W + FAN_ICON_INSET;
+    private static final float FAN_UP_X = INNER_W - ZONE_W - FAN_ICON_INSET;
 
     private static final int BG = 0xF20E161C;
     private static final int LINE = 0xFF2B3A44;
@@ -468,7 +486,7 @@ final class ClimateOverlay {
             line(c, ZONE_W + 20, ROW3, INNER_W - ZONE_W - 20, ROW3);
 
             // Fan level: the page's small and large fan, 19 and 30 px there.
-            icon(c, icFan, u(ZONE_W + 36), u(FAN_Y), 26, idle);
+            icon(c, icFan, u(FAN_DOWN_X), u(FAN_Y), 26, idle);
             int level = power ? Math.round(number(FAN, 0)) : 0;
             p.setStyle(Paint.Style.FILL);
             for (int i = 0; i < FAN_STEPS; i++) {
@@ -477,7 +495,7 @@ final class ClimateOverlay {
                 r.set(u(x), u(FAN_Y - 7), u(x + SEG_W), u(FAN_Y + 7));
                 c.drawRoundRect(r, u(4), u(4), p);
             }
-            icon(c, icFan, u(INNER_W - ZONE_W - 36), u(FAN_Y), 40, idle);
+            icon(c, icFan, u(FAN_UP_X), u(FAN_Y), 40, idle);
             // Impulse's rapid cooling: icon and text, centred together over the fan bars.
             if (power && flag(MAX_ACTIVE)) {
                 icon(c, icMax, u(INNER_W / 2f - 58), u(FAN_Y - 24), 20, GOOD);
@@ -681,6 +699,10 @@ final class ClimateOverlay {
             if (x >= SEG_X0 - 4f && x <= SEG_X0 + FAN_STEPS * (SEG_W + SEG_GAP)) {
                 int i = (int) ((x - SEG_X0) / (SEG_W + SEG_GAP));
                 onFan(Math.max(1, Math.min(FAN_STEPS, i + 1)));
+            } else if (Math.abs(x - FAN_DOWN_X) <= FAN_ICON_INSET) {
+                onFanStep(-1);
+            } else if (Math.abs(x - FAN_UP_X) <= FAN_ICON_INSET) {
+                onFanStep(1);
             }
             return true;
         }
