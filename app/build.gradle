@@ -7,19 +7,90 @@ plugins {
 def appVersionName = (findProperty("appVersionName") ?: "1.0.2").toString()
 def appVersionCode = (findProperty("appVersionCode") ?: "10002").toString().toInteger()
 
+// One source download for all ABIs, pinned by both commit and archive digest.
+configurations { dracoSource { canBeConsumed = false } }
+def dracoVersion = "554628821c3448319d7d4ae48db170b8c63e1aaf"
+def dracoDir = layout.buildDirectory.dir("draco")
+abstract class PrepareDraco extends DefaultTask {
+    @InputFile @PathSensitive(PathSensitivity.NONE) abstract RegularFileProperty getArchive()
+    @OutputDirectory abstract DirectoryProperty getDestination()
+    @Inject abstract FileSystemOperations getFs()
+    @Inject abstract ArchiveOperations getArchives()
+
+    @TaskAction void extract() {
+        File source = archive.get().asFile
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        source.eachByte(65536) { bytes, count -> digest.update(bytes, 0, count) }
+        if (digest.digest().encodeHex().toString() != "a0805527f2c2f983e409a2b353d115606d30084177252f61241d4d5239213900") {
+            throw new GradleException("Unexpected Draco source digest")
+        }
+        fs.sync {
+            from archives.tarTree(source)
+            into destination
+            include "*/CMakeLists.txt", "*/cmake/**", "*/src/**", "*/LICENSE", "*/AUTHORS"
+        }
+    }
+}
+def prepareDraco = tasks.register("prepareDraco", PrepareDraco) {
+    archive.set(layout.file(configurations.dracoSource.elements.map { it.first().asFile }))
+    destination.set(dracoDir)
+}
+
+// The apps registered at Google (type "Web application") and Dropbox for the cloud copy, and the
+// address of the sign-in page (relay/). This repository is public: the values come from
+// local.properties or the environment, never from a tracked file. Without them the app builds and
+// says the cloud is not set up in this version.
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+def outside = { String prop, String env -> (localProps.getProperty(prop) ?: System.getenv(env) ?: "").trim() }
+
 android {
     namespace "com.havalh6.viewer"
     compileSdk 36
+    ndkVersion "28.2.13676358"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+    }
+
     buildFeatures {
         aidl true
+        buildConfig true
     }
 
     defaultConfig {
         applicationId "com.havalh6.viewer"
+        manifestPlaceholders = [launcherLabel: "Impulse Launcher",
+                                launcherActivity: "com.havalh6.viewer.MainActivity"]
+        buildConfigField "String", "BACKUP_DIRECTORY", '"HavalH6Viewer"'
+        testInstrumentationRunner "com.havalh6.viewer.NativeBenchmark"
         minSdk 23
         targetSdk 28
         versionCode appVersionCode
         versionName appVersionName
+        externalNativeBuild {
+            cmake {
+                arguments "-DDRACO_SOURCE=${dracoDir.get().asFile}/draco-${dracoVersion}"
+                targets "impulse_rim"
+            }
+        }
+        // The cloud copy stays off until its screens are native (the last wave of the 1.0.3 port).
+        buildConfigField "boolean", "CLOUD_SYNC", "false"
+        buildConfigField "String", "CLOUD_RELAY_URL", "\"${outside('cloud.relayUrl', 'CLOUD_RELAY_URL')}\""
+        buildConfigField "String", "DROPBOX_APP_KEY", "\"${outside('dropbox.appKey', 'DROPBOX_APP_KEY')}\""
+        buildConfigField "String", "DROPBOX_APP_SECRET", "\"${outside('dropbox.appSecret', 'DROPBOX_APP_SECRET')}\""
+        // The second Google client, type "TVs and limited input devices": signs in with a short code,
+        // and without the sign-in page. Used where that page is not set up.
+        buildConfigField "String", "DRIVE_TV_CLIENT_ID", "\"${outside('google.drive.clientId', 'DRIVE_TV_CLIENT_ID')}\""
+        buildConfigField "String", "DRIVE_TV_CLIENT_SECRET", "\"${outside('google.drive.clientSecret', 'DRIVE_TV_CLIENT_SECRET')}\""
+        buildConfigField "String", "DRIVE_CLIENT_ID", "\"${outside('drive.clientId', 'DRIVE_CLIENT_ID')}\""
+        buildConfigField "String", "DRIVE_CLIENT_SECRET", "\"${outside('drive.clientSecret', 'DRIVE_CLIENT_SECRET')}\""
     }
 
     // Debug builds use the default ~/.android/debug.keystore that AGP generates.
@@ -37,7 +108,15 @@ android {
         }
     }
 
+    def previewBackupDirectory = '"ImpulseHomePreview"'
     buildTypes {
+        debug {
+            // An opt-in side-by-side install keeps the signed launcher and its data intact.
+            if (project.hasProperty("nativePreview")) {
+                applicationIdSuffix ".nativepreview"
+                buildConfigField "String", "BACKUP_DIRECTORY", previewBackupDirectory
+            }
+        }
         release {
             // Without SIGNING_KEYSTORE_FILE this yields an UNSIGNED apk, on purpose.
             signingConfig signingConfigs.release.storeFile != null ? signingConfigs.release : null
@@ -45,7 +124,30 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
+        if (project.hasProperty("nativeHome")) {
+            nativeHome {
+                initWith release
+                // An explicitly configured distribution key allows pairing with a signed Impulse.
+                signingConfig signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug
+                manifestPlaceholders = [launcherLabel: "Impulse Home Nativo",
+                                        launcherActivity: "com.havalh6.impulsenative.NativeHomeActivity"]
+                buildConfigField "String", "BACKUP_DIRECTORY", '"ImpulseHomeNativo"'
+                matchingFallbacks = ["release"]
+            }
+        }
+        if (project.hasProperty("nativeBenchmark")) {
+            benchmark {
+                initWith release
+                applicationIdSuffix ".nativepreview"
+                buildConfigField "String", "BACKUP_DIRECTORY", previewBackupDirectory
+                signingConfig signingConfigs.debug
+                proguardFile "src/androidTest/benchmark.pro"
+                matchingFallbacks = ["release"]
+            }
+        }
     }
+
+    if (project.hasProperty("nativeBenchmark")) testBuildType "benchmark"
 
     lint {
         // targetSdk 28 is deliberate: the app runs on an Android 9 head unit and
@@ -55,6 +157,9 @@ android {
     }
 
     sourceSets.main.assets.srcDir("$buildDir/generated/viewerAssets")
+    // Dropbox's sign-in is a WebView, which this build does not ship (check-native-apk.py).
+    // It comes back with the cloud copy, once that sign-in no longer needs one.
+    sourceSets.main.java.filter.exclude("**/CloudSignInView.java")
 
     testOptions {
         // TripEngine and friends are pure Java; nothing in the JVM tests may
@@ -70,47 +175,73 @@ android {
     // wide margin, so let AAPT compress them.
 }
 
-def prepareViewerSource = tasks.register("prepareViewerSource", Exec) {
-    workingDir rootProject.projectDir
-    commandLine "node", "scripts/prepare-android-www.mjs"
-    inputs.files(
-        rootProject.file("support.js"),
-        rootProject.file("index.html"),
-        rootProject.file("telemetryClient.js"),
-        rootProject.file("appLauncherClient.js"),
-        rootProject.file("scripts/prepare-android-www.mjs")
-    )
-    inputs.dir(rootProject.file("vendor"))
-    outputs.dir(rootProject.layout.projectDirectory.dir("app/build/generated/viewerSource"))
+// Keep the production package, its data and the benchmark target independent.
+androidComponents {
+    onVariants(selector().withBuildType("nativeHome")) { variant ->
+        variant.applicationId.set("com.havalh6.impulsenative")
+    }
 }
 
+// The native viewer reads binary assets directly. Keep their existing relative paths
+// so both the pinned bundle and an authorized local assets directory work.
+def viewerAssetsRoot = rootProject.file(providers.gradleProperty("viewerAssetsDir").getOrElse("assets"))
+def tyreBodies = layout.buildDirectory.dir("generated/tyreBodies")
 def viewerAssets = tasks.register("syncViewerAssets", Sync) {
-    dependsOn(prepareViewerSource)
-    into(layout.buildDirectory.dir("generated/viewerAssets/www"))
-    from(rootProject.layout.projectDirectory.dir("app/build/generated/viewerSource")) {
-        include "index.html"
-        include "support.js"
-        include "telemetryClient.js"
-        include "appLauncherClient.js"
-        include "vendor/**"
+    into(layout.buildDirectory.dir("generated/viewerAssets/www/assets"))
+    from(viewerAssetsRoot) {
+        exclude "_*/**", "**/_*/**", "**/*.js", "**/*.mjs", "**/*.cjs",
+                "**/*.html", "**/*.wasm", "**/.bundle", "app-splash.mp4",
+                "haval-h6-hev-lite.glb", "haval-h6-gt-lite.glb"
     }
-    from(rootProject.file("assets")) {
-        into "assets"
-        exclude "_backup/**"
-        // Full-texture originals the viewer never fetches — build inputs for
-        // the -lite files (scripts/build-lite-textures.mjs). ~50MB of APK.
-        exclude "_source/**"
-    }
+    // Derived bodies retain the original paths so the loader only reads one GLB.
+    from(tyreBodies) { include "haval-h6-hev-lite.glb", "haval-h6-gt-lite.glb" }
 }
+def dracoNotices = tasks.register("dracoNotices", Sync) {
+    from(prepareDraco.map { it.destination.dir("draco-${dracoVersion}") }) {
+        include "LICENSE", "AUTHORS"
+    }
+    into layout.buildDirectory.dir("generated/viewerAssets/licenses/draco")
+}
+
+// A Filament pick identifies a renderable. A single renderable can contain
+// several lenses, so retain just the lamp triangles for precise selection.
+def lensGeometry = tasks.register("prepareLensGeometry", Exec) {
+    def generator = rootProject.file("scripts/NativeSceneFogAssets.cjs")
+    def output = layout.buildDirectory.dir("generated/viewerAssets/scene-fog")
+    def windOutput = layout.buildDirectory.dir("generated/viewerAssets/scene-wind")
+    def groundOutput = layout.buildDirectory.dir("generated/viewerAssets/scene-ground")
+    def wheelOutput = layout.buildDirectory.dir("generated/viewerAssets/scene-wheels")
+    inputs.files(generator, rootProject.file("scripts/NativeSceneWindAssets.cjs"),
+            rootProject.file("scripts/NativeSceneGroundAssets.cjs"),
+            rootProject.file("scripts/NativeSceneOpeningAssets.cjs"),
+            rootProject.file("scripts/NativeScenePlateAssets.cjs"),
+            rootProject.file("scripts/NativeSceneRimAssets.cjs"),
+            rootProject.file("scripts/NativeSceneTyreAssets.cjs"),
+            rootProject.file("scripts/NativeSceneTyreBody.cjs"),
+            rootProject.file("scripts/NativeSceneCompact.cjs"),
+            rootProject.file("scripts/NativeSceneWheelPrefix.cjs"),
+            rootProject.file("scripts/NativeSceneTyreBands.cjs"),
+            rootProject.file("vendor/draco/draco_decoder.wasm"),
+            rootProject.file("vendor/draco/draco_wasm_wrapper.js"))
+    inputs.files(fileTree(viewerAssetsRoot) { include "haval-h6-*-lite.glb", "wheels/*.glb" })
+    outputs.dirs(output, windOutput, groundOutput, wheelOutput, tyreBodies)
+    onlyIf { viewerAssetsRoot.isDirectory() || outputs.files.any { it.exists() } }
+    commandLine "node", generator, viewerAssetsRoot, output.get().asFile, windOutput.get().asFile,
+            groundOutput.get().asFile, wheelOutput.get().asFile, tyreBodies.get().asFile
+}
+viewerAssets.configure { dependsOn(lensGeometry) }
 
 tasks.configureEach { task ->
-    if (task.name.startsWith("merge") && task.name.endsWith("Assets")) {
-        task.dependsOn(viewerAssets)
+    if (task.name.startsWith("configureCMake") || task.name.startsWith("buildCMake")) {
+        task.dependsOn(prepareDraco)
     }
-    // Gradle 9 may schedule the release lint model before generated WebView
+    if (task.name.startsWith("merge") && task.name.endsWith("Assets")) {
+        task.dependsOn(viewerAssets, lensGeometry, dracoNotices)
+    }
+    // Gradle 9 may schedule the release lint model before generated viewer
     // assets exist; keep the same source-sync edge as normal asset merging.
-    if (task.name == "generateReleaseLintVitalReportModel" || task.name.startsWith("lintVital")) {
-        task.dependsOn(viewerAssets)
+    if (task.name.contains("Lint") || task.name.startsWith("lint")) {
+        task.dependsOn(viewerAssets, lensGeometry, dracoNotices)
     }
 }
 
@@ -119,13 +250,22 @@ tasks.configureEach { task ->
 tasks.register("prepareKotlinBuildScriptModel") {}
 
 dependencies {
-    // GWM hub Reboot binds a Shizuku user service that runs /system/bin/reboot.
-    // The provider merges the binder ContentProvider; the api is the client.
-    implementation "dev.rikka.shizuku:api:13.1.5"
-    implementation "dev.rikka.shizuku:provider:13.1.5"
-    // Shizuku's public methods are annotated with RestrictTo. Compile-only,
-    // so it is not packaged.
+    dracoSource "com.google.draco:source:${dracoVersion}@tar.gz"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
+    // Only the JVM fixture writer opens databases. Android reads the old files in place.
+    testImplementation "org.iq80.leveldb:leveldb:0.12"
+    testImplementation "org.iq80.snappy:snappy:0.5"
+    def filament = "1.56.0"
+    implementation "com.google.android.filament:filament-android:$filament"
+    implementation "com.google.android.filament:gltfio-android:$filament"
+    implementation "com.google.android.filament:filament-utils-android:$filament"
+    // No Shizuku here: reboot, the Bluetooth share, the camera and the AA map all go through
+    // Impulse's hub (ImpulseHubClient), so Impulse is the only app holding Shizuku.
+    // RequiresApi on the scene view. Compile-only, so it is not packaged.
     compileOnly "androidx.annotation:annotation:1.8.2"
     // JVM tests for the pure-Java trip engine (TripEngineTest, TripSignalsTest).
     testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20231013"
+    // Android's SQLite on the JVM, for the trip database only (TripPersistenceTest).
+    testImplementation "org.robolectric:robolectric:4.16"
 }

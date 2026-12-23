@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.database.sqlite.SQLiteException;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -21,16 +22,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
- * Records trips natively, off the WebView.
- *
- * <p>The page cannot do this: when another app takes focus the WebView goes
- * hidden, Chromium stops servicing rAF and clamps timers to 1 Hz (docs/engineering), so
- * a trip recorded there would have holes exactly when the driver is using
- * navigation.
+ * Records trips on a dedicated worker, including when navigation is in front.
  *
  * <p><b>Process-scoped, not activity-scoped.</b> The first version was created
  * and stopped with {@link MainActivity} and fed by the activity's telemetry
@@ -58,14 +54,49 @@ final class TripRecorder implements TripEngine.Listener {
     private static final String IMPULSE_PACKAGE = "br.com.redesurftank.havalshisuku";
     private static final long GPS_MIN_MS = 1_000L;
 
+    /** The selector: 3 is P (index.html CAR_GEAR_PARK). Read only for the camera's trip mode. */
+    static final String KEY_GEAR = "car.basic.gear_status";
+    static final int GEAR_PARK = 3;
+
     private static final Set<String> KEYS = new HashSet<>(Arrays.asList(
             TripEngine.KEY_READY, TripEngine.KEY_SPEED, TripEngine.KEY_ODOMETER,
             TripEngine.KEY_VOLTAGE, TripEngine.KEY_CURRENT, TripEngine.KEY_FUEL_INST,
             TripEngine.KEY_ICE, TripEngine.KEY_FLOW, TripEngine.KEY_FUEL_PCT, TripEngine.KEY_NAV, TripEngine.KEY_SOC,
             RangeLedger.KEY_EV_RANGE,
-            TripSetting.KEY_DRIVE_MODE, TripSetting.KEY_POWER_MODE, TripSetting.KEY_RESERVE, TripSetting.KEY_SOC_TARGET));
+            TripSetting.KEY_DRIVE_MODE, TripSetting.KEY_POWER_MODE, TripSetting.KEY_RESERVE, TripSetting.KEY_SOC_TARGET,
+            KEY_GEAR));
+    /** Newest gear value, -1 before the first. */
+    private static volatile int gear = -1;
+
+    static int gear() {
+        return gear;
+    }
 
     private static TripRecorder instance;
+    /** A trip is open right now (TripEngine opened one and has not closed or discarded it). Read
+     *  by CameraRecorder's "durante as viagens" mode; nothing else depends on it. */
+    private static volatile boolean tripOpen;
+
+    /** How long after the app starts a stick may take to show up. */
+    private static final long STICK_WAIT_MS = 120_000;
+    private final long createdAt = SystemClock.elapsedRealtime();
+    /** In P. Before the car has said which gear, no trip under way stands in. */
+    static boolean inPark() {
+        int g = gear;
+        return g < 0 ? !tripOpen : g == 3;
+    }
+
+    static boolean tripOpen() {
+        return tripOpen;
+    }
+
+    /** The newest GPS fix this recorder received (null before the first). MAPA's idle map reads
+     *  it through MainActivity.getLocationFix; the recorder itself does not depend on it. */
+    private static volatile Location lastFix;
+
+    static Location lastFix() {
+        return lastFix;
+    }
 
     private final Context app;
     private final HandlerThread thread;
@@ -80,18 +111,34 @@ final class TripRecorder implements TripEngine.Listener {
     private long pendingStartMs;
     private long lastCheckpointAt;
     private long lastTickElapsed;
-    private String lastReadyRaw;
     private volatile String liveJson = "";
+    /** The open trip so far, for recordings made during it (TripMedia). Null: none open. */
+    private volatile TripMedia.Trip liveTrip;
     private boolean gpsOn;
 
     private final BroadcastReceiver signals = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (intent == null) return;
-            String key = intent.getStringExtra("key");
-            String value = intent.getStringExtra("value");
-            if (key == null || value == null) return;
+            String key, value;
+            try {
+                key = intent.getStringExtra("key");
+                value = intent.getStringExtra("value");
+            } catch (RuntimeException malformedExtras) {
+                return;
+            }
+            if (!TelemetryBatch.acceptsBroadcast(key, value)) return;
+            // The camera clips' telemetry takes its own, wider set (TelemetryEncoder.SPECS).
+            ClipTelemetry tlm = ClipTelemetry.peek();
+            if (tlm != null) tlm.signal(key, value);
             if (!KEYS.contains(key) && !TripEngine.RAW_KEYS.contains(key)) return;
+            if (KEY_GEAR.equals(key)) {
+                try {
+                    gear = Integer.parseInt(value.trim());
+                } catch (NumberFormatException ignored) {}
+                CameraRecorder.gearChanged();
+                return;
+            }
             onSignal(key, value, now());
         }
     };
@@ -99,10 +146,11 @@ final class TripRecorder implements TripEngine.Listener {
     private final LocationListener gps = new LocationListener() {
         @Override
         public void onLocationChanged(Location loc) {
+            if (loc != null) lastFix = new Location(loc);
+            ClipTelemetry tlm = ClipTelemetry.peek();
+            if (tlm != null) tlm.fix(loc);
             if (engine == null || loc == null) return;
-            engine.onLocation(loc.getLatitude(), loc.getLongitude(),
-                    loc.hasAltitude() ? loc.getAltitude() : Double.NaN,
-                    loc.hasAccuracy() ? loc.getAccuracy() : 30.0, now());
+            recordFix(engine, loc, now(), SystemClock.elapsedRealtimeNanos());
         }
 
         // Abstract on the MMI's Android 9: without these the framework's call
@@ -132,6 +180,8 @@ final class TripRecorder implements TripEngine.Listener {
 
     private TripRecorder(Context appContext) {
         this.app = appContext;
+        // Before the receiver: a clip's telemetry starts with every value heard since launch.
+        ClipTelemetry.get(appContext);
         thread = new HandlerThread("h6-trip");
         thread.start();
         worker = new Handler(thread.getLooper());
@@ -146,26 +196,28 @@ final class TripRecorder implements TripEngine.Listener {
                 maps = new TripMapWorker(app, s);
                 // Catch up on trips closed while offline or recorded before maps existed.
                 maps.sweepSoon(20_000L);
-                String saved = s.loadCheckpoint();
-                if (saved != null) engine.restore(TripState.decode(saved), now());
+                engine.restore(s.loadCheckpoint(), now());
                 // A refuel made while this process was not running is still a refuel.
                 TripStore.Parked parked = s.lastParked();
                 if (parked != null) engine.primeParked(parked.fuelPct, parked.soc, parked.lat, parked.lon, parked.endMs);
             } catch (Throwable t) {
                 Log.w(TAG, "trip store unavailable", t);
             }
-            try {
-                IntentFilter filter = new IntentFilter(ACTION_VEHICLE_EVENT_CHANGED);
-                filter.addAction(ACTION_CAR_DATA_UPDATE);
-                // Delivered on the worker: no hop through the main thread, and
-                // the signal is stamped where it is integrated.
-                app.registerReceiver(signals, filter, null, worker);
-            } catch (Exception e) {
-                Log.w(TAG, "trip telemetry receiver not registered", e);
-            }
             worker.post(tick);
             worker.postDelayed(backupTick, BACKUP_MS);
         });
+
+        // Register before the activity requests its first snapshot. The same
+        // worker runs restoration first, then delivers queued readings in order.
+        try {
+            IntentFilter filter = new IntentFilter(ACTION_VEHICLE_EVENT_CHANGED);
+            filter.addAction(ACTION_CAR_DATA_UPDATE);
+            // Delivered on the worker: no hop through the main thread, and
+            // the signal is stamped where it is integrated.
+            app.registerReceiver(signals, filter, null, worker);
+        } catch (Exception e) {
+            Log.w(TAG, "trip telemetry receiver not registered", e);
+        }
     }
 
     /** trips.db copied to shared storage (PersistBackup) this often, and on persistSoon. */
@@ -197,6 +249,10 @@ final class TripRecorder implements TripEngine.Listener {
         });
     }
 
+    void storageAvailable() {
+        worker.post(() -> PersistBackup.armIfNoTripBackup(app));
+    }
+
     /** FINALIZAR VIAGEM from the page: end the open trip now; keep recording if still READY. */
     void finishTrip() {
         worker.post(() -> {
@@ -206,12 +262,53 @@ final class TripRecorder implements TripEngine.Listener {
             engine.finishNow(t);
             TripSummary live = engine.live(t);
             liveJson = live == null ? "" : TripStore.summaryJson(live);
+            liveTrip = live == null ? null : new TripMedia.Trip(live.startMs, t, live.km);
             persist(t);
         });
     }
 
     String liveJson() {
         return liveJson;
+    }
+
+    /** Saved trips ending at or after {@code fromMs}, oldest first, then the open one if any. */
+    List<TripMedia.Trip> tripSpans(long fromMs) {
+        TripStore s = store;
+        List<TripMedia.Trip> out = s == null ? new ArrayList<>() : s.tripSpans(fromMs);
+        TripMedia.Trip open = liveTrip;
+        if (open != null) out.add(open);
+        return out;
+    }
+
+    /**
+     * The recordings on disk now ({start, end} each): trips.db notes which trips have video and
+     * stamps the ones that lost all of it (TripStore.syncVideo). On the worker, once the store is
+     * open, so a missing store never reads as "every video deleted".
+     */
+    void syncVideo(List<long[]> recordings, boolean stampMissing) {
+        List<long[]> copy = new ArrayList<>(recordings);
+        worker.post(() -> {
+            TripStore s = store;
+            if (s == null) return;
+            try {
+                long from = Long.MAX_VALUE;
+                for (long[] r : copy) from = Math.min(from, r[0]);
+                List<TripMedia.Trip> spans = copy.isEmpty() ? new ArrayList<>() : tripSpans(from);
+                s.syncVideo(TripMedia.videoByTrip(copy, spans), now(), stampMissing);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "video history not saved", e);
+            }
+        });
+    }
+
+    String videoJson(long fromMs) {
+        TripStore s = store;
+        return s == null ? "[]" : s.videoJson(fromMs);
+    }
+
+    /** {@code t} is the trip still being recorded (from {@link #tripSpans}). */
+    boolean isOpen(TripMedia.Trip t) {
+        return t != null && t == liveTrip;
     }
 
     String tripsJson(int offset, int limit) {
@@ -243,6 +340,11 @@ final class TripRecorder implements TripEngine.Listener {
     String monthsJson() {
         TripStore s = store;
         return s == null ? "[]" : s.monthsJson();
+    }
+
+    String speedBinsJson(String fromDay) {
+        TripStore s = store;
+        return s == null ? "[]" : s.speedBinsJson(fromDay);
     }
 
     String totalsJson() {
@@ -286,6 +388,9 @@ final class TripRecorder implements TripEngine.Listener {
     /** {state: idle | running | done | error, ...}; read by the page while it waits. */
     private volatile String exportJson = "{\"state\":\"idle\"}";
     private Thread exportThread;
+    /** The newest finished export's zip and the trips chosen for it; null trips: all of them. */
+    private volatile String exportZip;
+    private volatile java.util.Set<Long> exportOnly;
 
     String exportStatusJson() {
         return exportJson;
@@ -303,6 +408,7 @@ final class TripRecorder implements TripEngine.Listener {
         if (s == null) return exportJson = exportError("unavailable");
         if (only != null && only.isEmpty()) return exportJson = exportError("empty");
         if (!PersistBackup.hasPermission(app)) return exportJson = exportError("permission");
+        TripExportLink.stop();
         exportJson = "{\"state\":\"running\"}";
         exportThread = new Thread(() -> runExport(s, only), "h6-trip-export");
         exportThread.setPriority(Thread.MIN_PRIORITY);
@@ -313,29 +419,18 @@ final class TripRecorder implements TripEngine.Listener {
     private void runExport(TripStore s, java.util.Set<Long> only) {
         long t = now();
         java.io.File dir = new java.io.File(PersistBackup.dir(), TripExport.DIR);
-        String stem = TripExport.fileStem(t);
-        java.io.File json = new java.io.File(dir, stem + ".json");
-        java.io.File csv = new java.io.File(dir, stem + ".csv");
-        java.io.File jsonTmp = new java.io.File(dir, stem + ".json.tmp");
-        java.io.File csvTmp = new java.io.File(dir, stem + ".csv.tmp");
-        java.io.File zip = new java.io.File(dir, stem + ".zip");
-        java.io.File zipTmp = new java.io.File(dir, stem + ".zip.tmp");
-        try {
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("mkdirs " + dir);
+        try (TripExport.Publication files = new TripExport.Publication(dir, t)) {
+            java.io.File json = files.json, csv = files.csv, zip = files.zip;
             TripStore.ExportCount n;
             try (java.io.Writer jw = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
-                         new java.io.FileOutputStream(jsonTmp), java.nio.charset.StandardCharsets.UTF_8), 64 * 1024);
+                         new java.io.FileOutputStream(files.jsonTmp), java.nio.charset.StandardCharsets.UTF_8), 64 * 1024);
                  java.io.Writer cw = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
-                         new java.io.FileOutputStream(csvTmp), java.nio.charset.StandardCharsets.UTF_8))) {
+                         new java.io.FileOutputStream(files.csvTmp), java.nio.charset.StandardCharsets.UTF_8))) {
                 // A BOM, so a spreadsheet opens the place names as UTF-8.
-                cw.write('﻿');
+                cw.write('\ufeff');
                 n = s.exportTrips(jw, cw, t, only);
             }
-            // Renamed only once complete: a half-written export never looks like one.
-            if (!jsonTmp.renameTo(json) || !csvTmp.renameTo(csv)) throw new java.io.IOException("rename");
-            // Both in one zip for ENVIAR POR BLUETOOTH (TripExportProvider).
-            TripExport.zip(zipTmp, json, csv);
-            if (!zipTmp.renameTo(zip)) throw new java.io.IOException("rename zip");
+            files.publish();
             android.media.MediaScannerConnection.scanFile(app,
                     new String[]{json.getAbsolutePath(), csv.getAbsolutePath(), zip.getAbsolutePath()}, null, null);
             JSONObject o = new JSONObject();
@@ -353,13 +448,12 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("stops", n.stops);
             o.put("bytes", json.length() + csv.length());
             o.put("ms", now() - t);
+            exportOnly = only;
+            exportZip = zip.getName();
             exportJson = o.toString();
-            Log.w(TAG, "trips exported: " + exportJson);
+            Log.w(TAG, "trip export complete");
         } catch (Exception e) {
-            Log.w(TAG, "trip export failed", e);
-            jsonTmp.delete();
-            csvTmp.delete();
-            zipTmp.delete();
+            Log.w(TAG, "trip export failed");
             exportJson = exportError("write");
         }
     }
@@ -368,9 +462,11 @@ final class TripRecorder implements TripEngine.Listener {
      * QR CODE: serves the export behind {@code zipName} on the unit's Wi-Fi
      * (TripExportLink) and returns {state: on, ttlMs, links: [{label, url, qr,
      * size}]}, the code as an SVG path in module units; or {state: error,
-     * reason: missing | no-wifi | failed}.
+     * reason: missing | no-wifi | failed}. With {@code video}, an export of
+     * chosen trips also offers each one's camera video as one MP4
+     * (TripExportSite); {@code videoBytes} is about how much that is.
      */
-    String exportLinkJson(String zipName) {
+    String exportLinkJson(String zipName, boolean video) {
         try {
             JSONObject o = new JSONObject();
             java.io.File dir = new java.io.File(PersistBackup.dir(), TripExport.DIR);
@@ -378,7 +474,8 @@ final class TripRecorder implements TripEngine.Listener {
                 return exportError("missing");
             }
             String stem = zipName.substring(0, zipName.length() - 4);
-            List<TripExportLink.Link> links = TripExportLink.start(app, dir, stem);
+            List<TripExportSite.Trip> trips = video ? exportVideos(zipName) : new ArrayList<>();
+            List<TripExportLink.Link> links = TripExportLink.start(app, new TripExportSite(dir, stem, trips));
             if (links.isEmpty()) return exportError("no-wifi");
             org.json.JSONArray arr = new org.json.JSONArray();
             for (TripExportLink.Link l : links) {
@@ -393,10 +490,90 @@ final class TripRecorder implements TripEngine.Listener {
             o.put("state", "on");
             o.put("ttlMs", TripExportLink.TTL_MS);
             o.put("links", arr);
+            long bytes = 0;
+            for (TripExportSite.Trip t : trips) for (TripMp4.Source c : t.clips) bytes += c.file.length();
+            o.put("videoBytes", bytes);
             return o.toString();
         } catch (Exception e) {
-            Log.w(TAG, "export link failed", e);
+            TripExportLink.stop();
+            Log.w(TAG, "export link failed");
             return exportError("failed");
+        }
+    }
+
+    /** The chosen trips of this export that still have video. */
+    private List<TripExportSite.Trip> exportVideos(String zipName) {
+        List<TripExportSite.Trip> out = new ArrayList<>();
+        java.util.Set<Long> starts = zipName.equals(exportZip) ? exportOnly : null;
+        TripStore s = store;
+        if (starts == null || s == null) return out;
+        for (long start : starts) {
+            TripExportSite.Trip t = video(s, start, now());
+            if (t != null) out.add(t);
+        }
+        return out;
+    }
+
+    private TripExportSite.Trip video(TripStore s, long start, long askedAt) {
+        List<TripMp4.Source> clips = new ArrayList<>();
+        for (RecordingGroups.Clip c : CameraRecorder.get(app).tripClips(start, new long[2])) {
+            clips.add(new TripMp4.Source(c.file, c.start));
+        }
+        if (clips.isEmpty()) return null;
+        return new TripExportSite.Trip(start, clips, () -> {
+            java.io.StringWriter json = new java.io.StringWriter();
+            s.exportTrips(json, new java.io.StringWriter(), askedAt, java.util.Collections.singleton(start));
+            return json.toString();
+        });
+    }
+
+    /**
+     * A trip's video for the Drive copy (CloudCopy); null when none is left. {@code askedAt} is the
+     * time its data is stamped with, so the same trip gives the same bytes after a restart.
+     */
+    TripExportSite.Trip tripVideo(long start, long askedAt) throws java.io.IOException {
+        TripStore s = store;
+        // Too early to say "none": the store opens, and the stick shows up, some time after start.
+        boolean in = CameraRecorder.get(app).allRootsIn();
+        if (s == null || !in && SystemClock.elapsedRealtime() - createdAt < STICK_WAIT_MS) throw new java.io.IOException("not ready");
+        TripExportSite.Trip t = video(s, start, askedAt);
+        if (t == null && !in) throw new java.io.IOException("stick is out");
+        return t;
+    }
+
+    /** Every trip as one export (EXPORTAR's .json), for the trip viewer on the stick (UsbTripSite). */
+    void exportAll(java.io.Writer json) throws java.io.IOException {
+        TripStore s = store;
+        if (s == null) throw new java.io.IOException("not ready");
+        // The CSV half of the export is not wanted here.
+        s.exportTrips(json, new java.io.Writer() {
+            @Override
+            public void write(char[] buf, int off, int len) {}
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        }, now(), null);
+    }
+
+    /** ENVIAR: of these trips, the ones with video go to the driver's cloud (CloudCopy.send). */
+    String sendToCloud(java.util.Set<Long> chosen) {
+        List<Long> starts = new ArrayList<>();
+        for (long start : chosen) {
+            if (!CameraRecorder.get(app).tripClips(start, new long[2]).isEmpty()) starts.add(start);
+        }
+        return CloudCopy.get(app).send(starts);
+    }
+
+    /** {on, sending: file name or "", percent, done: files delivered whole}, for the dialog with the code. */
+    String exportLinkStatusJson() {
+        Object[] v = TripExportLink.status();
+        try {
+            return new JSONObject().put("on", v[0]).put("sending", v[1]).put("percent", v[2]).put("done", v[3]).toString();
+        } catch (org.json.JSONException e) {
+            return "{}";
         }
     }
 
@@ -416,11 +593,12 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripOpened(long startMs) {
+        tripOpen = true;
         synchronized (pending) {
             pending.clear();
             pendingStartMs = startMs;
         }
-        Log.w(TAG, "trip opened " + startMs);
+        Log.w(TAG, "trip opened");
     }
 
     @Override
@@ -439,18 +617,45 @@ final class TripRecorder implements TripEngine.Listener {
 
     @Override
     public void onTripClosed(TripSummary summary) {
+        tripOpen = false;
         TripStore s = store;
         if (s == null) return;
-        flushPoints();
-        s.insertTrip(summary);
-        s.saveRoute(summary.startMs, TripStore.ROUTE_POINTS);
-        s.clearCheckpoint();
+        closeBatch(s, summary, pending, task -> worker.postDelayed(task, CHECKPOINT_MS), () -> tripSaved(summary));
+    }
+
+    static void closeBatch(TripStore s, TripSummary summary, List<TripPoint> pending,
+                           Consumer<Runnable> retry, Runnable saved) {
+        if (flushPoints(s, summary.startMs, pending) && saveSummary(s, summary)) {
+            assert pending.isEmpty() : "closing with unsaved points";
+            saved.run();
+            return;
+        }
+        // The live buffer belongs to the next trip as soon as we return.
+        // If only the summary failed, the retry has no points to reinsert.
+        List<TripPoint> remaining;
+        synchronized (pending) {
+            remaining = new ArrayList<>(pending);
+            pending.clear();
+        }
+        retry.accept(() -> closeBatch(s, summary, remaining, retry, saved));
+    }
+
+    private static boolean saveSummary(TripStore store, TripSummary summary) {
+        try {
+            store.insertTrip(summary);
+            return true;
+        } catch (SQLiteException failure) {
+            Log.w(TAG, "keeping trip summary for retry", failure);
+            return false;
+        }
+    }
+
+    private void tripSaved(TripSummary summary) {
         TripMapWorker m = maps;
         if (m != null) m.sweepSoon(5_000L);
-        Log.w(TAG, String.format(Locale.US,
-                "trip closed %d: %.1f km (int %.2f, odo jumps %d) fuel %.2f L out %.2f kWh in %.2f kWh ev %.0f%% raw=%s",
-                summary.startMs, summary.km, summary.kmIntegrated, summary.odoJumps, summary.fuelL,
-                summary.kwhOut, summary.kwhIn, summary.evShare() * 100, summary.rawLast));
+        // The USB stick's trip viewer lists the new trip (UsbTripSite).
+        if (CameraRecorder.get(app).usbDir() != null) UsbTripSite.soon(app);
+        Log.w(TAG, "trip closed");
     }
 
     @Override
@@ -460,8 +665,6 @@ final class TripRecorder implements TripEngine.Listener {
         s.insertStop(startMs, stop);
         RangeLedger l = ledger;
         if (l != null && TripStop.CHARGE.equals(stop.kind)) l.onCharge();
-        Log.w(TAG, String.format(Locale.US, "trip stop %d: %s %.0f%% -> %.0f%% (%.1f)",
-                startMs, stop.kind, stop.before, stop.after, stop.amount));
     }
 
     @Override
@@ -469,21 +672,18 @@ final class TripRecorder implements TripEngine.Listener {
         TripStore s = store;
         if (s == null) return;
         s.insertSetting(startMs, setting);
-        Log.w(TAG, String.format(Locale.US, "trip setting %d: %s at %.2f km",
-                startMs, setting.label(), setting.km));
     }
 
     @Override
     public void onTripDiscarded(long startMs) {
+        tripOpen = false;
         TripStore s = store;
         synchronized (pending) {
             pending.clear();
         }
         if (s == null) return;
-        s.deletePoints(startMs);
-        s.deleteSettings(startMs);
-        s.clearCheckpoint();
-        Log.w(TAG, "trip discarded " + startMs);
+        s.discardTrip(startMs);
+        Log.w(TAG, "trip discarded");
     }
 
     // ── internals (worker thread) ──────────────────────────────────────────
@@ -495,11 +695,6 @@ final class TripRecorder implements TripEngine.Listener {
         if (TripEngine.KEY_NAV.equals(key)) {
             onNavigation(value, t);
             return;
-        }
-        if (TripEngine.KEY_READY.equals(key) && !value.equals(lastReadyRaw)) {
-            // The car publishes more than 0 / 1; the raw values are what a drive log needs.
-            lastReadyRaw = value;
-            Log.w(TAG, "ready " + value);
         }
         boolean wasOpen = engine.isOpen();
         engine.onSignal(key, value, t);
@@ -540,6 +735,7 @@ final class TripRecorder implements TripEngine.Listener {
         engine.tick(t);
         TripSummary live = engine.live(t);
         liveJson = live == null ? "" : TripStore.summaryJson(live);
+        liveTrip = live == null ? null : new TripMedia.Trip(live.startMs, t, live.km);
         RangeLedger l = ledger;
         if (l != null) {
             // Its own guard: a failure here must never stop a trip being recorded.
@@ -550,6 +746,9 @@ final class TripRecorder implements TripEngine.Listener {
                 Log.w(TAG, "range ledger tick failed", e);
             }
         }
+        // The engine's own word, every tick: after a restart a restored trip never re-sent
+        // onTripOpened, so the camera's trip mode stayed off until the next trip.
+        tripOpen = engine.isOpen();
         setGps(engine.isOpen());
         if (engine.isOpen() && t - lastCheckpointAt >= CHECKPOINT_MS) persist(t);
     }
@@ -588,18 +787,34 @@ final class TripRecorder implements TripEngine.Listener {
     private void flushPoints() {
         TripStore s = store;
         if (s == null) return;
+        flushPoints(s, pendingStartMs, pending);
+    }
+
+    static boolean flushPoints(TripStore s, long startMs, List<TripPoint> pending) {
         List<TripPoint> batch;
-        long startMs;
         synchronized (pending) {
-            if (pending.isEmpty()) return;
+            if (pending.isEmpty()) return true;
             batch = new ArrayList<>(pending);
-            startMs = pendingStartMs;
         }
         // Saved before it leaves the buffer, so a live read always finds it in one or the other.
-        s.appendPoints(startMs, batch);
+        try {
+            if (!s.appendPoints(startMs, batch)) return false;
+        } catch (SQLiteException failure) {
+            Log.w(TAG, "keeping point batch for retry", failure);
+            return false;
+        }
         synchronized (pending) {
             pending.subList(0, Math.min(batch.size(), pending.size())).clear();
         }
+        return true;
+    }
+
+    static void recordFix(TripEngine engine, Location loc, long now, long elapsedNanos) {
+        long captured = loc.getElapsedRealtimeNanos();
+        if (captured <= 0 || captured > elapsedNanos) return;
+        engine.onLocation(loc.getLatitude(), loc.getLongitude(),
+                loc.hasAltitude() ? loc.getAltitude() : Double.NaN,
+                loc.hasAccuracy() ? loc.getAccuracy() : 30.0, now, elapsedNanos - captured);
     }
 
     private void setGps(boolean on) {
@@ -619,7 +834,7 @@ final class TripRecorder implements TripEngine.Listener {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_MIN_MS, 0f, gps, thread.getLooper());
             gpsOn = true;
         } catch (SecurityException | IllegalArgumentException e) {
-            Log.w(TAG, "GPS updates unavailable: " + e.getMessage());
+            Log.w(TAG, "GPS updates unavailable");
         }
     }
 

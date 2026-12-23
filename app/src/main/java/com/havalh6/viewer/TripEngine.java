@@ -124,9 +124,19 @@ final class TripEngine {
 
     private final Listener listener;
     private TripState st = new TripState();
+    // Not checkpointed: after a restart the pattern is read afresh.
+    private final RoadClassifier roadClassifier = new RoadClassifier();
+
+    // IDLE and INTERRUPTED await a fresh READY reading. OFF and PARKED have heard READY=0.
+    private enum State {
+        IDLE, OFF, DRIVING, PARKED, INTERRUPTED;
+
+        boolean off() { return this == OFF || this == PARKED; }
+    }
+    private enum Event { READY_ON, READY_OFF, TICK, SLEEP, RESTORE, FINISH }
+    private State state = State.IDLE;
 
     // Latest values. Not checkpointed: Impulse replays them after a restart.
-    private Boolean ready;
     private double kmh = Double.NaN;
     private double volt = Double.NaN;
     private double amp = Double.NaN;
@@ -137,6 +147,7 @@ final class TripEngine {
     // TripRecorder re-primes them from the last stored trip after a restart (primeParked).
     private double parkedFuelPct = Double.NaN;
     private double parkedSoc = Double.NaN;
+    private boolean awaitingParkedSoc;
     private double parkedLat = Double.NaN;
     private double parkedLon = Double.NaN;
     private long parkedAt;
@@ -178,7 +189,7 @@ final class TripEngine {
     }
 
     boolean isOpen() {
-        return st.open;
+        return state == State.DRIVING || state == State.PARKED || state == State.INTERRUPTED;
     }
 
     void onSignal(String key, String raw, long t) {
@@ -186,7 +197,7 @@ final class TripEngine {
         advance(t);
         if (RAW_KEYS.contains(key)) {
             latestRaw.put(key, raw);
-            if (st.open) {
+            if (isOpen()) {
                 if (!st.rawFirst.containsKey(key)) st.rawFirst.put(key, raw);
                 st.rawLast.put(key, raw);
             }
@@ -194,7 +205,7 @@ final class TripEngine {
         switch (key) {
             case KEY_READY: {
                 Boolean on = TripSignals.parseReady(raw);
-                if (on != null) setReady(on, t);
+                if (on != null) transition(on ? Event.READY_ON : Event.READY_OFF, t, null);
                 break;
             }
             case KEY_SPEED: {
@@ -237,7 +248,7 @@ final class TripEngine {
                 double v = TripSignals.parseNumber(raw);
                 if (TripSignals.inRange(v, 0, 100)) {
                     fuelPct = v;
-                    if (st.open) {
+                    if (isOpen()) {
                         if (Double.isNaN(st.fuelPctStart)) st.fuelPctStart = v;
                         st.fuelPctEnd = v;
                     }
@@ -256,8 +267,16 @@ final class TripEngine {
             case KEY_SOC: {
                 double v = TripSignals.parseNumber(raw);
                 if (TripSignals.inRange(v, 0, 100)) {
+                    // The startup snapshot publishes READY, speed, then SOC.
+                    // Only the first stationary reading may describe the previous stop.
+                    if (awaitingParkedSoc && !Double.isNaN(parkedSoc)
+                            && state == State.DRIVING && kmh == 0
+                            && st.maxKmh == 0 && resumedAt > 0 && t - resumedAt <= LEVEL_SETTLE_MS) {
+                        openCandidate(false, parkedSoc, v, parkedAt, parkedLat, parkedLon, t, CHARGE_MIN_PCT);
+                    }
+                    awaitingParkedSoc = false;
                     soc = v;
-                    if (st.open) {
+                    if (isOpen()) {
                         if (Double.isNaN(st.socStart)) st.socStart = v;
                         st.socEnd = v;
                     }
@@ -271,14 +290,22 @@ final class TripEngine {
     }
 
     void onLocation(double latitude, double longitude, double altitude, double accuracyM, long t) {
+        onLocation(latitude, longitude, altitude, accuracyM, t, 0);
+    }
+
+    /** {@code ageNanos}: how long before {@code t} the fix was taken; a callback can be delivered late. */
+    void onLocation(double latitude, double longitude, double altitude, double accuracyM,
+                    long t, long ageNanos) {
+        // Vehicle signals are integrated at receipt. Only the fix predates this callback.
         advance(t);
+        if (ageNanos < 0 || ageNanos > FIX_FRESH_MS * 1_000_000L) return;
         if (Double.isNaN(latitude) || Double.isNaN(longitude)) return;
         if (!(accuracyM <= FIX_MAX_ACCURACY_M)) return;
         lat = latitude;
         lon = longitude;
         alt = altitude;
-        fixT = t;
-        if (!st.open) return;
+        fixT = t - (ageNanos + 999_999L) / 1_000_000L;
+        if (!isOpen()) return;
         if (Double.isNaN(st.startLat)) {
             st.startLat = latitude;
             st.startLon = longitude;
@@ -307,7 +334,7 @@ final class TripEngine {
      */
     void onNavigation(boolean active, double remainingM, double remainingS, boolean destinationTurn, long t) {
         advance(t);
-        if (!st.open) return;
+        if (!isOpen()) return;
         if (active) {
             if (!st.guided) {
                 if (!(remainingM > 0)) return;  // wait for the first figure
@@ -345,7 +372,10 @@ final class TripEngine {
      */
     void primeParked(double fuelPctAtEnd, double socAtEnd, double atLat, double atLon, long at) {
         if (Double.isNaN(parkedFuelPct)) parkedFuelPct = fuelPctAtEnd;
-        if (Double.isNaN(parkedSoc)) parkedSoc = socAtEnd;
+        if (Double.isNaN(parkedSoc)) {
+            parkedSoc = socAtEnd;
+            awaitingParkedSoc = state == State.IDLE && Double.isNaN(soc) && !Double.isNaN(socAtEnd);
+        }
         if (Double.isNaN(parkedLat)) {
             parkedLat = atLat;
             parkedLon = atLon;
@@ -354,6 +384,7 @@ final class TripEngine {
     }
 
     private void park(long t) {
+        awaitingParkedSoc = false;
         flushCandidates();
         // A level not read yet this session keeps what primeParked supplied.
         if (!Double.isNaN(fuelPct)) parkedFuelPct = fuelPct;
@@ -395,9 +426,9 @@ final class TripEngine {
             return;
         }
         double parked = fuel ? parkedFuelPct : parkedSoc;
-        // Electric battery charging never occurs while driving (ready == true).
+        // Electric battery charging never occurs while READY is on.
         // Only fuel float gauges require settle time after setting off.
-        boolean duringStop = !Boolean.TRUE.equals(ready) || (fuel && resumedAt > 0 && t - resumedAt <= LEVEL_SETTLE_MS);
+        boolean duringStop = state != State.DRIVING || (fuel && resumedAt > 0 && t - resumedAt <= LEVEL_SETTLE_MS);
         // Only return when the parked arm really owns the reading: the settle window after
         // setting off is also duringStop, and with no READY-off baseline there is nothing
         // for it to compare against -- a fill that early must still reach the in-trip arm.
@@ -451,10 +482,11 @@ final class TripEngine {
 
     /** Once the gauges have had time to settle after setting off, the stop is final. */
     private void settleStops(long t) {
-        if (resumedAt == 0 || !Boolean.TRUE.equals(ready) || t - resumedAt <= LEVEL_SETTLE_MS) return;
+        if (resumedAt == 0 || state != State.DRIVING || t - resumedAt <= LEVEL_SETTLE_MS) return;
         flushCandidates();
         parkedFuelPct = Double.NaN;
         parkedSoc = Double.NaN;
+        awaitingParkedSoc = false;
         resumedAt = 0;
     }
 
@@ -476,7 +508,7 @@ final class TripEngine {
 
     /** To the open trip, or held for the next one when the car is parked between trips. */
     private void emitStop(TripStop stop) {
-        if (st.open) {
+        if (isOpen()) {
             listener.onStop(st.startMs, stop);
         } else {
             boolean merged = false;
@@ -498,18 +530,16 @@ final class TripEngine {
     void tick(long t) {
         advance(t);
         settleStops(t);
-        if (!st.open) return;
+        if (!isOpen()) return;
         if (settingAt != null && t - settingMovedAt >= SETTING_SETTLE_MS) flushSetting();
-        if (!Boolean.TRUE.equals(ready)) {
-            if (st.readyOffAt > 0 && t - st.readyOffAt >= MERGE_GAP_MS && !guidingNow(t)) close(st.readyOffAt);
-            return;
-        }
+        transition(Event.TICK, t, null);
+        if (state != State.DRIVING) return;
         boolean moving = !Double.isNaN(kmh) && kmh >= MOVING_KMH;
         trackStanding(t, moving);
         long interval = moving ? POINT_MOVING_MS : POINT_STOPPED_MS;
         if (st.lastPointT == 0 || t - st.lastPointT >= interval) {
             st.lastPointT = t;
-            boolean fresh = fixT > 0 && t - fixT <= FIX_FRESH_MS;
+            boolean fresh = freshFix(t, FIX_FRESH_MS);
             double kw = !Double.isNaN(volt) && !Double.isNaN(amp) ? volt * amp / 1000.0 : Double.NaN;
             listener.onPoint(st.startMs, new TripPoint(t,
                     fresh ? lat : Double.NaN, fresh ? lon : Double.NaN, fresh ? alt : Double.NaN,
@@ -527,15 +557,7 @@ final class TripEngine {
      * correction while driving must keep the trip (clockJumpsAreNotIntegrated).
      */
     void closeInterrupted(long t) {
-        if (!st.open) return;
-        ready = null;
-        if (guidingNow(t)) {
-            // Still guiding: the trip stays open, with the car treated as off since
-            // its data stopped, so the usual rule ends it once guidance does.
-            if (st.readyOffAt == 0) st.readyOffAt = st.lastT;
-            return;
-        }
-        close(st.readyOffAt > 0 ? st.readyOffAt : st.lastT);
+        transition(Event.SLEEP, t, null);
     }
 
     /**
@@ -546,7 +568,7 @@ final class TripEngine {
      * GUIDANCE_HOLD_MAX_MS is a lost session and holds nothing.
      */
     private boolean guidingNow(long t) {
-        return st.open && st.guided && st.guideEndT == 0
+        return isOpen() && st.guided && st.guideEndT == 0
                 && !(st.lastRemainingM <= 2 * ARRIVAL_M)
                 && t - st.lastNavT < GUIDANCE_HOLD_MAX_MS;
     }
@@ -559,18 +581,17 @@ final class TripEngine {
      */
     void finishNow(long t) {
         advance(t);
-        if (!st.open) return;
-        close(st.readyOffAt > 0 ? st.readyOffAt : t);
-        if (Boolean.TRUE.equals(ready)) open(t);
+        transition(Event.FINISH, t, null);
     }
 
     /** The open trip as of {@code t}, or null. */
     TripSummary live(long t) {
         advance(t);
-        return st.open ? new TripSummary(st, t, liveKm()) : null;
+        return isOpen() ? new TripSummary(st, t, liveKm()) : null;
     }
 
     String checkpoint() {
+        assert isOpen() == st.open;
         return st.encode();
     }
 
@@ -581,39 +602,81 @@ final class TripEngine {
      */
     void restore(TripState saved, long now) {
         if (saved == null || !saved.open) return;
-        st = saved;
-        ready = null;
-        settingAt = null;
-        if (st.readyOffAt == 0) st.readyOffAt = st.lastT;
-        if (now - st.readyOffAt >= MERGE_GAP_MS && !guidingNow(now)) close(st.readyOffAt);
+        transition(Event.RESTORE, now, saved);
     }
 
-    private void setReady(boolean on, long t) {
-        Boolean was = ready;
-        ready = on;
-        if (on) {
-            if (!st.open) {
-                open(t);
-            } else if (st.readyOffAt > 0) {
-                if (t - st.readyOffAt < MERGE_GAP_MS || guidingNow(t)) {
+    private boolean stopExpired(long t) {
+        return t - st.readyOffAt >= MERGE_GAP_MS && !guidingNow(t);
+    }
+
+    private void transition(Event event, long t, TripState saved) {
+        assert isOpen() == st.open : "checkpoint disagrees with trip";
+        assert (event == Event.RESTORE) == (saved != null);
+        State before = state;
+        long offAt = st.readyOffAt;
+        switch (event) {
+            case READY_ON: {
+                long resumed = resumedAt;
+                TripState previous = st;
+                boolean resume = isOpen() && (offAt <= 0 || !stopExpired(t));
+                if (resume) {
                     st.readyOffAt = 0;
+                    state = State.DRIVING;
                 } else {
-                    close(st.readyOffAt);
+                    if (isOpen()) close(offAt);
                     open(t);
                 }
+                if (before != State.DRIVING) resumedAt = t;
+                assert state == State.DRIVING && (st == previous) == resume;
+                assert before != State.DRIVING || resume && resumedAt == resumed : "replayed READY";
+                break;
             }
-            // Only a real transition starts the settle window: Impulse replays READY=1 while driving.
-            if (!Boolean.TRUE.equals(was)) resumedAt = t;
-        } else {
-            if (st.open && st.readyOffAt == 0) st.readyOffAt = t;
-            // A replayed READY=0 while already parked must not re-take the parked levels:
-            // the gauge may already read the refilled tank.
-            if (!Boolean.FALSE.equals(was)) park(t);
+            case READY_OFF: {
+                long parked = parkedAt;
+                state = isOpen() ? State.PARKED : State.OFF;
+                if (isOpen() && offAt == 0) st.readyOffAt = t;
+                // Sampling the gauges again here could hide a refill.
+                if (!before.off()) park(t);
+                assert !before.off() || parkedAt == parked && (offAt == 0 || st.readyOffAt == offAt);
+                break;
+            }
+            case TICK:
+                if (state != State.DRIVING && offAt > 0 && stopExpired(t)) close(offAt);
+                break;
+            case SLEEP:
+                if (!isOpen()) break;
+                state = State.INTERRUPTED;
+                if (!guidingNow(t)) close(offAt > 0 ? offAt : st.lastT);
+                else if (offAt == 0) st.readyOffAt = st.lastT;
+                break;
+            case RESTORE:
+                assert !isOpen() : "restore would replace an active trip";
+                st = saved;
+                state = State.INTERRUPTED;
+                settingAt = null;
+                if (st.readyOffAt == 0) st.readyOffAt = st.lastT;
+                if (stopExpired(t)) close(st.readyOffAt);
+                break;
+            case FINISH:
+                if (!isOpen()) break;
+                close(offAt > 0 ? offAt : t);
+                if (before == State.DRIVING) open(t);
+                break;
         }
+        assert isOpen() == st.open;
+        assert state != State.DRIVING || st.readyOffAt == 0;
+    }
+
+    /** A fix from after {@code t} (the clock went back) is as useless as an old one. */
+    private boolean freshFix(long t, long limit) {
+        return fixT > 0 && t >= fixT && t - fixT <= limit;
     }
 
     private void open(long t) {
+        assert !isOpen();
+        state = State.DRIVING;
         st = new TripState();
+        roadClassifier.reset();
         st.open = true;
         st.startMs = t;
         st.lastT = t;
@@ -629,7 +692,7 @@ final class TripEngine {
         st.socEnd = soc;
         st.rawFirst.putAll(latestRaw);
         st.rawLast.putAll(latestRaw);
-        if (fixT > 0 && t - fixT <= 30_000L) {
+        if (freshFix(t, 30_000L)) {
             st.startLat = lat;
             st.startLon = lon;
             st.endLat = lat;
@@ -652,6 +715,7 @@ final class TripEngine {
     }
 
     private void close(long endT) {
+        assert isOpen();
         // A level read while parked at the end of this trip belongs to this trip.
         flushCandidates();
         flushSetting();
@@ -661,11 +725,13 @@ final class TripEngine {
             st.guideEndT = endT;
             st.guideEndKm = finalKm();
         }
+        state = state.off() ? State.OFF : State.IDLE;
         st.open = false;
         TripSummary summary = new TripSummary(st, endT, finalKm());
         long startMs = st.startMs;
         st = new TripState();
         if (summary.km < MIN_TRIP_KM && summary.driveMs < MIN_TRIP_DRIVE_MS) {
+            assert !(summary.km >= MIN_TRIP_KM || summary.driveMs >= MIN_TRIP_DRIVE_MS);
             listener.onTripDiscarded(startMs);
         } else {
             listener.onTripClosed(summary);
@@ -673,7 +739,7 @@ final class TripEngine {
     }
 
     private void advance(long t) {
-        if (!st.open) return;
+        if (!isOpen()) return;
         long dt = t - st.lastT;
         if (dt <= 0) {
             if (dt < 0) st.lastT = t;  // the clock went back: rebase, integrate nothing
@@ -681,12 +747,15 @@ final class TripEngine {
         }
         st.lastT = t;
         if (dt > MAX_STEP_MS) return;
-        if (!Boolean.TRUE.equals(ready)) return;
+        if (state != State.DRIVING) return;
         double hours = dt / 3_600_000.0;
+        double km = 0;
+        double fuel = 0;
+        boolean moving = false;
         if (!Double.isNaN(kmh)) {
-            double km = kmh * hours;
+            km = kmh * hours;
             st.distInt += km;
-            boolean moving = kmh >= MOVING_KMH;
+            moving = kmh >= MOVING_KMH;
             if (moving) st.driveMs += dt; else st.idleMs += dt;
             if (moving && Boolean.FALSE.equals(ice)) {
                 st.evKm += km;
@@ -694,17 +763,31 @@ final class TripEngine {
             } else if (moving && Boolean.TRUE.equals(ice)) {
                 st.iceKm += km;
             }
-            if (fuelMode == TripSignals.FUEL_RUNNING && fuelRate > 0) st.fuelL += fuelRate / 100.0 * km;
+            if (fuelMode == TripSignals.FUEL_RUNNING && fuelRate > 0) fuel += fuelRate / 100.0 * km;
         }
-        if (fuelMode == TripSignals.FUEL_IDLE && fuelRate > 0) st.fuelL += fuelRate * hours;
-        if (!Double.isNaN(volt) && !Double.isNaN(amp)) {
-            double kwh = volt * amp / 1000.0 * hours;
-            if (kwh >= 0) st.kwhOut += kwh; else st.kwhIn -= kwh;
-        }
+        if (fuelMode == TripSignals.FUEL_IDLE && fuelRate > 0) fuel += fuelRate * hours;
+        st.fuelL += fuel;
+        double kwh = !Double.isNaN(volt) && !Double.isNaN(amp) ? volt * amp / 1000.0 * hours : 0;
+        if (kwh >= 0) st.kwhOut += kwh; else st.kwhIn -= kwh;
+        if (Double.isNaN(kmh)) return;
+        boolean onRoad = roadClassifier.advance(kmh, dt);
+        st.roadNow = !moving ? "" : onRoad ? "road" : "city";
+        if (!moving) return;
+        addTo(onRoad ? st.road : st.city, km, dt, fuel, kwh);
+        addTo(st.speedBins[TripBucket.binOf(kmh)], km, dt, fuel, kwh);
+    }
+
+    private void addTo(TripBucket b, double km, long dt, double fuel, double kwh) {
+        b.km += km;
+        b.ms += dt;
+        b.fuelL += fuel;
+        if (kwh >= 0) b.kwhOut += kwh; else b.kwhIn -= kwh;
+        if (Boolean.FALSE.equals(ice)) b.evKm += km;
+        else if (Boolean.TRUE.equals(ice)) b.iceKm += km;
     }
 
     private void onSpeed(double v, long t) {
-        if (st.open && Boolean.TRUE.equals(ready)) {
+        if (state == State.DRIVING) {
             if (v > st.maxKmh) st.maxKmh = v;
             if (v > STOP_ARMED_ABOVE_KMH) {
                 st.wasMoving = true;
@@ -757,7 +840,7 @@ final class TripEngine {
      */
     private void onOdometer(double v, long t) {
         odo = v;
-        if (!st.open) return;
+        if (!isOpen()) return;
         if (Double.isNaN(st.odoLast)) {
             st.odoStart = v;
             st.odoLast = v;
@@ -770,7 +853,7 @@ final class TripEngine {
         double delta = v - st.odoLast;
         long dt = st.lastOdoT > 0 ? Math.max(0, t - st.lastOdoT) : 0;
         double plausible = ODOMETER_SLACK_KM + ODOMETER_MAX_KMH * dt / 3_600_000.0;
-        if (delta > 0 && delta <= plausible && !Boolean.FALSE.equals(ready)) {
+        if (delta > 0 && delta <= plausible && !state.off()) {
             st.odoKm += delta;
         } else {
             st.odoJumps++;
@@ -791,7 +874,7 @@ final class TripEngine {
             case TripSetting.KEY_RESERVE: reserve = v; break;
             default: socTarget = v; break;
         }
-        if (!st.open) return;
+        if (!isOpen()) return;
         // The burst's first moment owns the totals; later moves only update the values.
         if (settingAt == null) {
             settingAt = snapshotSetting(t, liveKm(), st.kwhOut, st.kwhIn, st.fuelL, st.evKm, st.driveMs, st.idleMs);
@@ -812,7 +895,7 @@ final class TripEngine {
     private void flushSetting() {
         TripSetting at = settingAt;
         settingAt = null;
-        if (at == null || !st.open) return;
+        if (at == null || !isOpen()) return;
         String sig = TripSetting.signature(driveMode, powerMode, reserve, socTarget);
         if (sig.equals(st.settingsSig)) return;
         st.settingsSig = sig;

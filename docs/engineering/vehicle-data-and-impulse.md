@@ -65,8 +65,9 @@ Impulse is the sibling repo `haval-app-tool-multimidia`
 for which car keys are actually readable, so reach for it before concluding a
 signal does not exist — this one was written off as missing more than once.
 
-**Better than reading the bridge: ask the car.** Impulse replays its whole cache
-on request, so the definitive list of ~170 live keys is one command away:
+Impulse replays its cache on request. Debug builds now show only short
+numeric door, window and speed values in `CarSignal`. The historical
+capture covered about 170 keys.
 
 ```bash
 adb shell am broadcast -a com.haval.vehicle.REQUEST_SNAPSHOT -p br.com.redesurftank.havalshisuku --es requester probe
@@ -217,13 +218,8 @@ only a live stream works. And keys arriving at the viewer WITHOUT a matching
 The card has two halves and they arrive by different routes. **TBT is fine and
 was never the problem** — `app.androidauto.session` and
 `app.navigation.directions` are Impulse keys on the same `EVENT_CHANGED` bus as
-everything else, and both land. Verified on the car 2026-09-11 with a snapshot
-request:
-
-```
-H6Viewer: CarSignal ... key=app.androidauto.session   value=stopped
-H6Viewer: CarSignal ... key=app.navigation.directions value={"active":false}
-```
+everything else, and both arrived during the 2026-09-11 snapshot check.
+The current debug logger excludes these values.
 
 The IDLE half — the city / street shown when nothing is guiding — is
 `app.location.place`, which the viewer publishes to itself from `PlaceGlance`.
@@ -281,23 +277,15 @@ that path has to keep right:
 
 ## Range forecast check: native records it, the expanded range popup draws it
 
-**Added 2026-09-22, NOT YET SEEN ON THE CAR.** The history range estimate in
-`_rangeTelemetry` used to be recomputed per render and thrown away, so there
-was no way to tell whether it was right. `RangeLedger` (native, fed by
-`TripRecorder`) now keeps one cycle per charge in `trips.db` (`range_cycles` /
-`range_samples`, DB v5): the forecast at the start (the car's EV range off the
-bus, and the page's history estimate), then a sample per SOC point. The range
-popup's maximised view (`_rangeBurnView`) plots absolute SOC % vs distance, with
-two diagonals from `(0, soc0)` to each starting forecast's empty point (history
-and the car). Above a diagonal = lasting longer than that forecast.
+`RangeLedger`, fed by `TripRecorder`, keeps one cycle per charge in `trips.db`.
+It records the car's EV range and the historical estimate, then samples once per
+SOC point. The expanded range popup plots SOC against distance. A point above
+a forecast line means the charge has lasted longer than that forecast.
 
-Things that are easy to break:
+`NativePanelRange` reports the historical estimate and associated SOC through
+`TripBridge.setRangeForecast` at most every 15 seconds. It clears the forecast
+when either input is unavailable. The ledger rejects a stale SOC after a charge.
 
-- **The history estimate only exists in JS**, so `_startRangeForecastReporter`
-  sends it down (`TripBridge.setRangeForecast`) every 15 s, with the SOC it was
-  worked out for. The ledger ignores it when that SOC is not the car's current
-  one; right after a charge the page is still quoting the old level. Do not copy
-  the formula into Java instead: two copies of it will drift apart.
 - **Charges are detected by the ledger itself** (SOC >= 8 points above the last
   sample), not by TripEngine's CHARGE stop, which becomes final only minutes into
   the next drive; by then that driving would be credited to the old cycle.

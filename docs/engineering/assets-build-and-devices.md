@@ -6,45 +6,29 @@ Where the assets live, how models are edited and retired, and how to reach the c
 
 This repository holds code only. The 3D models, textures and images under
 `assets/` come from a pinned bundle (`assets.lock.json`, fetched by
-`node scripts/fetch-assets.mjs`) and are gitignored. The exception is the
-JavaScript that lives there (`assets/clock-*.js`), which is source and is tracked.
+`node scripts/fetch-assets.mjs`) and are gitignored.
 
 Everything below that says "move a retired asset to `assets/_archive/`" describes
 the maintainer's full working tree, where the originals and `_archive`/`_backup`/
 `_source`/`_blender` live. They never enter the bundle (path segments starting
 with `_` are excluded), so they never reach the APK or this repository. A build
 without the bundle compiles and passes its tests but starts without the car.
-Release flow: `docs/RELEASING.md`.
+See the [release procedure](../release/RELEASING.md).
 
-## Retiring an asset: move it, do not delete it
+## Retiring an asset
 
-`aapt` drops any assets directory whose name starts with `_`, so **`assets/_archive/`
-never reaches the APK** — same reason `_backup`, `_source` and `_blender` do not, and
-it holds no matter what `app/build.gradle` excludes. Proof: the Gradle `syncViewerAssets`
-task copies `assets/_blender/**` into the staging dir and the packaged APK still has no
-entry for it.
-
-So a superseded asset **moves to `assets/_archive/<group>/`**. It keeps the design history,
-and it stops costing APK size the moment it lands there. `assets/_archive/README.md` holds
-the log of what went where and why.
-
-Measured 2026-09-24: 42 files, 17.2 MB of the web payload, were never referenced. Archiving
-them took a clean debug APK from **75.05 MB to 57.06 MB (-24%)**.
-
-**Find them against the built APK, not against the tree.** List `assets/www/**` out of the
-APK and check each name against the source. Two traps, both of which produced false
-positives here:
+Move retired assets to `assets/_archive/` outside Git. Check the entries in the built
+APK against Android source and offline generators before moving anything.
 
 - **A path built by concatenation is invisible to a name search.** `backgrounds/`,
   `ui/widget-thumbs/`, `ui/clima/*-day|night.webp`, `wheel-thumbnails/` and `power/tex/`
   are all assembled at runtime or emitted by a build script. Treat those directories as
   live unless you have read the code that builds the name.
-- **Scan the ROOT scripts too.** `support.js` loads React, ReactDOM and Babel from
-  `vendor/react/`; a scan that only reads `index.html` reports 3 MB of live vendor code as
-  dead.
+- Check derived geometry, textures and fonts in the Gradle asset tasks as well as files
+  opened directly by the application.
 
-Then rebuild and load the page: no request for an archived path, and the live ones still
-200. That is the check that actually settles it.
+Rebuild, verify the APK with `python3 scripts/check-native-apk.py --with-models APK`
+and exercise the affected scenes and panels on the emulator.
 
 ## Editing GLB assets
 
@@ -83,24 +67,14 @@ with raw JPEG in the shipped `-lite` file without re-measuring cold start.
 
 ## Standalone body loading
 
-**Goal:** boot or toggle to GT and fetch **only that body's `-lite` GLB**
-plus the small catalog rim — no silent second body.
+`NativeSceneAssets.body` selects the HEV lite body for HEV, PHEV19 and
+PHEV34, and the GT lite body for GT. The factory rim comes from
+`NativeSceneAssets.wheels("stock", trim)` for the selected trim.
 
-**`?model=gt`** enables standalone GT boot (dev / pre-car-input). The app loads
-`haval-h6-gt-lite.glb` + `HavalGT-wheel.glb` only — no HEV donor preload.
-Native GT tire clusters and calipers are classified in `_buildGtNativeWheelCorners`.
-
-**Saved-settings GT** (localStorage, no URL) still preloads HEV as donor until
-car-side trim input replaces the URL preset.
-
-**HEV/PHEV** (`?model=phev34` etc.) were already standalone: one `-lite` body +
-stock rim GLB. Embedded tires/brakes stay; stock *rims* were stripped from the
-body GLB long ago.
-
-**When HEV is already loaded** (HEV boot → MODEL toggle to GT), GT still inherits
-HEV wheel pivots via `inheritWheelsFrom: 'hev'` — no second download.
-
-Hook points: `_gtBootStandalone()`, `_gtUsesNativeWheels()`, `_whenHevDonorReady`.
+A cold GT start needs no HEV donor. When switching from an installed HEV
+body to GT, `NativeSceneRenderer.requestAsset` checks `useHevWheels` to
+reuse the existing wheel pivots. A request for another body does not
+enable this path.
 
 ## Device access
 
@@ -113,25 +87,23 @@ Raspberry Pi, Tailscale jump host, or `scripts/car-gateway/` — those are stale
 %LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe
 ```
 
-The MMI is dual-homed and exposes `:5555` on whichever interface is up:
+The MMI can be reached over the home LAN or its hotspot on TCP port 5555.
+Before
+running either `wait-and-deploy` script, put the current ADB serial
+(`<host>:5555`) in the ignored `.car-adb-serial` file at the repository root.
+These unattended scripts use only that target and check it with `Test-Mmi`.
+A missing or invalid setting stops the wait. Review the serial whenever
+DHCP changes the address or another deployment updates the saved hint.
 
-| Network | Typical subnet |
-|---|---|
-| Home Wi-Fi | `192.168.1.0/24` |
-| Car hotspot | `192.168.33.0/24` |
-
-DHCP moves every session. Never hardcode an IP. `.car-adb-serial` is only a
-last-success hint. Discovery (`scripts/car-adb-common.ps1`) detects whether
-this PC is on the **car hotspot** (`192.168.33`) or the **home LAN** (`192.168.1`),
-scans that subnet first, then the other, and confirms the MMI (`gwm` /
-`msmnile_gvmq`, or `com.havalh6.viewer` if already installed).
-Both routes are TCP `adb install` / scrcpy — home LAN is the remote APK path;
-you do not need to join the car hotspot.
+Interactive discovery through `Find-Car` in `scripts/car-adb-common.ps1`
+can still check attached devices and search the LAN.
 
 Beantechs blocks a bare `adb install` of this package (`beantechs disallow apk
 com.havalh6.viewer`). Deploy uses installer identity `com.autolink.installer`.
-A signature mismatch needs uninstall + that same `-i` reinstall — a plain
-uninstall without Autolink cannot put the app back.
+On `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, both deploy helpers stop without
+uninstalling the existing app. The watcher stops polling as well. Use an APK
+signed with the same key as the installed package. For other transfer
+failures the car helper can still push the APK and retry through `pm install -r`.
 
 Cursor / VS Code tasks (Terminal → Run Task):
 

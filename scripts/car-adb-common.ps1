@@ -47,6 +47,12 @@ function Test-Mmi([string]$Adb, [string]$Serial) {
   return "$dev $model" -match '(?i)gwm|msmnile_gvmq'
 }
 
+function Assert-CompatibleUpdate([string]$Result) {
+  if ($Result -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
+    throw 'INSTALL_FAILED_UPDATE_INCOMPATIBLE. APK signature mismatch. The installed app and its data were kept. Use an APK signed with the same key.'
+  }
+}
+
 function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
   # 2>&1 on a native command wraps stderr in a NativeCommandError; with the
   # caller's $ErrorActionPreference='Stop' that becomes a terminating error
@@ -59,14 +65,8 @@ function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
   $out = & $Adb -s $Serial install -r -i $installer $Apk 2>&1 | Out-String
   $ErrorActionPreference = $callerEap
   Write-Host $out.Trim()
+  Assert-CompatibleUpdate $out
   if ($LASTEXITCODE -eq 0 -and $out -notmatch 'Failure \[') { return }
-
-  if ($out -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
-    Write-Host 'Signature mismatch — uninstalling then reinstalling via Autolink ...'
-    $ErrorActionPreference = 'Continue'
-    $null = & $Adb -s $Serial uninstall $CarPackage 2>&1
-    $ErrorActionPreference = $callerEap
-  }
 
   Write-Host 'Pushing APK and pm install -i com.autolink.installer ...'
   $ErrorActionPreference = 'Continue'
@@ -84,9 +84,11 @@ function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
   }
   $ErrorActionPreference = 'Continue'
   $pm = & $Adb -s $Serial shell "pm install -r -g -i $installer /data/local/tmp/havalh6-viewer.apk" 2>&1 | Out-String
+  Assert-CompatibleUpdate $pm
   if ($pm -match 'device offline|cannot connect') {
     & $Adb connect $Serial | Out-Null
     $pm = & $Adb -s $Serial shell "pm install -r -g -i $installer /data/local/tmp/havalh6-viewer.apk" 2>&1 | Out-String
+    Assert-CompatibleUpdate $pm
   }
   $ErrorActionPreference = $callerEap
   Write-Host $pm.Trim()
@@ -99,10 +101,8 @@ function Install-CarApk([string]$Adb, [string]$Serial, [string]$Apk) {
 # The notification listener is what MediaSessionManager.getActiveSessions needs;
 # without it the media rail only ever sees Android Auto / USB via MediaCenter,
 # and anything with a real MediaSession (YouTube, Spotify, a browser) shows
-# nothing at all. The grant lives in a secure setting keyed on the component,
-# so an uninstall - which Install-CarApk does on a signature mismatch - drops
-# it silently. Re-assert it on every deploy rather than leaving it to a
-# remembered manual adb step.
+# nothing at all. An uninstall drops the component's grant, so re-assert it
+# after each successful deployment.
 function Grant-CarMediaAccess([string]$Adb, [string]$Serial) {
   $callerEap = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
@@ -319,6 +319,42 @@ function Find-Car([string]$Adb) {
   throw 'No Haval MMI on this LAN. Join home Wi-Fi (or HAVAL_SEEK) with the car awake, then retry.'
 }
 
+function Test-TcpPort([string]$HostName, [int]$Port = 5555, [int]$TimeoutMs = 800) {
+  $client = New-Object System.Net.Sockets.TcpClient
+  try {
+    $ar = $client.BeginConnect($HostName, $Port, $null, $null)
+    return ($ar.AsyncWaitHandle.WaitOne($TimeoutMs, $false) -and $client.Connected)
+  } catch {
+    return $false
+  } finally {
+    $client.Dispose()
+  }
+}
+
+function Wait-ForCar([string]$Adb, [int]$TimeoutSec = 7200, [int]$PollSec = 8) {
+  # An unattended deployment is pinned to one explicitly configured target.
+  $serial = if (Test-Path -LiteralPath $CarHintFile -PathType Leaf) {
+    ([string](Get-Content -LiteralPath $CarHintFile -Raw)).Trim()
+  }
+  if (-not $serial -or $serial -notmatch '^[a-zA-Z0-9][a-zA-Z0-9.-]*:5555$' -or (Test-IsEmulator $serial)) {
+    throw 'Set .car-adb-serial to the target head unit in <host>:5555 form before waiting.'
+  }
+  $hostName = $serial -replace ':5555$', ''
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  Write-Host "Waiting for the configured head unit until $deadline ..."
+  while ((Get-Date) -lt $deadline) {
+    $attached = Get-AdbRows $Adb | Where-Object { $_.Status -eq 'device' -and $_.Serial -eq $serial }
+    if ($attached) {
+      if (Test-Mmi $Adb $serial) { return $serial }
+    } elseif (Test-TcpPort $hostName 5555 500) {
+      Connect-Adb $Adb $serial
+      if ((Wait-AdbDevice $Adb $serial 6) -and (Test-Mmi $Adb $serial)) { return $serial }
+    }
+    Start-Sleep -Seconds $PollSec
+  }
+  throw "Timed out waiting for Haval H6 after $([math]::Round($TimeoutSec / 60)) minutes."
+}
+
 function Save-CarSerial([string]$Serial) {
   Set-Content -Path $CarHintFile -Value $Serial -NoNewline
 }
@@ -410,14 +446,7 @@ function Install-EmulatorApk([string]$Adb, [string]$Serial, [string]$Apk) {
   $out = & $Adb -s $Serial install -r $Apk 2>&1 | Out-String
   $ErrorActionPreference = $callerEap
   Write-Host $out.Trim()
-  if ($out -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {
-    Write-Host "Signature mismatch on emulator - uninstalling then reinstalling ..."
-    $ErrorActionPreference = 'Continue'
-    $null = & $Adb -s $Serial uninstall $CarPackage 2>&1
-    $out = & $Adb -s $Serial install -r $Apk 2>&1 | Out-String
-    $ErrorActionPreference = $callerEap
-    Write-Host $out.Trim()
-  }
+  Assert-CompatibleUpdate $out
   if ($LASTEXITCODE -ne 0 -or $out -match 'Failure \[') {
     throw "adb install failed: $($out.Trim())"
   }

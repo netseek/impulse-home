@@ -17,7 +17,7 @@ final class TripSignals {
 
     private TripSignals() {}
 
-    /** Mirrors index.html {@code _carBool}: a braced vector reads its first slot. */
+    /** A braced boolean vector reads its first slot. */
     static Boolean parseBool(String raw) {
         if (raw == null) return null;
         String s = raw.trim();
@@ -50,13 +50,37 @@ final class TripSignals {
         return !("0".equals(s) || "-1".equals(s));
     }
 
-    /** Mirrors index.html {@code _carNumber}: a braced pair reads its second slot. */
+    /** A braced numeric pair reads its second slot. */
     static double parseNumber(String raw) {
         if (raw == null) return Double.NaN;
         String s = raw.trim();
         if (s.startsWith("{")) {
-            String[] parts = stripBraces(s).split(",");
+            // Keep an empty second slot so the metric cannot become a reading.
+            String[] parts = stripBraces(s).split(",", 3);
             s = (parts.length > 1 ? parts[1] : parts[0]).trim();
+        }
+        // Short decimal readings fit in an int. Both operands of the final
+        // division are exact doubles, including the sign of a negative zero.
+        if (!s.isEmpty() && s.length() <= 9) {
+            boolean negative = s.charAt(0) == '-';
+            int start = negative ? 1 : 0;
+            int n = 0, scale = 0;
+            for (int i = start; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c >= '0' && c <= '9') {
+                    n = n * 10 + (c - '0');
+                    scale *= 10;
+                } else if (scale == 0 && (c == '.' || c == ',')) {
+                    scale = 1;
+                } else {
+                    scale = -1;
+                    break;
+                }
+            }
+            if (scale >= 0 && s.length() > start + (scale > 0 ? 1 : 0)) {
+                double number = negative ? -(double) n : n;
+                return scale == 0 ? number : number / scale;
+            }
         }
         try {
             double n = Double.parseDouble(s.replace(',', '.'));
@@ -67,8 +91,8 @@ final class TripSignals {
     }
 
     /**
-     * Unavailable-value sentinels the bus uses. Same list as index.html
-     * {@code _graphAcceptKpi}.
+     * Unavailable-value sentinels from the vehicle bus.
+     * Exclude these from trip calculations.
      */
     static boolean isSentinel(double n) {
         return n == 65535 || n == 6553.5 || n == 1023 || n == 2047;
