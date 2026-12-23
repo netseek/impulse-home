@@ -221,9 +221,7 @@ final class NativePanelPrice {
 
     String cost(JSONObject trip) {
         if (trip == null) return "";
-        long start = trip.optLong("startMs", System.currentTimeMillis());
-        boolean demo = ui.energyData.demoHistory(ui) && trip != ui.energyData.live;
-        Cost cost = costAt(trip, start, demo);
+        Cost cost = tripCost(trip);
         if (!cost.known) return "";
         double total = cost.total();
         double distance = trip.optDouble("km", 0);
@@ -243,6 +241,12 @@ final class NativePanelPrice {
             } catch (ParseException ignored) { /* Invalid aggregate period. */ }
         }
         return sum;
+    }
+
+    /** What a trip cost at the prices in force when it started. */
+    Cost tripCost(JSONObject trip) {
+        return costAt(trip, trip.optLong("startMs", System.currentTimeMillis()),
+                ui.energyData.demoHistory(ui) && trip != ui.energyData.live);
     }
 
     private Cost costAt(JSONObject row, long start, boolean demo) {

@@ -26,6 +26,7 @@ public final class NativeEnergyPopupCheck {
 
     private static void verify(NativeHome home) {
         verifySettingsReads(home);
+        verifyRecordedActions(home);
         NativePanels ui = new NativePanels(home.getContext(), new DemoHost());
         try {
             ui.setForeground(true);
@@ -61,17 +62,17 @@ public final class NativeEnergyPopupCheck {
             View list = require(popup, "energy:trip-list");
             View detail = require(popup, "energy:trip-detail");
             check(list.getRight() <= detail.getLeft(), "A lista de viagens deve permanecer ao lado do detalhe");
-            findText(popup, "Viagem atual ·").performClick();
-            check(findText(detail, "Mapa").isSelected(), "Viagem atual deve começar no mapa");
-            findText(detail, "Dados").performClick();
-            check(findText(detail, "Dados").isSelected() && findText(list, "Viagem atual ·") != null,
-                    "Exibir dados deve preservar a lista para navegação direta");
+            require(list, NativePanelEnergyTrips.LIVE_ROW).performClick();
+            check(require(popup, "energy:trip-view:map").isSelected() && detail.findViewWithTag("energy:trip-map") != null,
+                    "Viagem atual deve começar no mapa");
+            verifyTripViews(ui, popup, list, detail);
             settings.performClick();
             check(findText(popup, "UNIDADES DE CONSUMO") != null
                             && "Voltar".contentEquals(settings.getContentDescription()),
                     "Engrenagem abre opções sem introduzir uma quarta aba");
             settings.performClick();
-            check(tabs.getChildAt(1).isSelected() && findText(require(popup, "energy:trip-detail"), "Dados").isSelected(),
+            check(tabs.getChildAt(1).isSelected() && require(popup, "energy:trip-view:data").isSelected()
+                            && require(popup, "energy:trip-detail").findViewWithTag("energy:trip-figures") != null,
                     "Voltar dos ajustes deve restaurar a viagem e sua visualização");
 
             tabs.getChildAt(2).performClick();
@@ -88,6 +89,95 @@ public final class NativeEnergyPopupCheck {
             verifyReopen(home, ui, popup);
             verifyHistoryShortcut(ui);
         } finally { ui.release(); }
+    }
+
+    /** 1.7: MAPA, GRÁFICO and DADOS as in 1.0.3, the video mark and the way to the video. */
+    private static void verifyTripViews(NativePanels ui, NativePanels.Panel popup, View list, View detail) {
+        check(headTrip(popup).equals("Viagem atual"), "O cabeçalho deve nomear a viagem aberta");
+        check(list.getWidth() == ui.dp(292), "No popup compacto a lista deve ter os 292 px da 1.0.3");
+        View map = require(detail, "energy:trip-map");
+        require(map, "energy:metric:fuel").performClick();
+        check(require(map, "energy:metric:fuel").isSelected() && !require(map, "energy:metric:speed").isSelected(),
+                "Tocar numa métrica deve destacar só ela");
+        require(map, "energy:graph-toggle").performClick();
+        TextView toggle = (TextView) require(detail, "energy:graph-toggle");
+        check("MAPA".contentEquals(toggle.getText()) && require(detail, "energy:metric:fuel").isSelected(),
+                "GRÁFICO deve manter a métrica e oferecer a volta ao mapa");
+        toggle.performClick();
+        require(popup, "energy:trip-view:data").performClick();
+        View figures = require(detail, "energy:trip-figures");
+        check(detail.findViewWithTag("energy:trip-map") == null && require(popup, "energy:trip-view:data").isSelected(),
+                "DADOS deve ocupar o lugar do mapa no popup compacto");
+        for (String group : new String[]{"trip", "fuel", "ev", "cost"}) require(figures, "energy:figures:" + group);
+        measure(ui, popup);
+        View fuel = require(figures, "energy:figures:fuel"), ev = require(figures, "energy:figures:ev");
+        check(fuel.getRight() <= ev.getLeft() && fuel.getHeight() == ev.getHeight(),
+                "Combustível e elétrico devem ficar lado a lado");
+        check(findText(figures, "Distância") != null && findText(figures, "Bruscas") != null,
+                "DADOS deve usar as legendas curtas da 1.0.3");
+        check(popup.findViewWithTag("energy:finish") == null && popup.findViewWithTag("energy:export-trip") == null,
+                "A DEMO não deve oferecer finalizar nem exportar");
+        View link = require(popup, "energy:video-link");
+        check(link.getVisibility() == View.GONE, "A viagem atual não tem vídeo para abrir");
+        ViewGroup rows = (ViewGroup) require(list, NativePanelEnergyTrips.LIVE_ROW).getParent();
+        View filmed = null, plain = null;
+        for (int i = 1; i < rows.getChildCount(); i++) {
+            View row = rows.getChildAt(i);
+            if (row.findViewWithTag("energy:trip-mark:video") == null) plain = row;
+            else filmed = row;
+        }
+        check(plain != null && (filmed != null) == DemoVideo.on(), "Só a viagem com vídeo leva a marca da câmera");
+        if (filmed != null) {
+            filmed.performClick();
+            check(link.getVisibility() == View.VISIBLE, "VÍDEO › deve aparecer na viagem com vídeo");
+        }
+        plain.performClick();
+        check(link.getVisibility() == View.GONE && plain.isSelected() && (filmed == null || !filmed.isSelected()),
+                "VÍDEO › deve sair na viagem sem vídeo");
+        require(list, NativePanelEnergyTrips.LIVE_ROW).performClick();
+    }
+
+    /** A real trip: FINALIZAR on the map and in DADOS while it records, EXPORTAR once saved, as in 1.0.3. */
+    private static void verifyRecordedActions(NativeHome home) {
+        class RecordedHost extends DemoHost {
+            TripBridge bridge;
+            @Override public TripBridge trips() { return bridge; }
+        }
+        RecordedHost host = new RecordedHost();
+        NativePanels ui = new NativePanels(home.getContext(), host);
+        try {
+            NativePanels.Panel popup = ui.createPopup("consumption", null);
+            NativePanelEnergy.Workspace w = new NativePanelEnergy.Workspace(popup);
+            popup.header.removeAllViews();
+            popup.body.removeAllViews();
+            w.attach();
+            w.render(1);
+            org.json.JSONObject live = new org.json.JSONObject().put("startMs", 1_700_000_000_000L).put("km", 5)
+                    .put("driveMs", 600_000).put("fuelL", .4);
+            w.detail = live;
+            w.detailId = live.optLong("startMs");
+            w.liveDetail = true;
+            // Only drawn, never tapped: the bridge has no recorder behind it.
+            host.bridge = new TripBridge(null);
+            w.drawDetail();
+            check(findText(require(popup, "energy:trip-map"), "FINALIZAR VIAGEM") != null
+                            && popup.findViewWithTag("energy:export-trip") == null,
+                    "A viagem em gravação deve oferecer FINALIZAR sobre o mapa");
+            w.selection.dataOnly = true;
+            w.drawDetail();
+            check(findText(require(popup, "energy:trip-data"), "FINALIZAR VIAGEM") != null,
+                    "FINALIZAR deve continuar disponível em DADOS");
+            w.liveDetail = false;
+            w.drawDetail();
+            check(popup.findViewWithTag("energy:finish") == null && require(popup, "energy:export-trip") != null,
+                    "A viagem salva deve oferecer EXPORTAR e não FINALIZAR");
+        } catch (org.json.JSONException e) {
+            throw new AssertionError(e);
+        } finally { ui.release(); }
+    }
+
+    private static String headTrip(View popup) {
+        return ((TextView) require(popup, "energy:head-trip")).getText().toString();
     }
 
     private static void verifyHistoryShortcut(NativePanels ui) {
@@ -116,12 +206,12 @@ public final class NativeEnergyPopupCheck {
         shortcut.performClick();
         measure(ui, panel);
         View selected = require(panel, "energy:trip:" + id);
-        View row = (View) selected.getParent();
+        View row = selected;
         View list = (View) row.getParent().getParent();
         check(selected.isSelected() && outer.getScrollY() == 0 && list.getScrollY() > 0
                         && row.getTop() >= list.getScrollY() && row.getBottom() <= list.getScrollY() + list.getHeight(),
                 "O atalho deve revelar e destacar a viagem anterior sem ocultar os controles");
-        check(findText(require(panel, "energy:trip-detail"), "Dados").isSelected(),
+        check(require(panel, "energy:trip-view:data").isSelected(),
                 "O atalho deve manter a visualização escolhida");
     }
 
@@ -145,18 +235,16 @@ public final class NativeEnergyPopupCheck {
             check(!require(history, "energy:trip:" + firstId).isSelected()
                             && require(history, "energy:trip:" + id).isSelected(),
                     "A troca de viagem deve manter a identificação das linhas e destacar apenas a nova seleção");
-            ViewGroup detail = (ViewGroup) require(history, "energy:trip-detail");
-            findText(detail, "Dados").performClick();
-            String date = ((TextView) detail.getChildAt(1)).getText().toString();
-            check(!date.equals("VIAGEM ATUAL"), "O teste deve selecionar uma viagem gravada");
+            require(history, "energy:trip-view:data").performClick();
+            String name = headTrip(history);
+            check(!name.isEmpty() && !name.equals("Viagem atual"), "O teste deve selecionar uma viagem gravada");
 
             NativePanels.Panel trips = reopen(fixture, ui, history);
             tabs = (ViewGroup) require(trips, "energy:tabs");
-            View restored = require(trips, "energy:trip-detail");
             check(require(trips, "energy:trip:" + id).isSelected(),
                     "Reabrir Viagens deve destacar a viagem cujo detalhe está visível");
-            check(tabs.getChildAt(1).isSelected() && findText(restored, date) != null
-                            && findText(restored, "Dados").isSelected(),
+            check(tabs.getChildAt(1).isSelected() && headTrip(trips).equals(name)
+                            && require(trips, "energy:trip-view:data").isSelected(),
                     "Reabrir mantém a viagem selecionada e a visualização de dados");
 
             require(trips, "energy:settings").performClick();
@@ -166,7 +254,7 @@ public final class NativeEnergyPopupCheck {
                             && findText(options, "UNIDADES DE CONSUMO") != null,
                     "Reabrir mantém os ajustes em primeiro plano");
             back.performClick();
-            check(findText(require(options, "energy:trip-detail"), date) != null,
+            check(headTrip(options).equals(name),
                     "Voltar após reabrir restaura a viagem selecionada");
             back.performClick();
             ((ViewGroup) require(options, "energy:tabs")).getChildAt(0).performClick();

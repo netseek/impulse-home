@@ -60,7 +60,7 @@ final class NativePanelTripStats {
 
     private static String showDuration(long duration, String when) { return duration > 0 ? NativePanelData.duration(duration) + " " + when : ""; }
 
-    private static double replenished(JSONArray stops, boolean charge) {
+    static double replenished(JSONArray stops, boolean charge) {
         double total = 0;
         if (stops != null) for (int i = 0; i < stops.length(); i++) {
             JSONObject stop = stops.optJSONObject(i);
@@ -70,9 +70,16 @@ final class NativePanelTripStats {
     }
 
     static ArrayList<String> insights(JSONObject trip, JSONArray peers) {
+        ArrayList<String> texts = new ArrayList<>(3);
+        for (Insight insight : analysis(trip, peers)) texts.add(insight.text);
+        return texts;
+    }
+
+    /** Up to three findings, the most telling first, each good, bad or neither (1.0.3's dots). */
+    static ArrayList<Insight> analysis(JSONObject trip, JSONArray peers) {
         ArrayList<Insight> candidates = new ArrayList<>();
         double km = trip.optDouble("km", 0);
-        ArrayList<String> results = new ArrayList<>(3);
+        ArrayList<Insight> results = new ArrayList<>(3);
         if (km <= 0) return results;
         double peerKm = 0, peerEv = 0, fuelKm = 0, peerFuel = 0, peerElectric = 0;
         int sample = 0, peerEvents = 0;
@@ -95,43 +102,43 @@ final class NativePanelTripStats {
         if (sample >= 3 && km >= 1) {
             if (fuel >= .2 && peerFuel >= 1) {
                 double diff = (km / fuel) / (fuelKm / peerFuel) - 1;
-                if (Math.abs(diff) >= .08) candidates.add(new Insight(40 + percent(diff), percent(diff) + "% "
+                if (Math.abs(diff) >= .08) candidates.add(new Insight(40 + percent(diff), tone(diff), percent(diff) + "% "
                         + (diff > 0 ? "melhor" : "pior") + " consumo de combustível que nas viagens recentes"));
             } else if (peerElectric > .5 && net > 0 && peerKm > 0) {
                 double diff = 1 - net / km / (peerElectric / peerKm);
-                if (Math.abs(diff) >= .08) candidates.add(new Insight(38 + percent(diff), percent(diff) + "% "
+                if (Math.abs(diff) >= .08) candidates.add(new Insight(38 + percent(diff), tone(diff), percent(diff) + "% "
                         + (diff > 0 ? "menos" : "mais") + " eletricidade por km que nas viagens recentes"));
             }
         }
         double electric = Math.min(1, trip.optDouble("evKm", 0) / km);
         if (sample >= 3 && peerKm >= 5) {
             double prior = Math.min(1, peerEv / peerKm);
-            if (Math.abs(electric - prior) >= .15) candidates.add(new Insight(20 + .8 * percent(electric - prior),
+            if (Math.abs(electric - prior) >= .15) candidates.add(new Insight(20 + .8 * percent(electric - prior), tone(electric - prior),
                     "Elétrico em " + percent(electric) + "% da distância · " + percent(prior) + "% nas viagens recentes"));
         } else if (electric >= .5 && km >= 1) {
-            candidates.add(new Insight(20, "Elétrico em " + percent(electric) + "% da distância"));
+            candidates.add(new Insight(20, GOOD, "Elétrico em " + percent(electric) + "% da distância"));
         }
         int events = trip.optInt("harshAccel") + trip.optInt("harshBrake");
         double rate = events * 10 / km;
         double recentRate = peerKm >= 5 ? peerEvents * 10 / peerKm : Double.NaN;
         if (km >= 2 && events >= 2 && rate >= Math.max(.5, recentRate * 1.5)) {
-            candidates.add(new Insight(33, "Acelerações e frenagens bruscas acima da média recente"));
-        } else if (km >= 5 && events == 0) candidates.add(new Insight(15, "Nenhuma aceleração ou frenagem brusca"));
+            candidates.add(new Insight(33, BAD, "Acelerações e frenagens bruscas acima da média recente"));
+        } else if (km >= 5 && events == 0) candidates.add(new Insight(15, GOOD, "Nenhuma aceleração ou frenagem brusca"));
         long drive = trip.optLong("driveMs"), idle = trip.optLong("idleMs");
-        if (idle >= 180_000 && idle >= (drive + idle) * .2) candidates.add(new Insight(18 + percent((double) idle / (drive + idle)) * .5,
+        if (idle >= 180_000 && idle >= (drive + idle) * .2) candidates.add(new Insight(18 + percent((double) idle / (drive + idle)) * .5, BAD,
                 "Parado com o carro ligado por " + NativePanelData.duration(idle)));
-        if (regained >= .1) candidates.add(new Insight(10 + Math.min(20, .4 * percent(drawn > 0 ? regained / drawn : 0)),
+        if (regained >= .1) candidates.add(new Insight(10 + Math.min(20, .4 * percent(drawn > 0 ? regained / drawn : 0)), GOOD,
                 "Recuperou " + NativePanelData.limit(regained, 1, " kWh") + " nas desacelerações"));
         double climb = trip.optDouble("climbM", 0);
-        if (climb >= 60) candidates.add(new Insight(12 + Math.min(15, climb / 20), "Subiu " + NativePanelData.limit(climb, 0, " m") + " ao longo do trajeto"));
+        if (climb >= 60) candidates.add(new Insight(12 + Math.min(15, climb / 20), 0, "Subiu " + NativePanelData.limit(climb, 0, " m") + " ao longo do trajeto"));
         long planned = trip.optLong("plannedS"), guided = trip.optLong("guidedS");
         if (trip.optInt("arrived") != 0 && planned >= 300 && guided > 0) {
             double diff = (double) guided / planned - 1;
-            if (Math.abs(diff) >= .15) candidates.add(new Insight(22 + Math.min(20, percent(diff) * .3),
+            if (Math.abs(diff) >= .15) candidates.add(new Insight(22 + Math.min(20, percent(diff) * .3), tone(-diff),
                     "Levou " + NativePanelData.duration(guided * 1000) + " · estimativa do Android Auto " + NativePanelData.duration(planned * 1000)));
         }
         Collections.sort(candidates, (a, b) -> Double.compare(b.score, a.score));
-        for (int i = 0; i < Math.min(3, candidates.size()); i++) results.add(candidates.get(i).text);
+        for (int i = 0; i < Math.min(3, candidates.size()); i++) results.add(candidates.get(i));
         return results;
     }
 
@@ -248,9 +255,14 @@ final class NativePanelTripStats {
         }
     }
 
-    private static final class Insight {
+    static final int GOOD = 1, BAD = -1;
+
+    private static int tone(double better) { return better > 0 ? GOOD : BAD; }
+
+    static final class Insight {
         final double score;
+        final int tone;
         final String text;
-        Insight(double score, String text) { this.score = score; this.text = text; }
+        Insight(double score, int tone, String text) { this.score = score; this.tone = tone; this.text = text; }
     }
 }

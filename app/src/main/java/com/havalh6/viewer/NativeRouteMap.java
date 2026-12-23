@@ -100,6 +100,8 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     private String[] legendVisible;
     private NativeRouteMapData.LegendLayout legendLayout;
     private float legendTextSize;
+    /** Below zero, the chip along the foot; else 1.0.3's column at the right, this many dp above the foot. */
+    private float legendPanelBottom = -1;
     private long tripId;
     private boolean fuelPer100;
     private boolean evByKm;
@@ -619,9 +621,12 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
 
     private void drawControls(Canvas canvas) {
         // The player's map keeps 1.0.3's buttons on the right, away from the car's start.
-        float left = tracking ? getWidth() - 8 * dp - Math.min(39 * dp, getHeight() / (expanded ? 5.3f : 3.7f)) : 8 * dp;
-        float top = 8 * dp;
-        float size = Math.min(39 * dp, getHeight() / (expanded ? 5.3f : 3.7f));
+        // CONSUMO › VIAGENS has 1.0.3's size, 44 px at 10 from the corner.
+        boolean panel = legendPanelBottom >= 0;
+        float size = Math.min((panel ? 44 : 39) * dp, getHeight() / (expanded ? 5.3f : 3.7f));
+        float edge = (panel ? 10 : 8) * dp;
+        float left = tracking ? getWidth() - edge - size : edge;
+        float top = edge;
         for (RectF button : buttonBounds) button.setEmpty();
         if (size < 16 * dp) return;
         if (expandAction != null) {
@@ -641,9 +646,21 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     private void drawButton(Canvas canvas, int index, float left, float top, float size, String label) {
         RectF bounds = buttonBounds[index];
         bounds.set(left, top, left + size, top + size);
-        paint.setColor(pressedButton == index ? 0xff2f5364 : 0xe91a2b36);
-        canvas.drawRoundRect(bounds, 7 * dp, 7 * dp, paint);
-        paint.setColor(0xffeaf7fa);
+        boolean panel = legendPanelBottom >= 0;
+        paint.setColor(pressedButton == index ? 0xff2f5364 : panel ? 0xd1141a20 : 0xe91a2b36);
+        canvas.drawRoundRect(bounds, (panel ? 12 : 7) * dp, (panel ? 12 : 7) * dp, paint);
+        paint.setColor(panel ? 0xffffffff : 0xffeaf7fa);
+        if (panel && index == 0 && !expanded) {
+            // The four corners of 1.0.3's fullscreen icon: 7 from the centre, 5 long, 2 thick.
+            for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) {
+                float x = bounds.centerX() + sx * 7 * dp, y = bounds.centerY() + sy * 7 * dp;
+                canvas.drawRect(Math.min(x, x - sx * 5 * dp), Math.min(y, y - sy * 2 * dp),
+                        Math.max(x, x - sx * 5 * dp), Math.max(y, y - sy * 2 * dp), paint);
+                canvas.drawRect(Math.min(x, x - sx * 2 * dp), Math.min(y, y - sy * 5 * dp),
+                        Math.max(x, x - sx * 2 * dp), Math.max(y, y - sy * 5 * dp), paint);
+            }
+            return;
+        }
         paint.setTypeface(LABEL);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTextSize(size * .63f);
@@ -651,7 +668,17 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
         paint.setTextAlign(Paint.Align.LEFT);
     }
 
+    /** CONSUMO › VIAGENS: 1.0.3's legend, a frosted column at the map's right, {@code bottomDp} above its foot. */
+    void setLegendPanel(float bottomDp) {
+        legendPanelBottom = bottomDp;
+        invalidate();
+    }
+
     private void drawLegend(Canvas canvas) {
+        if (legendPanelBottom >= 0) {
+            drawLegendPanel(canvas);
+            return;
+        }
         if (getWidth() < 75 * dp || getHeight() < 76 * dp) return;
         if (legendLayout == null) layoutLegend();
         if (legendLayout == null || legendLayout.count == 0) return;
@@ -678,6 +705,43 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
             paint.setColor(Color.WHITE);
             canvas.drawText(label, x + 8 * dp, y, paint);
         }
+    }
+
+    private void drawLegendPanel(Canvas canvas) {
+        if (legend == null) return;
+        paint.setTypeface(NativeFonts.semibold());
+        paint.setTextSize(22 * dp);
+        float text = 0;
+        int count = 0;
+        for (String label : legend) {
+            if (label == null) continue;
+            text = Math.max(text, paint.measureText(label));
+            count++;
+        }
+        if (count == 0) return;
+        float row = 26 * dp, gap = 6 * dp, padX = 10 * dp, padY = 8 * dp, bar = 6 * dp;
+        float right = getWidth() - 12 * dp, bottom = getHeight() - legendPanelBottom * dp;
+        float top = bottom - padY * 2 - count * row - (count - 1) * gap;
+        float left = right - padX * 2 - text - 8 * dp - bar;
+        if (top < 6 * dp || left < 6 * dp) return;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xd1ffffff);
+        rect.set(left, top, right, bottom);
+        canvas.drawRoundRect(rect, 12 * dp, 12 * dp, paint);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        float y = top + padY;
+        for (int i = 0; i < legend.length; i++) {
+            String label = legend[i];
+            if (label == null) continue;
+            float mid = y + row * .5f;
+            paint.setColor("Sem altitude".equals(label) ? 0xff8a939c : NativeRouteMapData.COLORS[i]);
+            rect.set(right - padX - bar, mid - 7 * dp, right - padX, mid + 7 * dp);
+            canvas.drawRoundRect(rect, 3 * dp, 3 * dp, paint);
+            paint.setColor(0xff1a1f24);
+            canvas.drawText(label, right - padX - bar - 8 * dp, mid + 7.5f * dp, paint);
+            y += row + gap;
+        }
+        paint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void setLegend() {

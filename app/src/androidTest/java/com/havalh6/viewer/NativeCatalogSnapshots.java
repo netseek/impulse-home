@@ -88,6 +88,7 @@ final class NativeCatalogSnapshots {
                         SystemClock.sleep(400);
                     }
                 }
+                if (runner.wanted("popup-consumption-trips-views-" + theme)) consumptionTrips(runner, activity, home, panels, theme);
                 if (runner.wanted("popup-trips-" + theme)) trips(runner, activity, home, theme);
             }
         } finally {
@@ -101,6 +102,38 @@ final class NativeCatalogSnapshots {
                 panels.setNight(night);
                 panels.setSignal("app.viewer.accent", String.format(java.util.Locale.US, "#%06X",
                         home.desktop.accentColor() & 0xffffff));
+            });
+        }
+    }
+
+    /** VIAGENS' views, named as snapshot-readability.mjs names the web's: the compact map, DADOS, the graph, then wide. */
+    private static void consumptionTrips(NativeBenchmark runner, Activity activity, NativeHome home, NativePanels panels,
+            String theme) throws Exception {
+        String wide = home.desktop.legacyPreference("h6_energy_popup_wide", "0");
+        String[] names = {"", "-data", "-graph", "-wide"};
+        try {
+            for (String name : names) {
+                runner.runOnMainSync(() -> {
+                    home.desktop.setLegacyPreference("h6_energy_popup_wide", "-wide".equals(name) ? "1" : "0");
+                    panels.energyPopupSelection.tab = 1;
+                    panels.energyPopupSelection.dataOnly = "-data".equals(name);
+                    panels.energyPopupSelection.useProfile = "-graph".equals(name);
+                    home.onWidgetPanel("consumption");
+                });
+                SystemClock.sleep(1200);
+                screen(runner, "popup-consumption-trips" + name + "-screen-" + theme);
+                List<Bitmap> out = new ArrayList<>(1);
+                runner.runOnMainSync(() -> out.add(popup(activity, home)));
+                runner.snapshot(DIR, "popup-consumption-trips" + name + "-" + theme, out.get(0));
+                out.get(0).recycle();
+                runner.runOnMainSync(home::closePopup);
+                SystemClock.sleep(400);
+            }
+        } finally {
+            runner.runOnMainSync(() -> {
+                panels.energyPopupSelection.tab = 0;
+                panels.energyPopupSelection.dataOnly = panels.energyPopupSelection.useProfile = false;
+                home.desktop.setLegacyPreference("h6_energy_popup_wide", wide);
             });
         }
     }
@@ -285,6 +318,20 @@ final class NativeCatalogSnapshots {
         return cut;
     }
 
+    private static NativePanels.Panel openPopup(View view) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof NativePanels.Panel && ((NativePanels.Panel) view).popup && view.getWidth() > 0) {
+            return (NativePanels.Panel) view;
+        }
+        if (!(view instanceof android.view.ViewGroup)) return null;
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            NativePanels.Panel found = openPopup(group.getChildAt(i));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     private static Bitmap popup(Activity activity, NativeHome home) {
         View root = activity.getWindow().getDecorView();
         Bitmap full = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
@@ -295,6 +342,12 @@ final class NativeCatalogSnapshots {
         int[] at = new int[2];
         home.desktop.getLocationInWindow(at);
         bounds.offset(at[0], at[1]);
+        // An expanded popup is wider than the compact bounds: take the open panel as it is.
+        NativePanels.Panel open = openPopup(root);
+        if (open != null) {
+            open.getLocationInWindow(at);
+            bounds.set(at[0], at[1], at[0] + open.getWidth(), at[1] + open.getHeight());
+        }
         bounds.intersect(0, 0, full.getWidth(), full.getHeight());
         Bitmap cut = Bitmap.createBitmap(full, bounds.left, bounds.top, bounds.width(), bounds.height());
         full.recycle();

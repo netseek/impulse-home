@@ -803,6 +803,8 @@ final class NativePanelEnergy {
         NativePanelEnergyMapOverlay mapOverlay;
         RouteGraphic routeGraphic;
         NativePanelTripManager manager;
+        /** The popup's VIAGENS tab (1.0.3's layout); the widget keeps its own. */
+        NativePanelEnergyTrips popupTrips;
         boolean hasManagerBack;
 
         Workspace(NativePanels.Panel panel) {
@@ -889,6 +891,10 @@ final class NativePanelEnergy {
             LinearLayout.LayoutParams gear = new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40));
             gear.setMarginStart(ui.dp(6));
             host.addView(settings, at + 1, gear);
+            if (p.popup) {
+                popupTrips = new NativePanelEnergyTrips(this);
+                popupTrips.attachHead(host);
+            }
             if (!p.popup) p.cell(host, p.button("Abrir", () -> ui.open("consumption")));
         }
 
@@ -951,7 +957,7 @@ final class NativePanelEnergy {
             render(value, false);
         }
 
-        private void render(int value, boolean listOnly) {
+        void render(int value, boolean listOnly) {
             // Tabs share the panel scroll view. Do not inherit a previous pane's offset.
             if (p.popup && value != tab && p.body.getParent() instanceof ScrollView) {
                 ((ScrollView) p.body.getParent()).scrollTo(0, 0);
@@ -980,6 +986,7 @@ final class NativePanelEnergy {
             popupNow = null;
             batteryGauge = tankGauge = null;
             totals = null; tripList = null; tripDetailColumn = null; tripsEmpty = null; currentTrip = null; exporter = null;
+            if (p.popup) NativePanelTripManager.unfillBody(this);
             body.removeAllViews();
             switch (tab) {
                 case 1: renderTrips(); break;
@@ -1015,6 +1022,7 @@ final class NativePanelEnergy {
             if (p.popup && showDemo && demoBadge.getContentDescription() == null) demoBadge.setContentDescription(NativePanels.DEMO);
             NativePanelGlance.show(demoBadge, showDemo && manager == null);
             if (hasManagerBack) p.showBack(selection.managerBack && manager == null);
+            if (popupTrips != null) popupTrips.updateHead();
             if (manager != null) {
                 manager.update();
                 return;
@@ -1079,7 +1087,9 @@ final class NativePanelEnergy {
 
         private void updateTripList() {
             JSONArray list = ui.energyData.displayTrips(ui);
-            if (rendered != list) populateTrips(list);
+            boolean again = rendered != list;
+            if (!again && p.popup && tab == 1 && tripList != null) again = !popupTrips.refreshLive();
+            if (again) populateTrips(list);
             if (currentTrip != null) {
                 if (pick.active) {
                     ui.text(currentTrip, pick.ids.isEmpty() ? "Exportar" : "Exportar " + pick.ids.size());
@@ -1117,7 +1127,8 @@ final class NativePanelEnergy {
                 }
                 if (!loadingPoints && SystemClock.elapsedRealtime() - detailAt >= 1000) fetchLive(detailId);
             }
-            if (detailPrice != null) refreshDetailCost(liveDetail && renderedLive != null ? renderedLive : detail);
+            if (detailPrice != null) refreshDetailCost(shownTrip());
+            if (p.popup) popupTrips.refreshCost();
         }
 
         void renderNow() {
@@ -1433,7 +1444,7 @@ final class NativePanelEnergy {
             }
         }
 
-        private void confirmFinish() {
+        void confirmFinish() {
             if (ui.demo()) return;
             TripBridge bridge = ui.host.trips();
             JSONObject live = ui.energyData.live;
@@ -1496,6 +1507,10 @@ final class NativePanelEnergy {
         }
 
         void renderTrips() {
+            if (p.popup) {
+                popupTrips.render();
+                return;
+            }
             LinearLayout listColumn = body;
             if (splitTrips()) {
                 LinearLayout panes = row(body);
@@ -1505,16 +1520,7 @@ final class NativePanelEnergy {
                 tripDetailColumn.setTag("energy:trip-detail");
                 label(tripDetailColumn, "Selecione uma viagem", 12, true);
             }
-            LinearLayout actions = row(listColumn);
-            TextView select = add(actions, pick.active ? "Cancelar seleção" : "Selecionar", () -> {
-                pick.reset(!pick.active); render(1);
-            });
-            ui.styleButton(select, pick.active, !ui.energyData.demoHistory(ui));
-            currentTrip = add(actions, pick.active ? "Exportar seleção" : "Viagem atual", () -> {
-                JSONObject live = currentLive();
-                if (pick.active) export(pick.snapshot());
-                else if (live != null) selectTrip(live.optLong("startMs"), true);
-            });
+            addTripActions(listColumn);
             GestureRegion listContent = gestureRegion(listColumn, "energy:trip-rows");
             tripsEmpty = label(listContent, "", 12, true);
             tripList = new LinearLayout(ui.context);
@@ -1527,6 +1533,20 @@ final class NativePanelEnergy {
             populateTrips(ui.energyData.displayTrips(ui));
         }
 
+        /** SELECIONAR (or cancel) and the trip being recorded (or export the selection). */
+        void addTripActions(LinearLayout to) {
+            LinearLayout actions = row(to);
+            TextView select = add(actions, pick.active ? "Cancelar seleção" : "Selecionar", () -> {
+                pick.reset(!pick.active); render(1);
+            });
+            ui.styleButton(select, pick.active, !ui.energyData.demoHistory(ui));
+            currentTrip = add(actions, pick.active ? "Exportar seleção" : "Viagem atual", () -> {
+                JSONObject live = currentLive();
+                if (pick.active) export(pick.snapshot());
+                else if (live != null) selectTrip(live.optLong("startMs"), true);
+            });
+        }
+
         private boolean splitTrips() { return p.popup || wide; }
 
         JSONObject currentLive() {
@@ -1537,6 +1557,10 @@ final class NativePanelEnergy {
             if (tripList == null) return;
             rendered = trips;
             tripList.removeAllViews();
+            if (p.popup) {
+                popupTrips.populate(trips);
+                return;
+            }
             if (trips == null) return;
             int count = NativePanelTripList.visibleCount(trips, olderTrips, selection.savedTrip);
             for (int i = 0; i < count; i++) {
@@ -1552,16 +1576,10 @@ final class NativePanelEnergy {
                 long duration = item.optLong("driveMs") + item.optLong("idleMs");
                 String meta = named ? dayTime : duration > 0 ? NativePanelData.duration(duration) : "";
                 String text = title + "\n" + NativePanelGlance.joined(meta, NativePanelData.limit(item.optDouble("km"), 1, " km"));
-                TextView b = add(row(tripList), (pick.active && pick.ids.contains(id) ? "✓ " : "") + text, () -> {
-                    if (pick.active) {
-                        clearTripExport();
-                        if (!pick.ids.add(id)) pick.ids.remove(id);
-                        populateTrips(ui.energyData.displayTrips(ui));
-                        updateTripList();
-                    } else selectTrip(id, false);
-                });
+                TextView b = add(row(tripList), (pick.active && pick.ids.contains(id) ? "✓ " : "") + text,
+                        () -> tripTapped(id, false));
                 b.setTag("energy:trip:" + id);
-                ui.styleButton(b, pick.active ? pick.ids.contains(id) : !liveDetail && detailId == id, true);
+                ui.styleButton(b, tripRowOn(id, false), true);
             }
             if (count < trips.length()) {
                 add(row(tripList), "Viagens anteriores", () -> {
@@ -1571,13 +1589,40 @@ final class NativePanelEnergy {
             }
         }
 
+        /** A row's tap: picks it for export while selecting, shows it otherwise. */
+        void tripTapped(long id, boolean live) {
+            if (!pick.active) {
+                selectTrip(id, live);
+                return;
+            }
+            if (live) return;
+            clearTripExport();
+            if (!pick.ids.add(id)) pick.ids.remove(id);
+            populateTrips(ui.energyData.displayTrips(ui));
+            updateTripList();
+        }
+
+        boolean tripRowOn(long id, boolean live) {
+            if (pick.active) return !live && pick.ids.contains(id);
+            return live ? liveDetail && detailId != 0 : !liveDetail && detailId == id;
+        }
+
+        private static String rowTag(long id, boolean live) {
+            return live ? NativePanelEnergyTrips.LIVE_ROW : "energy:trip:" + id;
+        }
+
+        private void styleTripRow(View row, boolean on) {
+            if (row instanceof TextView) ui.styleButton((TextView) row, on, true);
+            else if (popupTrips != null) popupTrips.style(row, on);
+        }
+
         private void focusTrip(long id, boolean live) {
             if (id != detailId) clearTripExport();
             if (tripList != null && !pick.active) {
-                TextView previous = liveDetail ? null : tripList.findViewWithTag("energy:trip:" + detailId);
-                TextView next = live ? null : tripList.findViewWithTag("energy:trip:" + id);
-                if (previous != null && previous != next) ui.styleButton(previous, false, true);
-                if (next != null) ui.styleButton(next, true, true);
+                View previous = tripList.findViewWithTag(rowTag(detailId, liveDetail));
+                View next = tripList.findViewWithTag(rowTag(id, live));
+                if (previous != null && previous != next) styleTripRow(previous, false);
+                if (next != null) styleTripRow(next, true);
             }
             detailId = id;
             liveDetail = live;
@@ -1718,12 +1763,16 @@ final class NativePanelEnergy {
                 return;
             }
             closeMapOverlay();
-            LinearLayout target = splitTrips() && tripDetailColumn != null ? tripDetailColumn : body;
-            target.removeAllViews();
             routeMap = null;
             routeGraphic = null;
             detailDriving = detailFuel = detailElectric = detailGuidance = detailGuideHeading = null;
             detailPrice = detailPriceHeading = null;
+            if (p.popup) {
+                popupTrips.drawDetail();
+                return;
+            }
+            LinearLayout target = splitTrips() && tripDetailColumn != null ? tripDetailColumn : body;
+            target.removeAllViews();
             LinearLayout actions = row(target);
             if (!wide) segment(actions, "‹ Viagens", 0, () -> render(1, true)).display(false);
             segment(actions, "Mapa", 0, () -> showTripPane(false)).display(!selection.dataOnly && !selection.useProfile);
@@ -1794,7 +1843,7 @@ final class NativePanelEnergy {
             detailPrice = label(dataColumn, "", 13, false);
             detailGuideHeading = label(dataColumn, "ANDROID AUTO", 10, true);
             detailGuidance = label(dataColumn, "", 12, false);
-            refreshDetailStats(liveDetail && renderedLive != null ? renderedLive : detail);
+            refreshDetailStats(shownTrip());
             JSONArray segments = detail.optJSONArray("settingSegments");
             if (segments != null && segments.length() > 0) {
                 Snapshot s = new Snapshot(ui);
@@ -1813,14 +1862,19 @@ final class NativePanelEnergy {
                 label(dataColumn, "ANÁLISE DA VIAGEM", 10, true);
                 for (String insight : insights) label(dataColumn, insight, 12, false);
             }
+            tripStops(dataColumn, 11);
+        }
+
+        /** The trip's refuels and charges, when and how much. */
+        void tripStops(LinearLayout to, int size) {
             JSONArray entries = detail.optJSONArray("stops");
             if (entries != null) for (int i = 0; i < entries.length(); i++) {
                 JSONObject stop = entries.optJSONObject(i);
                 if (stop == null) continue;
                 boolean charge = "charge".equals(stop.optString("kind"));
                 String title = charge ? "Recarga" : "Abastecimento";
-                label(dataColumn, NativePanelGlance.joined(when(stop.optLong("t")), title,
-                        NativePanelData.limit(stop.optDouble("amount"), charge ? 0 : 1, charge ? "%" : " L")), 11, true);
+                label(to, NativePanelGlance.joined(when(stop.optLong("t")), title,
+                        NativePanelData.limit(stop.optDouble("amount"), charge ? 0 : 1, charge ? "%" : " L")), size, true);
             }
         }
 
@@ -1830,10 +1884,19 @@ final class NativePanelEnergy {
             drawDetail();
         }
 
+        /** The figures' source: the recorder's latest summary for the trip being recorded. */
+        JSONObject shownTrip() { return liveDetail && renderedLive != null ? renderedLive : detail; }
+
+        /** The trip as the list has it, which counts its halts. */
+        JSONObject listedTrip(JSONObject summary) {
+            return liveDetail ? summary : savedSummary(ui.energyData.displayTrips(ui), detailId);
+        }
+
         private void refreshDetailStats(JSONObject summary) {
+            if (p.popup && summary != null) popupTrips.refreshData(summary);
             if (detailDriving == null || summary == null) return;
             Snapshot model = new Snapshot(ui);
-            JSONObject uploaded = !liveDetail ? savedSummary(ui.energyData.displayTrips(ui), detailId) : summary;
+            JSONObject uploaded = listedTrip(summary);
             JSONArray replenishments = detail == null ? null : detail.optJSONArray("stops");
             ui.text(detailDriving, NativePanelTripStats.driving(summary, uploaded));
             ui.text(detailFuel, NativePanelTripStats.fuel(model, summary, replenishments));
@@ -1865,7 +1928,7 @@ final class NativePanelEnergy {
                     "kmkwh".equals(ui.preference(EV_UNIT, "kwh100")));
         }
 
-        private void toggleMapOverlay() {
+        void toggleMapOverlay() {
             if (mapOverlay != null) { closeMapOverlay(); return; }
             if (!(p.getParent() instanceof FrameLayout) || routeMap == null || routeMap.getParent() == null
                     || !p.isAttachedToWindow()) return;
@@ -1973,15 +2036,15 @@ final class NativePanelEnergy {
             render(1, true);
             showTrip(id, false);
             if (!p.popup || tripList == null || !(tripList.getParent() instanceof ScrollView)) return;
-            View selected = tripList.findViewWithTag("energy:trip:" + id);
-            if (selected == null) return;
-            View row = (View) selected.getParent();
-            ScrollView list = (ScrollView) tripList.getParent();
+            LinearLayout rows = tripList;
+            ScrollView list = (ScrollView) rows.getParent();
             list.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
                 @Override public void onLayoutChange(View v, int l, int t, int r, int b,
                                                      int oldL, int oldT, int oldR, int oldB) {
                     v.removeOnLayoutChangeListener(this);
-                    if (detailId == id && row.getParent() == tripList && row.getBottom() > v.getHeight()) {
+                    // Looked up now: the video marks may have drawn the rows again.
+                    View row = tripList == rows && detailId == id ? rows.findViewWithTag("energy:trip:" + id) : null;
+                    if (row != null && row.getBottom() > v.getHeight()) {
                         list.scrollTo(0, row.getBottom() - v.getHeight());
                     }
                 }
@@ -2666,13 +2729,15 @@ final class NativePanelEnergy {
         }
     }
 
-    private static final class RouteGraphic extends View implements NativeDesktopView.ScrollContainer {
+    static final class RouteGraphic extends View implements NativeDesktopView.ScrollContainer {
         private final NativePanels ui;
         private final Path line = new Path(), area = new Path();
         private final Paint paint = NativeFonts.paint();
         private final RectF plot = new RectF();
         private final SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.getDefault());
-        private final String[] clockLabels = new String[5];
+        private String[] clockLabels = new String[5];
+        /** The popup's map pane: 1.0.3's graph, a title over it and room for the buttons under it. */
+        private boolean panel;
         private NativePanelTripProfile profile;
         private float cursor = Float.NaN;
 
@@ -2683,14 +2748,25 @@ final class NativePanelEnergy {
             update(trip, metric);
         }
 
+        void setPanel() {
+            panel = true;
+            clockLabels = new String[6];
+            clock();
+            makePath();
+        }
+
         void update(JSONObject trip, String metric) {
             boolean fuelPer100 = "l100".equals(ui.preference(FUEL_UNIT, "kml"));
             profile = new NativePanelTripProfile(trip, metric, fuelPer100);
+            clock();
+            makePath();
+            invalidate();
+        }
+
+        private void clock() {
             if (profile.timed) for (int i = 0; i < clockLabels.length; i++) {
                 clockLabels[i] = time.format(new Date(profile.start + (profile.end - profile.start) * i / (clockLabels.length - 1)));
             }
-            makePath();
-            invalidate();
         }
 
         @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) { makePath(); }
@@ -2698,7 +2774,8 @@ final class NativePanelEnergy {
         private void makePath() {
             line.rewind();
             area.rewind();
-            plot.set(ui.dp(30), ui.dp(21), getWidth() - ui.dp(9), getHeight() - ui.dp(20));
+            if (panel) plot.set(ui.dp(58), ui.dp(49), getWidth() - ui.dp(18), getHeight() - ui.dp(88));
+            else plot.set(ui.dp(30), ui.dp(21), getWidth() - ui.dp(9), getHeight() - ui.dp(20));
             if (profile == null || profile.count == 0 || plot.width() <= 0 || plot.height() <= 0) return;
             int previous = -1;
             float base = y(profile.metric.equals("alt") ? profile.low : 0);
@@ -2751,7 +2828,64 @@ final class NativePanelEnergy {
 
         @Override public boolean performClick() { super.performClick(); return true; }
 
+        /** 1.0.3's .hv-energy-graph: the same dark ground in both themes, one colour per metric. */
+        private void drawPanel(Canvas c) {
+            int second = 0xffc7d1db;
+            paint.setStyle(Paint.Style.FILL);
+            c.drawColor(0xff2f3337);
+            paint.setTextSize(ui.dp(22));
+            paint.setTypeface(NativeFonts.semibold());
+            paint.setColor(second);
+            if (profile.count == 0 || plot.width() <= 0 || plot.height() <= 0) {
+                paint.setTextAlign(Paint.Align.CENTER);
+                c.drawText("Sem dados para este gráfico.", getWidth() / 2f, getHeight() / 2f, paint);
+                return;
+            }
+            float middle = -(paint.ascent() + paint.descent()) / 2;
+            paint.setTextAlign(Paint.Align.RIGHT);
+            for (int i = 0; i < 16; i++) {
+                float tick = profile.low + i * profile.scale;
+                if (tick > profile.high + profile.scale * .5f) break;
+                float y = y(tick);
+                paint.setColor(0x38ffffff);
+                c.drawRect(plot.left, y, plot.right, y + 1, paint);
+                paint.setColor(second);
+                c.drawText(NativePanelData.format(tick, profile.scale < 1 ? 1 : 0), plot.left - ui.dp(8), y + middle, paint);
+            }
+            if (profile.timed) for (int i = 0; i < clockLabels.length; i++) {
+                paint.setTextAlign(i == 0 ? Paint.Align.LEFT : i == clockLabels.length - 1 ? Paint.Align.RIGHT : Paint.Align.CENTER);
+                c.drawText(clockLabels[i], plot.left + plot.width() * i / (clockLabels.length - 1), plot.bottom + ui.dp(24), paint);
+            }
+            String metric = profile.metric;
+            boolean ev = metric.equals("ev"), regen = ev && profile.low < 0;
+            int color = ev ? 0xff4aa8ff : metric.equals("fuel") ? 0xfff2994a : metric.equals("alt") ? 0xffc9a36b : 0xff2fd49a;
+            drawBand(c, color, plot.top, regen ? y(0) : plot.bottom);
+            if (regen) drawBand(c, NativePanels.REGEN_COLOR, y(0), plot.bottom);
+            int selected = NativePanelData.finite(cursor) ? profile.nearest((cursor - plot.left) / plot.width()) : -1;
+            if (selected >= 0) {
+                paint.setColor(0xffe8eaec);
+                c.drawRect(x(selected), plot.top, x(selected) + ui.dp(1), plot.bottom, paint);
+                c.drawCircle(x(selected), y(profile.values[selected]), ui.dp(4), paint);
+            }
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(ui.dp(24));
+            paint.setTypeface(NativeFonts.bold());
+            paint.setColor(0xffe8eaec);
+            String title = ev ? "Potência elétrica" : metric.equals("fuel") ? "Combustível" : metric.equals("alt") ? "Altitude" : "Velocidade";
+            float left = ui.dp(14), base = ui.dp(36);
+            c.drawText(title, left, base, paint);
+            left += paint.measureText(title) + ui.dp(8);
+            paint.setTypeface(NativeFonts.semibold());
+            paint.setColor(second);
+            c.drawText(selected < 0 ? "[" + profile.unit + "]" : NativePanelData.limit(profile.values[selected], 1, " " + profile.unit),
+                    left, base, paint);
+        }
+
         @Override protected void onDraw(Canvas c) {
+            if (panel) {
+                drawPanel(c);
+                return;
+            }
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(ui.inset());
             c.drawRoundRect(0, 0, getWidth(), getHeight(), ui.dp(9), ui.dp(9), paint);
@@ -2802,7 +2936,7 @@ final class NativePanelEnergy {
             c.clipRect(plot.left, top, plot.right, bottom);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
-            paint.setAlpha(44);
+            paint.setAlpha(panel ? 89 : 44);
             c.drawPath(area, paint);
             paint.setAlpha(255);
             paint.setStyle(Paint.Style.STROKE);

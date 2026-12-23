@@ -422,6 +422,8 @@ async function screenRound(port, theme, listOnly) {
       // ENERGIA's VIAGENS and HISTÓRICO, and Viagens (the trip manager) over the demo trips. The manager
       // needs a recorder; an inert bridge stands in for the shell's (only getRecorderState is read here).
       ...['trips', 'history'].map((t) => ({ name: 'popup-consumption-' + t, setup: board + `__app.setState({focusedCardType:'consumption',energyTab:'${t}'});`, sel: '.hv-card-focus' })),
+      // VIAGENS' other views: DADOS and the graph in the compact popup, then map and data side by side.
+      ...[['data', false, 'data', false], ['graph', false, 'map', true], ['wide', true, 'map', false]].map(([v, wide, view, graph]) => ({ name: 'popup-consumption-trips-' + v, setup: board + `__app._energyPopupWide=${wide};__app.setState({focusedCardType:'consumption',energyTab:'trips',energyTripView:'${view}',energyTripGraph:${graph}});`, after: `__app._energyPopupWide=false;__app.setState({energyTripView:'map',energyTripGraph:false});`, sel: '.hv-card-focus' })),
       { name: 'popup-trips', setup: board + `window.AppLauncherBridge=new Proxy({getRecorderState(){return '{"state":"idle"}';}},{get:(o,k)=>k in o?o[k]:(()=>/^(list|get)/.test(String(k))?'[]':'')});__app._tripGroup=true;__app._openRecordings();`, sel: '.hv-card-focus' },
       ...STUDIO_TABS.map((t) => ({ name: 'layout-' + t, setup: (t === 'widgets' ? '__snapH.layout([]);' : board) + `__app._openDesktopStudio('${t}', true);`, sel: '.hv-desktop-studio' })),
       { name: 'popup-roof', setup: board + `__app._openRoofLevelPopup();`, sel: '.hv-hs-roof-pop' },
@@ -442,6 +444,7 @@ async function screenRound(port, theme, listOnly) {
       const rect = sc.rect || JSON.parse(await page.ev(`JSON.stringify(__snapH.rect(${JSON.stringify(sc.sel)}))`));
       if (!rect) { console.log('missing', name); continue; }
       await record(page, name, sc.sel, rect);
+      if (sc.after) await page.ev(sc.after);
       console.log('wrote', name);
     }
   } finally { await page.close(); }

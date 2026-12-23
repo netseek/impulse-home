@@ -72,7 +72,7 @@ public final class NativePanelTripDemoCheck {
             text(panel, "Viagens").performClick();
             assertGestureArea(panel.findViewWithTag("energy:trip-rows"), true, "Lista de viagens");
             assertGestureArea(panel.findViewWithTag("energy:trip-detail"), false, "Moldura da viagem");
-            text(panel, "Viagem atual ·").performClick();
+            panel.findViewWithTag(NativePanelEnergyTrips.LIVE_ROW).performClick();
             if (panel.findViewWithTag("energy:trip-data") != null) {
                 throw new AssertionError("Modo Mapa compacto deve reservar os dados à própria aba");
             }
@@ -93,13 +93,14 @@ public final class NativePanelTripDemoCheck {
             } finally {
                 frame.recycle();
             }
-            text(panel, "Gráfico").performClick();
+            panel.findViewWithTag("energy:graph-toggle").performClick();
             if (map(panel) != null || panel.findViewWithTag("energy:trip-data") != null) {
                 throw new AssertionError("Modo Gráfico compacto deve mostrar apenas o perfil");
             }
-            text(panel, "Dados").performClick();
+            panel.findViewWithTag("energy:graph-toggle").performClick();
+            panel.findViewWithTag("energy:trip-view:data").performClick();
             assertGestureArea(panel.findViewWithTag("energy:trip-data"), true, "Dados da viagem");
-            text(panel, "Mapa").performClick();
+            panel.findViewWithTag("energy:trip-view:map").performClick();
             NativeRouteMap returned = map(panel);
             if (returned == null || !returned.isSimulated()) {
                 throw new AssertionError("O mapa deve continuar simulado ao voltar do gráfico");

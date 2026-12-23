@@ -152,6 +152,14 @@ The JVM tests exercise them with simulated histories.
 `NativeRouteMap` handles the route, zoom and gestures. `NativeRouteMapData`
 provides projection and viewport calculations. `TripMapRenderer` draws snapshots.
 
+`NativePanelEnergyTrips` draws the popup's VIAGENS tab with 1.0.3's layout: the list
+(at least 292 px wide), and beside it the map or GRÁFICO with the metric buttons, or DADOS.
+The wide popup shows the map and DADOS together. `TripStatGroups` decides which figures DADOS
+has and their order, as `tripKit.js` did. A new value is written into the drawn row and only a
+new row redraws the group. A trip with camera video has a mark in the list
+(`TripManagerRows.videoMark`, the same rule as Viagens) and VÍDEO › in the header, which opens it
+in Viagens.
+
 - OSM tile policy: identifying `User-Agent`, no bulk prefetch, honour caching. A
   few tiles per closed trip is well within it. Revisit the provider only if usage grows.
 - Fallback everywhere: the route polyline on a plain background.

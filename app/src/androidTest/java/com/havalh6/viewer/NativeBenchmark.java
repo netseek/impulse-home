@@ -1104,8 +1104,8 @@ public final class NativeBenchmark extends Instrumentation {
             check(totals.get(),"Energy history totals missing");
             clickControl("Alternar largura");
             clickControl("Viagens");
-            clickControl("Viagem atual");
-            clickControl("Mapa");
+            runOnMainSync(() -> topLayer().findViewWithTag(NativePanelEnergyTrips.LIVE_ROW).performClick());
+            SystemClock.sleep(240);
             View[] original = new View[1];
             int[] bounds = new int[2];
             runOnMainSync(() -> {
@@ -1118,7 +1118,14 @@ public final class NativeBenchmark extends Instrumentation {
             check(bounds[0]>0 && bounds[1]>0,"Missing inline trip map");
             check(original[0] instanceof NativeRouteMap && ((NativeRouteMap)original[0]).isSimulated(),
                     "DEMO should use its own offline route");
-            clickControl("Ampliar mapa");
+            // The map's own button, 44 dp at 10 from its corner.
+            AtomicBoolean hit = new AtomicBoolean();
+            runOnMainSync(() -> {
+                android.graphics.Rect rect = new android.graphics.Rect();
+                hit.set(original[0].getGlobalVisibleRect(rect) && tapWindow(rect.left + home.desktop.dp(32), rect.top + home.desktop.dp(32)));
+            });
+            check(hit.get(),"Missing map expand button");
+            SystemClock.sleep(300);
             AtomicBoolean resized = new AtomicBoolean();
             runOnMainSync(() -> {
                 View expanded = byLabel(topLayer(),"Mapa expandido");
@@ -1131,7 +1138,7 @@ public final class NativeBenchmark extends Instrumentation {
                     byLabel(topLayer(),"Mapa do trajeto simulado")==original[0] && original[0].getWidth()==bounds[0] &&
                     original[0].getHeight()==bounds[1]));
             check(resized.get(),"Trip map lost state on collapse");
-            clickControl("Gráfico");
+            clickControl("GRÁFICO");
             clickControl("Elétrico");
             clickControl("Configurações de consumo");
             clickControl("Voltar");

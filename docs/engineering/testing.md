@@ -342,6 +342,8 @@ another poll after a signature mismatch.
 `energypopup` selects two saved trips in succession, checks both row highlights
 and reopens the popup. Each trip has an identity tag. The shared button style
 cache uses a keyed tag so that changing the highlight preserves the identity.
+It also covers the VIAGENS tab: the list's width, MAPA, GRÁFICO and DADOS, the video mark and VÍDEO ›,
+and FINALIZAR and EXPORTAR VIAGEM on a recorded trip. Those two are drawn there but not tapped.
 
 `trips` opens Viagens on the debug demo trips: the trip being recorded first, the marks of video,
 expired video and LOCAL, the timelapse's first still and that it moves on, ★ with the Salvas

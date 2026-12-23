@@ -67,22 +67,28 @@ final class NativePanelTripManager {
         ui = w.ui;
         selection = w.selection;
         night = ui.night();
-        second = night ? 0xffc7d1db : 0xff3d4b5a;
+        second = second(ui);
     }
+
+    /** 1.0.3 draws Viagens in DM Sans 600. */
+    private static final android.graphics.Typeface SEMI = NativeFonts.semibold();
+
+    private int readable() { return readable(ui); }
 
     /**
      * 1.0.3's readable accent for the selected row's title and the chosen filter: its own lighter
      * and darker teal for the default accent, the desktop's readable accent otherwise.
      */
-    /** 1.0.3 draws Viagens in DM Sans 600. */
-    private static final android.graphics.Typeface SEMI = NativeFonts.semibold();
-
-    private int readable() {
+    static int readable(NativePanels ui) {
         int a = ui.accent();
+        boolean night = ui.night();
         if (night && a == 0xff63d9e7) return 0xffa4e9ef;
         if (!night && a == 0xff007683) return 0xff126071;
         return a;
     }
+
+    /** The second line's colour in a row, the figures and the head. */
+    static int second(NativePanels ui) { return ui.night() ? 0xffc7d1db : 0xff3d4b5a; }
 
     // ── Header: close, Todas / Salvas, the title, and the selected trip at the right ──
 
@@ -196,26 +202,8 @@ final class NativePanelTripManager {
     // ── Body: the list, and the selected row's map, video, figures and actions ──
 
     void render() {
-        ScrollView scroll = (ScrollView) w.p.body.getParent();
-        scroll.setFillViewport(true);
-        w.body.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         tall(true);
-        // The popup's scroll view measures with no height limit first: report none, so that
-        // fillViewport then measures the manager at exactly the popup's height.
-        LinearLayout root = new LinearLayout(ui.context) {
-            @Override protected void onMeasure(int width, int height) {
-                if (View.MeasureSpec.getMode(height) == View.MeasureSpec.UNSPECIFIED) {
-                    setMeasuredDimension(View.MeasureSpec.getSize(width), 0);
-                    return;
-                }
-                super.onMeasure(width, height);
-            }
-        };
-        root.setTag("trips:manager");
-        root.setBaselineAligned(false);
-        LinearLayout.LayoutParams rootLp = new LinearLayout.LayoutParams(-1, -1);
-        rootLp.topMargin = ui.dp(12);
-        w.body.addView(root, rootLp);
+        LinearLayout root = fillBody(w, "trips:manager", 12);
 
         LinearLayout column = new LinearLayout(ui.context);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -304,11 +292,43 @@ final class NativePanelTripManager {
     /** Leaves the body as ENERGIA's other tabs expect it. */
     void leave() {
         stopLapse();
-        ScrollView scroll = (ScrollView) w.p.body.getParent();
-        scroll.setFillViewport(false);
+        unfillBody(w);
         tall(false);
-        w.body.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         detachHead();
+    }
+
+    /**
+     * A row that fills the popup's body to its height (Viagens, CONSUMO › VIAGENS), {@code top} dp
+     * below the header. {@link #unfillBody} gives the body back to the tabs that scroll.
+     */
+    static LinearLayout fillBody(NativePanelEnergy.Workspace w, String tag, int top) {
+        NativePanels ui = w.ui;
+        ((ScrollView) w.p.body.getParent()).setFillViewport(true);
+        w.body.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+        // The popup's scroll view measures with no height limit first: report none, so that
+        // fillViewport then measures the row at exactly the popup's height.
+        LinearLayout root = new LinearLayout(ui.context) {
+            @Override protected void onMeasure(int width, int height) {
+                if (View.MeasureSpec.getMode(height) == View.MeasureSpec.UNSPECIFIED) {
+                    setMeasuredDimension(View.MeasureSpec.getSize(width), 0);
+                    return;
+                }
+                super.onMeasure(width, height);
+            }
+        };
+        root.setTag(tag);
+        root.setBaselineAligned(false);
+        // What is left of the height: an export's progress goes under it.
+        LinearLayout.LayoutParams rootLp = new LinearLayout.LayoutParams(-1, 0, 1);
+        rootLp.topMargin = ui.dp(top);
+        w.body.addView(root, rootLp);
+        return root;
+    }
+
+    static void unfillBody(NativePanelEnergy.Workspace w) {
+        if (!(w.p.body.getParent() instanceof ScrollView)) return;
+        ((ScrollView) w.p.body.getParent()).setFillViewport(false);
+        w.body.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void tall(boolean on) {
@@ -341,24 +361,37 @@ final class NativePanelTripManager {
     // ── Data: the recordings (CameraRecorder) and the trips' video marks, off the main thread ──
 
     private void load() {
-        if (ui.demo()) {
-            video = new HashMap<>();
-            recordings = DemoVideo.on() ? selection.demoVideo.recordings(ui.energyData.displayTrips(ui), video)
-                    : Collections.emptyList();
+        videos(ui, selection, (recs, clips) -> {
+            if (!ui.demo() && head == null) return;
+            recordings = recs;
+            video = clips;
             revision++;
+            if (ui.demo()) return;
+            pollState();
+            refreshList(true);
+        });
+    }
+
+    interface Videos { void accept(List<TripManagerRows.Recording> recordings, Map<Long, Boolean> video); }
+
+    /**
+     * The recordings and each trip's video (TripRecorder.videoJson), for Viagens and CONSUMO ›
+     * VIAGENS: read off the main thread on the car, at once in the demo. Nothing without a recorder.
+     */
+    static void videos(NativePanels ui, NativePanelEnergy.Selection selection, Videos done) {
+        if (ui.demo()) {
+            Map<Long, Boolean> video = new HashMap<>();
+            List<TripManagerRows.Recording> recordings = DemoVideo.on()
+                    ? selection.demoVideo.recordings(ui.energyData.displayTrips(ui), video) : Collections.emptyList();
+            done.accept(recordings, video);
             return;
         }
         CameraRecorder recorder = ui.host.recorder();
         TripBridge trips = ui.host.trips();
         if (recorder == null) return;
         ui.worker(() -> new Object[]{arr(recorder.listJson(), "recordings"),
-                trips == null ? null : NativePanelEnergy.parseArray(trips.getTripVideo("0")), obj(recorder.stateJson())}, r -> {
-            if (head == null || r == null) return;
-            recordings = TripManagerRows.recordings((JSONArray) r[0]);
-            video = TripManagerRows.video((JSONArray) r[1]);
-            applyState((JSONObject) r[2]);
-            revision++;
-            refreshList(true);
+                trips == null ? null : NativePanelEnergy.parseArray(trips.getTripVideo("0"))}, r -> {
+            if (r != null) done.accept(TripManagerRows.recordings((JSONArray) r[0]), TripManagerRows.video((JSONArray) r[1]));
         });
     }
 
@@ -401,7 +434,7 @@ final class NativePanelTripManager {
         if (!force && trips == shownTrips && (live != null) == shownLive && revision == shownRevision) {
             if (live != null) {
                 LinearLayout v = views.get("live");
-                if (v != null) liveTexts(v, live);
+                if (v != null) liveTexts(ui, v, live);
             }
             return;
         }
@@ -439,15 +472,29 @@ final class NativePanelTripManager {
     }
 
     private LinearLayout rowView(TripManagerRows.Row r) {
-        LinearLayout v = new LinearLayout(ui.context);
-        v.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout v = rowShell(ui);
         v.setTag("trips:row:" + r.key());
-        int pad = ui.dp(12);
-        v.setPadding(pad, ui.dp(11), pad, ui.dp(11));
         v.setOnClickListener(x -> {
             selection.managerKey = r.key();
             select(r, true);
         });
+        LinearLayout line = (LinearLayout) v.getChildAt(1);
+        for (TripManagerRows.Mark m : r.marks) line.addView(mark(m), markParams());
+        rowTexts(ui, v, r);
+        describe(v, r);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        if (list.getChildCount() > 0) lp.topMargin = ui.dp(10);
+        list.addView(v, lp);
+        styleRow(v, false);
+        return v;
+    }
+
+    /** 1.0.3's trip row, in Viagens and in CONSUMO › VIAGENS: the title over a line with the details. */
+    static LinearLayout rowShell(NativePanels ui) {
+        LinearLayout v = new LinearLayout(ui.context);
+        v.setOrientation(LinearLayout.VERTICAL);
+        int pad = ui.dp(12);
+        v.setPadding(pad, ui.dp(11), pad, ui.dp(11));
         TextView title = new TextView(ui.context);
         title.setTextSize(24);
         title.setTypeface(SEMI);
@@ -466,32 +513,31 @@ final class NativePanelTripManager {
         sub.setTextSize(22);
         sub.setTypeface(SEMI);
         sub.setLineHeight(ui.dp(29));
-        sub.setTextColor(second);
+        sub.setTextColor(second(ui));
         sub.setMaxLines(1);
         sub.setEllipsize(TextUtils.TruncateAt.END);
         sub.setIncludeFontPadding(false);
         line.addView(sub, new LinearLayout.LayoutParams(0, -2, 1));
-        for (TripManagerRows.Mark m : r.marks) line.addView(mark(m), markParams());
-        v.setContentDescription(null);
-        if (r.live) liveTexts(v, r.trip);
-        else if (r.recording != null) {
-            title.setText(TripManagerRows.when(r.recording.start, System.currentTimeMillis()));
-            sub.setText(TripManagerRows.kind(r.recording) + TripManagerRows.length(r.recording.end - r.recording.start));
-        } else {
-            String places = places(r.trip);
-            title.setText(places.isEmpty() ? TripManagerRows.when(r.start, System.currentTimeMillis()) : places);
-            sub.setText((places.isEmpty() ? span(r.trip) : TripManagerRows.when(r.start, System.currentTimeMillis()))
-                    + " · " + km(r.trip));
-        }
-        describe(v, r);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        if (list.getChildCount() > 0) lp.topMargin = ui.dp(10);
-        list.addView(v, lp);
-        styleRow(v, false);
         return v;
     }
 
-    private void liveTexts(LinearLayout v, JSONObject live) {
+    /** A row's two lines: the trip being recorded, a recording without a trip, or a saved trip. */
+    static void rowTexts(NativePanels ui, LinearLayout v, TripManagerRows.Row r) {
+        TextView title = (TextView) v.getChildAt(0);
+        TextView sub = (TextView) ((LinearLayout) v.getChildAt(1)).getChildAt(0);
+        long now = System.currentTimeMillis();
+        if (r.live) liveTexts(ui, v, r.trip);
+        else if (r.recording != null) {
+            ui.text(title, TripManagerRows.when(r.recording.start, now));
+            ui.text(sub, TripManagerRows.kind(r.recording) + TripManagerRows.length(r.recording.end - r.recording.start));
+        } else {
+            String places = places(r.trip);
+            ui.text(title, places.isEmpty() ? TripManagerRows.when(r.start, now) : places);
+            ui.text(sub, (places.isEmpty() ? span(r.trip) : TripManagerRows.when(r.start, now)) + " · " + km(r.trip));
+        }
+    }
+
+    static void liveTexts(NativePanels ui, LinearLayout v, JSONObject live) {
         TextView title = (TextView) v.getChildAt(0);
         TextView sub = (TextView) ((LinearLayout) v.getChildAt(1)).getChildAt(0);
         ui.text(title, "Agora · " + span(live));
@@ -505,12 +551,15 @@ final class NativePanelTripManager {
         v.setContentDescription(d);
     }
 
-    private void styleRow(LinearLayout v, boolean on) {
+    private void styleRow(LinearLayout v, boolean on) { styleRow(ui, v, on, false); }
+
+    /** Selected: the accent's outline and title. The trip being recorded keeps an accent title in CONSUMO. */
+    static void styleRow(NativePanels ui, LinearLayout v, boolean on, boolean liveTitle) {
         int accent = ui.accent();
         v.setSelected(on);
         v.setBackground(on ? ui.box((accent & 0xffffff) | 0x14000000, accent, 14)
-                : ui.box(night ? 0x0bffffff : 0x0a000000, 0, 14));
-        ((TextView) v.getChildAt(0)).setTextColor(on ? readable() : ui.ink());
+                : ui.box(ui.night() ? 0x0bffffff : 0x0a000000, 0, 14));
+        ((TextView) v.getChildAt(0)).setTextColor(on || liveTitle ? readable(ui) : ui.ink());
     }
 
     private ImageView mark(TripManagerRows.Mark m) {
@@ -1065,7 +1114,7 @@ final class NativePanelTripManager {
 
     // ── Texts ──
 
-    private static String places(JSONObject t) {
+    static String places(JSONObject t) {
         if (t == null) return "";
         String start = NativePanelGlance.string(t, "startPlace"), end = NativePanelGlance.string(t, "endPlace");
         if (start.isEmpty() && end.isEmpty()) return "";
@@ -1073,12 +1122,12 @@ final class NativePanelTripManager {
         return (start.isEmpty() ? "—" : start) + " → " + (end.isEmpty() ? "—" : end);
     }
 
-    private static String span(JSONObject t) {
+    static String span(JSONObject t) {
         long ms = t == null ? 0 : t.optLong("driveMs") + t.optLong("idleMs");
         return ms > 0 ? NativePanelData.duration(ms) : "—";
     }
 
-    private static String km(JSONObject t) {
+    static String km(JSONObject t) {
         String v = t == null ? "" : NativePanelData.limit(t.optDouble("km"), 1, " km");
         return v.isEmpty() ? "—" : v;
     }

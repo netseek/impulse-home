@@ -157,11 +157,17 @@ final class TripManagerRows {
         return kept;
     }
 
+    /** VIDEO while a trip ({@code start}, 0 for none) has recordings, EXPIRED once they went, else null. */
+    static Mark videoMark(long start, List<Recording> recordings, Map<Long, Boolean> video) {
+        if (!recordings.isEmpty()) return Mark.VIDEO;
+        return start != 0 && Boolean.FALSE.equals(video.get(start)) ? Mark.EXPIRED : null;
+    }
+
     /** What a trip ({@code start}, 0 for none) has: video or expired video, figures, where it is stored, starred. */
     static List<Mark> marks(long start, List<Recording> recordings, Map<Long, Boolean> video) {
         List<Mark> out = new ArrayList<>();
-        if (!recordings.isEmpty()) out.add(Mark.VIDEO);
-        else if (start != 0 && Boolean.FALSE.equals(video.get(start))) out.add(Mark.EXPIRED);
+        Mark clip = videoMark(start, recordings, video);
+        if (clip != null) out.add(clip);
         if (start != 0) out.add(Mark.USE);
         boolean local = false, usb = false, kept = !recordings.isEmpty();
         for (Recording c : recordings) {
