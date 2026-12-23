@@ -3824,8 +3824,8 @@ window.HavalSplash = (function () {
     .hv-widget-card.hv-map-3d .hv-map-city { display: none; }
     .hv-widget-card.hv-map-3d .hv-widget-stub-title { color: #fff; margin: 0; font-size: var(--hv-fp-label);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    /* MAPA set to hide when no route is guiding: the card keeps its slot (the car does not move)
-       but draws nothing. Still holdable, so the menu can switch it back. */
+    /* MAPA set to hide when no route is guiding, MÍDIA when there is no track: the card keeps its
+       slot (the car does not move) but draws nothing. Still holdable, so the menu can switch it back. */
     .hv-widget-card.hv-stream-ghost { opacity: 0; transition: opacity .25s ease; }
     /* A live picture covers the card. Anything light left under it (the card's own background or
        border) shows through the picture's anti-aliased rounded edge as a white fringe. */
@@ -15653,6 +15653,11 @@ class Component extends DCLogic {
       this._toggleMapHideIdle();
       return;
     }
+    if (item.type === 'media') {
+      this.setState(clear);
+      this._toggleMediaHideIdle();
+      return;
+    }
     if (item.type === 'camera') {
       this.setState(clear);
       this._openRecordings();
@@ -15723,7 +15728,9 @@ class Component extends DCLogic {
     const personal = item.type === 'profile' || item.type === 'clock';
     // MAPA: hide while no route is guiding (or show it again). CÂMERA: Layout manager > Dados.
     // CÂMERA's recordings moved to its tap menu; its hold menu keeps Fluidez.
-    const streamAct = item.type === 'map' ? (this._mapHideIdle() ? 'Mostrar sempre' : 'Ocultar sem rota') : '';
+    // MÍDIA: the same choice while there is no track.
+    const idleAct = item.type === 'map' ? (this._mapHideIdle() ? 'Mostrar sempre' : 'Ocultar sem rota')
+      : (item.type === 'media' ? (this._mediaHideIdle() ? 'Mostrar sempre' : 'Ocultar sem mídia') : '');
     const themeMode = this.state.widgetThemeMode || 'dark';
     const eff = this._effectiveWidgetTheme(this.state);
     const face = this._rangeCompactFace();
@@ -15764,11 +15771,11 @@ class Component extends DCLogic {
       stageTbtOff: stop(() => this._setMapTbtMode('off', item)),
       stageTbtMin: stop(() => this._setMapTbtMode('min', item)),
       stageTbtFull: stop(() => this._setMapTbtMode('full', item)),
-      stageShowEdit: personal || item.type === 'graphs' || opens || !!streamAct,
+      stageShowEdit: personal || item.type === 'graphs' || opens || !!idleAct,
       stageShowResize: this._widgetResizeSizes(item).length > 0,
       stageShowMove: this._widgetCanMove(item, side),
       stageThemeLabel: themeMode === 'auto' ? 'Auto' : (eff === 'light' ? 'Claro' : 'Escuro'),
-      stageEditLabel: streamAct || (personal ? 'Personalizar' : (opens ? 'Abrir' : 'Config')),
+      stageEditLabel: idleAct || (personal ? 'Personalizar' : (opens ? 'Abrir' : 'Config')),
       stageEditClass: opens ? 'is-open' : 'is-config',
       stageFaceInfoClass: face === 'info' ? 'on' : '',
       stageFaceChartClass: face === 'chart' ? 'on' : '',
@@ -44481,6 +44488,24 @@ class Component extends DCLogic {
     this.setState({ widgetMenuId: null, widgetMenuSide: null });
   }
 
+  _mediaHideIdle() {
+    if (this._mediaHideIdleFlag == null) {
+      try { this._mediaHideIdleFlag = localStorage.getItem('h6_mediaHideIdle') === '1'; } catch (e) { this._mediaHideIdleFlag = false; }
+    }
+    return this._mediaHideIdleFlag;
+  }
+
+  _toggleMediaHideIdle() {
+    this._mediaHideIdleFlag = !this._mediaHideIdle();
+    try { localStorage.setItem('h6_mediaHideIdle', this._mediaHideIdleFlag ? '1' : '0'); } catch (e) {}
+    this.setState({ widgetMenuId: null, widgetMenuSide: null });
+  }
+
+  /** A paused track is still a track, and the access prompt has to stay visible to be acted on. */
+  _mediaCardHidden() {
+    return this._mediaHideIdle() && !this.state.mediaHasTrack && !this.state.mediaNeedsListener;
+  }
+
   // ── MAPA idle 3D map (MapLibre GL JS + OpenFreeMap tiles) ──────────────────
   //
   // While no AA map stream is coming, a MAPA card shows the streets around the car: a tilted
@@ -53293,7 +53318,7 @@ class Component extends DCLogic {
       mediaOpenClass: canLaunch ? 'can-open' : '',
       onMediaOpen: (ev) => {
         this._cardControlEvent(ev);
-        if (this._widgetSuppressClick || this.state.widgetMenuId) return;
+        if (this._widgetSuppressClick || this.state.widgetMenuId || this._mediaCardHidden()) return;
         this._openMediaApp(ev);
       },
     };
@@ -55725,8 +55750,9 @@ class Component extends DCLogic {
       showEdit: item.type === 'profile' || item.type === 'graphs' || item.type === 'climate'
         || item.type === 'consumption' || item.type === 'status'
         || item.type === 'driving' || item.type === 'power' || item.type === 'clock' || item.type === 'range'
-        || item.type === 'map' || item.type === 'camera',
+        || item.type === 'map' || item.type === 'camera' || item.type === 'media',
       editLabel: item.type === 'map' ? (this._mapHideIdle() ? 'Mostrar sempre' : 'Ocultar sem rota')
+        : item.type === 'media' ? (this._mediaHideIdle() ? 'Mostrar sempre' : 'Ocultar sem mídia')
         : item.type === 'camera' ? 'Gravações'
         : (item.type === 'profile' || item.type === 'clock') ? 'Personalizar'
         : ((item.type === 'climate' || item.type === 'consumption'
@@ -55761,6 +55787,7 @@ class Component extends DCLogic {
           && (!this._streamWidgetsOffered()
             || (item.type === 'map' && this._mapHideIdle() && this._streamState('map') !== STREAM_STATE_LIVE))
           ? ' hv-stream-ghost' : '')
+        + (item.type === 'media' && !menuOpen && !moving && this._mediaCardHidden() ? ' hv-stream-ghost' : '')
         + (STREAM_WIDGET_TYPES.indexOf(item.type) >= 0 && !menuOpen && !moving
           && this._streamState(item.type) === STREAM_STATE_LIVE ? ' hv-stream-on' : '')
         + (item.type === 'map' && this._idleMapReady(item.id) ? ' hv-map-3d' : ''),
@@ -55820,6 +55847,11 @@ class Component extends DCLogic {
       view.onEdit = (ev) => {
         if (ev && ev.stopPropagation) ev.stopPropagation();
         this._toggleMapHideIdle();
+      };
+    } else if (item.type === 'media') {
+      view.onEdit = (ev) => {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        this._toggleMediaHideIdle();
       };
     } else if (item.type === 'camera') {
       view.onEdit = (ev) => {
