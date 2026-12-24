@@ -8,7 +8,7 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 
 | Library | Version | License | Why it is here |
 | --- | --- | --- | --- |
-| Shizuku API and provider (`dev.rikka.shizuku`) | 13.1.5 | Apache-2.0 | The GWM hub's Reiniciar tile runs `/system/bin/reboot` in Shizuku's shell. |
+| (none at the moment: Shizuku left with the move of reboot and share to Impulse's hub) | | | |
 
 ## Code, vendored in `vendor/`
 
@@ -19,13 +19,23 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 | Babel Standalone | 7.26.4 | MIT | `vendor/react/` |
 | Draco decoder (Google) | as vendored | Apache-2.0 | `vendor/draco/` |
 | Basis Universal transcoder | as vendored | Apache-2.0 | `vendor/basis/` |
+| MapLibre GL JS | 4.7.1, one-line patch for Chrome 91 (`vendor/maplibre/README.md`) | BSD-3-Clause | `vendor/maplibre/` (MAPA's idle 3D map) |
 | QR Code generator library, Java ([Project Nayuki](https://www.nayuki.io/page/qr-code-generator-library)) | 1.8.0 | MIT | `app/src/main/java/io/nayuki/qrcodegen/` (the trip export's QR CODE) |
+
+## Map data (fetched at run time, not bundled)
+
+| Source | License | Where |
+|---|---|---|
+| OpenStreetMap data via [OpenFreeMap](https://openfreemap.org) tiles and styles | ODbL 1.0 (data); attribution "© OpenStreetMap" shown on the card | MAPA's idle 3D map, only while the card is on screen and online |
+
+One still picture is bundled: `trip-viewer/exemplo.webp` shows a piece of that map, with the credit
+"© OpenStreetMap · OpenFreeMap" drawn on it.
 
 ## Fonts
 
 | Font | License | Path |
 |---|---|---|
-| DM Sans (latin, latin-ext, weights 400 and 600) | SIL Open Font License 1.1 | `vendor/fonts/` |
+| DM Sans (latin, latin-ext, weights 300, 400, 600 and 700) | SIL Open Font License 1.1 | `vendor/fonts/` |
 | GL-Nummernschild-Mtl (FE-Mittelschrift, subset to space, hyphen, A–Z and 0–9) | Gutenberg Labo free-software notice (`vendor/fonts/GL-Nummernschild-LICENSE.txt`): use, copy and distribute, with or without modification, commercially or not, without warranty | `vendor/fonts/gl-nummernschild-mtl.woff2` |
 
 ## Icons and data
@@ -35,6 +45,7 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 | Climate and weather icons (`assets/ui/icons/clima/icons.json`, `assets/ui/icons/weather/*.png`) | [Material Design Icons](https://pictogrammers.com/library/mdi/) (`@mdi/svg`) | Apache-2.0 |
 | Blower and recirculation icons | the [Impulse](https://github.com/bobaoapae/haval-app-tool-multimidia) project | same project (AGPL-3.0) |
 | Seat glyph (`assets/ui/icons/clima/seat.svg`) | "heated seat" by **Thuy Nguyen**, from the [Noun Project](https://thenounproject.com/) | Noun Project license; the author must be credited wherever the icon is shown publicly |
+| Cabin temperature icon (`app/src/main/res/drawable/ic_clim_cabin.xml`, and inline in `index.html`) | ["Car Temperature"](https://thenounproject.com/icon/car-temperature-8504351/) by **Rahmat Hamid**, from the [Noun Project](https://thenounproject.com/) | Noun Project free license (CC BY); the author must be credited wherever the icon is shown publicly |
 | Weather forecast and air quality | [Open-Meteo](https://open-meteo.com/) | CC BY 4.0; the free API is for non-commercial use. The viewer sends only a position rounded to two decimals (about 1 km) and no API key. |
 | Map tiles, with the "© OpenStreetMap contributors" credit drawn on every map | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL 1.0; the tile usage policy applies (identifying `User-Agent`, caching, no bulk prefetch) |
 | Place names (reverse geocoding) | [Nominatim](https://nominatim.org/) on OpenStreetMap data | ODbL 1.0; the usage policy applies (identifying `User-Agent`, at most one request a second) |

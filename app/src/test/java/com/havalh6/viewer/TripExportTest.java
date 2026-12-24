@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -21,6 +22,44 @@ import java.util.zip.ZipInputStream;
 public class TripExportTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
+
+    @Test public void consecutiveExportsWithinOneSecondKeepBothFileSets() throws Exception {
+        File dir = tmp.getRoot();
+        long now = 1_000_000_000_000L;
+        for (int i = 0; i < 3; i++) {
+            try (TripExport.Publication files = new TripExport.Publication(dir, now + i * 200)) {
+                Files.write(files.jsonTmp.toPath(), new byte[]{(byte)i});
+                Files.write(files.csvTmp.toPath(), new byte[]{(byte)i});
+                files.publish();
+                assertTrue(TripExport.isZipName(files.zip.getName()));
+                String name = files.json.getName();
+                assertEquals(name, TripExport.linkFile(name, name.substring(0, name.length() - 5)));
+                try (ZipInputStream in = new ZipInputStream(new FileInputStream(files.zip))) {
+                    assertEquals(name, in.getNextEntry().getName());
+                    assertEquals(i, in.read());
+                    assertEquals(files.csv.getName(), in.getNextEntry().getName());
+                    assertEquals(i, in.read());
+                }
+            }
+            assertEquals((i + 1) * 3, dir.list().length);
+        }
+        assertEquals(0, Files.readAllBytes(new File(dir, TripExport.fileStem(now) + ".json").toPath())[0]);
+    }
+
+    @Test public void failedPublicationRollsBackOnlyItsOwnFiles() throws Exception {
+        for (int failed = 0; failed < 3; failed++) {
+            File dir = tmp.newFolder();
+            try (TripExport.Publication files = new TripExport.Publication(dir, 1000)) {
+                Files.write(files.jsonTmp.toPath(), new byte[]{1});
+                Files.write(files.csvTmp.toPath(), new byte[]{2});
+                File occupied = new File[]{files.json, files.csv, files.zip}[failed];
+                assertTrue(occupied.mkdir());
+                assertThrows(java.io.IOException.class, files::publish);
+                assertTrue(occupied.isDirectory());
+            }
+            assertEquals(1, dir.list().length);
+        }
+    }
 
     @Test
     public void numbersAreWhatASpreadsheetReads() {
@@ -109,17 +148,21 @@ public class TripExportTest {
     @Test
     public void theLinkServesTheExportsThreeFilesAndNothingElse() {
         String stem = "viagens-20261025-121141";
-        String t = "abcdefghijkmnpqrstuvwxyz23";
-        assertEquals("", TripExport.linkRoute("/" + t + "/", t, stem));
-        assertEquals(stem + ".zip", TripExport.linkRoute("/" + t + "/" + stem + ".zip", t, stem));
-        assertEquals(stem + ".csv", TripExport.linkRoute("/" + t + "/" + stem + ".csv?x=1", t, stem));
-        assertEquals(stem + ".json", TripExport.linkRoute("/" + t + "/" + stem + ".json", t, stem));
-        assertNull(TripExport.linkRoute("/wrong/" + stem + ".zip", t, stem));
-        assertNull(TripExport.linkRoute("/" + t, t, stem));
-        assertNull(TripExport.linkRoute("/" + t + "/../trips.db", t, stem));
-        assertNull(TripExport.linkRoute("/" + t + "/viagens-20261025-000000.zip", t, stem));
-        assertNull(TripExport.linkRoute("/" + t + "/", "", stem));
-        assertNull(TripExport.linkRoute("/" + t + "/", t, "../etc"));
+        for (String ext : new String[] {".zip", ".csv", ".json"}) assertEquals(stem + ext, TripExport.linkFile(stem + ext, stem));
+        assertNull(TripExport.linkFile("trips.db", stem));
+        assertNull(TripExport.linkFile("../trips.db", stem));
+        assertNull(TripExport.linkFile("viagens-20261025-000000.zip", stem));
+        assertNull(TripExport.linkFile("../etc.zip", "../etc"));
+    }
+
+    @Test
+    public void videoNamesAndSizesReadWell() {
+        String name = TripExport.videoName(1_796_925_000_000L, 1);
+        assertTrue(name.matches("viagem-\\d{8}-\\d{4}\\.mp4"));
+        assertTrue(TripExport.videoName(1_796_925_000_000L, 2).endsWith("-2.mp4"));
+        assertEquals("1 MB", TripExport.sizeText(10));
+        assertEquals("512 MB", TripExport.sizeText(512_300_000L));
+        assertEquals("1,3 GB", TripExport.sizeText(1_280_000_000L));
     }
 
     @Test
@@ -145,7 +188,7 @@ public class TripExportTest {
 
     @Test
     public void thePageLinksRelativelyToTheThreeFiles() {
-        String page = TripExport.linkPage("viagens-20261025-121141");
+        String page = TripExport.linkPage("viagens-20261025-121141", java.util.Collections.emptyList());
         assertTrue(page.contains("href=\"viagens-20261025-121141.zip\""));
         assertTrue(page.contains("href=\"viagens-20261025-121141.csv\""));
         assertTrue(page.contains("href=\"viagens-20261025-121141.json\""));
@@ -155,7 +198,7 @@ public class TripExportTest {
     @Test
     public void theCodePathDrawsEveryDarkModuleInsideTheQuietZone() {
         io.nayuki.qrcodegen.QrCode qr = io.nayuki.qrcodegen.QrCode.encodeText(
-                "http://192.168.33.106:35855/abcdefghijkmnpqrstuvwxyz23/", io.nayuki.qrcodegen.QrCode.Ecc.MEDIUM);
+                "http://192.0.2.1:35855/abcdefghijkmnpqrstuvwxyz23/", io.nayuki.qrcodegen.QrCode.Ecc.MEDIUM);
         int dark = 0;
         for (int y = 0; y < qr.size; y++) for (int x = 0; x < qr.size; x++) if (qr.getModule(x, y)) dark++;
         String path = TripExport.qrSvgPath(qr);

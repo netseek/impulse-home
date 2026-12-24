@@ -4,6 +4,9 @@
  * With none saved, the tap opens the installed-app list; the same list is
  * the ⋯ row while the rail is in card edit.
  *
+ * A linked Android Auto phone is not a track until this process has heard it,
+ * so the idle card — and the default app on it — is what boot shows.
+ *
  * Run: node scripts/test-default-app.mjs
  */
 import assert from 'node:assert/strict';
@@ -15,6 +18,9 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const html = readFileSync(resolve(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const java = readFileSync(
   resolve(root, 'app/src/main/java/com/havalh6/viewer/MainActivity.java'), 'utf8',
+).replace(/\r\n/g, '\n');
+const nowPlaying = readFileSync(
+  resolve(root, 'app/src/main/java/com/havalh6/viewer/MediaNowPlaying.java'), 'utf8',
 ).replace(/\r\n/g, '\n');
 
 function blockFrom(source, token, label = token) {
@@ -48,10 +54,31 @@ assert.match(openMedia, /this\._launchDefaultOrPick\('media'\)/,
   'an idle media card launches the saved default or asks for one');
 
 const openNav = blockFrom(html, '  _openNavigationApp() {', 'navigation opener');
-assert.match(openNav, /this\._aaSession === 'active'/,
-  'a live Android Auto session still raises projection');
-assert.match(openNav, /B\.launchProjection\('AA'\)/,
-  'guidance launches the projection, not a saved app');
+// Run the real opener and the projection choice it shares with the card's label.
+const navProjection = blockFrom(html, '  _navProjection() {', 'navigation projection');
+function tapNavigation(session, bridge = ['launchProjection', 'launchAppInPopup'], opener = openNav) {
+  const calls = [];
+  const B = Object.fromEntries(bridge.map((name) => [name, (arg) => calls.push(`${name}:${arg}`)]));
+  const app = new Function('window', 'CAR_AA_PACKAGE',
+    `return new (class {\n${navProjection}\n${opener}\n})();`)({ AppLauncherBridge: B }, 'aa.package');
+  Object.assign(app, session, { _launchDefaultOrPick: (kind) => calls.push(`default:${kind}`) });
+  app._openNavigationApp();
+  return calls.join();
+}
+assert.equal(tapNavigation({ _aaSession: 'active' }), 'launchProjection:AA',
+  'a live Android Auto session still raises projection, not a saved app');
+assert.equal(tapNavigation({ _cpSession: 'active' }), 'launchProjection:CP',
+  'a live CarPlay session raises CarPlay');
+assert.equal(tapNavigation({ _aaSession: 'active', _cpSession: 'active' }), 'launchProjection:AA',
+  'with both linked, Android Auto wins');
+assert.equal(tapNavigation({ _navLive: { active: true } }), 'launchProjection:AA',
+  'guidance on screen raises the projection');
+assert.equal(tapNavigation({ _cpSession: 'active' }, ['launchAppInPopup']), 'launchAppInPopup:com.ts.carplay.app',
+  'an older shell still opens the projection package');
+assert.equal(tapNavigation({}), 'default:navigation', 'an idle card goes to the saved default');
+assert.equal(tapNavigation({}, []), 'default:navigation', 'a missing bridge must not swallow the idle tap');
+assert.notEqual(tapNavigation({ _aaSession: 'active' }, undefined, openNav.replace('      return;\n', '')),
+  'launchProjection:AA', 'negative control: falling through would also open the saved default');
 assert.match(openNav, /this\._launchDefaultOrPick\('navigation'\)/,
   'an idle navigation card launches the saved default or asks for one');
 assert.ok(!openNav.includes('CAR_NAV_PACKAGE'),
@@ -94,6 +121,67 @@ assert.match(choices, /packageName: 'com\.ts\.carplay\.app'/,
 assert.match(choices, /packageName: CAR_AA_PACKAGE/,
   'Android Auto uses the same package the live session already launches');
 assert.match(html, /class="hv-default-app-pop"/, 'the list is the default-app popup');
+
+const mediaView = blockFrom(html, '  _mediaWidgetView(item) {', 'media view');
+assert.match(mediaView, /this\._defaultApp\('media'\)/,
+  'an idle media widget must read the saved default app');
+assert.match(mediaView, /mediaShowIdleIcon/,
+  'an idle split widget must be able to show that app\'s icon');
+assert.match(mediaView, /idleName \|\| 'Nada tocando'/,
+  'with a saved app the idle title is its name; without one it stays Nada tocando');
+assert.match(html, /class="hv-media-idle-icon"/, 'the idle icon is an img, not the disc');
+assert.match(html, /defaultPackage: \(this\._defaultApp\('media'\) \|\| \{\}\)\.packageName/,
+  'the rail payload carries the saved package');
+assert.match(html, /defaultLabel: \(this\._defaultApp\('media'\) \|\| \{\}\)\.label/,
+  'the rail payload carries the saved label');
+assert.match(java, /optString\("defaultPackage"/,
+  'native must read the saved package off the media card');
+assert.match(java, /getApplicationIcon\(quickMediaDefaultPackage\)/,
+  'the idle rail icon must be that package\'s own icon');
+assert.match(java, /callViewerDock\(bodyCommand\)/,
+  'an idle rail tap must run the card command, which opens the saved default');
+assert.match(java, /!hasTrack && !needsListener && !quickMediaDefaultLabel\.isEmpty\(\)/,
+  'with nothing playing the rail title is the saved app, not a leftover session name');
+assert.match(java, /\? quickMediaDefaultLabel/,
+  'the saved label is what the idle rail actually draws');
+
+// A linked Android Auto phone keeps yesterday's title. That must not occupy
+// the card — and therefore must not hide the default app — until this process
+// has heard it. The latch is what lets a later pause stay on the card.
+const winner = blockFrom(nowPlaying, '    MediaTrack winner() {', 'winner');
+assert.match(winner, /if \(!countsAsNowPlaying\(t\)\) continue;/,
+  'the winner must drop a snapshot the gate rejects');
+assert.match(winner, /!isAndroidAutoTrack\(sessionTrack\) \|\| androidAutoHeard/,
+  'a metadata-less Android Auto session must not name itself on the rail');
+const gate = blockFrom(nowPlaying, '    private boolean countsAsNowPlaying(MediaTrack t) {', 'now-playing gate');
+const otherSources = gate.indexOf('if (!isAndroidAutoTrack(t)) return true;');
+const alreadyHeard = gate.indexOf('if (androidAutoHeard) return true;');
+assert.ok(otherSources >= 0 && alreadyHeard > otherSources,
+  'only Android Auto waits to be heard; every other source still counts');
+assert.doesNotMatch(gate, /androidAutoHeard = true;/,
+  'the position tick also calls winner(), so the gate itself must not latch');
+assert.match(blockFrom(nowPlaying, '    private void emit() {', 'emit'),
+  /if \(winner != null && isAndroidAutoTrack\(winner\)\) androidAutoHeard = true;/,
+  'hearing Android Auto must latch when the card publishes it, so a later pause still shows the song');
+const audible = blockFrom(nowPlaying, '    private boolean androidAutoAudible(MediaTrack track) {', 'audible test');
+assert.match(audible, /track\.playing/,
+  'a playing Android Auto state is enough to hear it');
+assert.match(audible, /musicStreamActive\(\)/,
+  'a paused flag still counts when the music stream is the thing that is audible');
+assert.match(blockFrom(nowPlaying, '    private boolean musicStreamActive() {', 'music stream'),
+  /isMusicActive\(\)/,
+  'the stream check must be AudioManager.isMusicActive, not the play-state bit Android Auto gets wrong');
+assert.match(nowPlaying, /musicStreamCachedAt != 0 && now - musicStreamCachedAt < 1000/,
+  'the stream check is a binder call and winner() runs on the position tick, so it must be cached');
+assert.match(audible, /sessionTrack\.playing/,
+  'the music stream must not be credited to Android Auto while another session is playing');
+assert.match(audible, /carPlayTrack\.playing/,
+  'the music stream must not be credited to Android Auto while CarPlay is playing');
+assert.match(gate, /return androidAutoAudible\(t\);/,
+  'an unheard Android Auto track counts only while it is actually audible');
+assert.doesNotMatch(gate.replace('return androidAutoAudible(t);', 'return true;'),
+  /return androidAutoAudible\(t\);/,
+  'negative control: skipping the audible test would accept a silent leftover');
 
 assert.match(java, /private boolean isDefaultAppCommand\(String command\)/,
   'native must recognise the default-app command');

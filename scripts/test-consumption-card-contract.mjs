@@ -20,9 +20,12 @@ const SOURCE = {
   renderer: read('app/src/main/java/com/havalh6/viewer/TripMapRenderer.java'),
   store: read('app/src/main/java/com/havalh6/viewer/TripStore.java'),
   recorder: read('app/src/main/java/com/havalh6/viewer/TripRecorder.java'),
+  cameraRecorder: read('app/src/main/java/com/havalh6/viewer/CameraRecorder.java'),
+  files: read('app/src/main/java/com/havalh6/viewer/TripExport.java'),
   provider: read('app/src/main/java/com/havalh6/viewer/TripExportProvider.java'),
   manifest: read('app/src/main/AndroidManifest.xml'),
-  gwm: read('app/src/main/java/com/havalh6/viewer/GwmRebootService.java'),
+  hub: read('app/src/main/java/com/havalh6/viewer/ImpulseHubClient.java'),
+  main: read('app/src/main/java/com/havalh6/viewer/MainActivity.java'),
   link: read('app/src/main/java/com/havalh6/viewer/TripExportLink.java'),
 };
 
@@ -98,9 +101,23 @@ const CHECKS = {
     /setRequestProperty\("User-Agent", USER_AGENT\)/.test(renderer),
   // The interactive map is driven imperatively: a drag must never commit.
   'live map does not commit': ({ html }) => ['_energyMapCreate', '_energyMapSync'].every((n) => noCommit(method(html, n))),
+  // The shared map and chart (trips-and-recordings.md, step 10): the classic map stays the
+  // default until the new one is measured on the car, and neither draws through React.
+  'shared map is opt-in and does not commit': ({ html }) =>
+    ['_energyGlSync', '_energyGlCreate', '_energyChartSync', '_energyChartCreate'].every((n) => noCommit(method(html, n)))
+      && /localStorage\.getItem\('h6_energy_shared'\) === '1'/.test(method(html, '_energySharedOn') || ''),
+  // A WebGL map left behind keeps its memory: closed popup, classic setting, page gone.
+  'shared map is freed': ({ html }) => {
+    const sync = method(html, '_energyMapSync') || '';
+    return /m\.map\.remove\(\)/.test(method(html, '_energyGlCreate') || '')
+      && sync.indexOf('this._energyGlDrop();') > sync.indexOf('return;')
+      && /maps\[id\]\.destroy\(\);\n      delete maps\[id\];/.test(method(html, '_energyGlSync') || '')
+      && html.includes('clearInterval(this._energyTimer);\n    this._energyGlDrop();');
+  },
   // OSM licence: attribution on the interactive map too, not only on the snapshot.
   'live map carries OSM attribution': ({ html }) =>
-    /credit\.textContent = '© OpenStreetMap contributors';/.test(method(html, '_energyMapCreate') || ''),
+    /credit\.textContent = '© OpenStreetMap contributors';/.test(method(html, '_energyMapCreate') || '')
+      && /credit\.textContent = 'OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors';/.test(method(html, '_energyGlCreate') || ''),
   // Owner, 2026-09-14: a board widget 4x2 or wider shows map / graph and data
   // side by side with no toggle; the 3x2 popup keeps its toggles.
   'wide widget shows both panes': ({ html }) => {
@@ -145,12 +162,14 @@ const CHECKS = {
     return /FROM trip_points"\s*\+\s*" WHERE start_ms = \? ORDER BY t"/.test(body)
       && !/stride|% \w+ != 0/.test(body) && body.includes('tripWithRoute(startMs, true)');
   },
-  // Written to .tmp and renamed when complete: a power cut mid-export leaves no
-  // file that looks like a finished export.
-  'a half-written export never looks finished': ({ recorder }) => {
+  // All three files are complete in the staging directory before the first one is
+  // moved: a power cut mid-export leaves no file that looks like a finished export.
+  'a half-written export never looks finished': ({ recorder, files }) => {
     const body = javaMethod(recorder, 'private void runExport(') || '';
-    return body.includes('new java.io.FileOutputStream(jsonTmp)') && body.includes('new java.io.FileOutputStream(csvTmp)')
-      && body.includes('jsonTmp.renameTo(json)') && body.includes('csvTmp.renameTo(csv)');
+    const publish = javaMethod(files, 'void publish(') || '';
+    const zip = publish.indexOf('zip(zipTmp, jsonTmp, csvTmp)');
+    return body.includes('new java.io.FileOutputStream(files.jsonTmp)') && body.includes('new java.io.FileOutputStream(files.csvTmp)')
+      && body.includes('files.publish()') && zip >= 0 && publish.indexOf('.renameTo(target)') > zip;
   },
   'export note states what was written and where': ({ html }) => {
     const text = pure(html, '_energyExportText');
@@ -159,7 +178,7 @@ const CHECKS = {
     return done.startsWith('3 viagens e 1200 amostras') && done.includes('/sdcard/HavalH6Viewer/exports')
       && done.includes('viagens-1.json') && done.includes('.csv')
       && /permissão/.test(text({ state: 'error', reason: 'permission' }))
-      && html.includes('<sc-if value="{{ focusedConsumptionExportAvailable }}"');
+      && html.includes('<sc-if value="{{ focusedConsumptionExportInSheet }}"');
   },
   // ENVIAR POR BLUETOOTH: the provider is the only door to shared storage it
   // opens, so it serves export zips by bare name, read-only, to granted callers only.
@@ -198,31 +217,198 @@ const CHECKS = {
     return trips.includes('onClick: (ev) => (pick ? this._toggleEnergyTripPick(r.key, r.live, ev) : this._selectEnergyTrip(r.key, ev)),')
       && /if \(live\) return;/.test(toggle) && noCommit(method(html, '_energyExportText'));
   },
-  // The MMI ships the Bluetooth share unexported, so it is started through
-  // Shizuku, as root there: no shell, a share activity and an export zip only.
-  'Shizuku share runs no shell and checks its arguments': ({ gwm }) => {
-    const body = javaMethod(gwm, 'public int shareFile(') || '';
-    return body.includes('!COMPONENT.matcher(component).matches()') && body.includes('!EXPORT_DIR.matcher(parent).matches()')
-      && body.includes('!TripExport.isZipName(zip.getName())') && body.includes('exec(new String[] {')
-      && !/"(sh|\/system\/bin\/sh)"|"-c"/.test(body);
+  // The MMI ships the Bluetooth share unexported, so it is started as root - by Impulse's hub
+  // now (ImpulseHubService.shareFile: no shell, content:// + grant, a share activity and an
+  // export zip only, authority taken from the VERIFIED caller). This app holds no Shizuku: the
+  // share must go to the hub with our caller token, and no shell may come back here.
+  'unexported share goes through Impulse, never a shell here': ({ hub, main }) => {
+    const call = javaMethod(hub, 'void shareFile(') || '';
+    const share = javaMethod(main, 'private void shareViaImpulse(') || '';
+    return call.includes('h.shareFile(caller.get(), component, path)')
+      && share.includes('hub.shareFile(component, path,')
+      && !/Runtime\.getRuntime\(\)\.exec\(/.test(main)
+      && !/rikka\.shizuku/.test(main);
   },
-  // QR CODE: the server answers only on the unit's Wi-Fi, never the car's internal networks.
-  'export link answers only on Wi-Fi': ({ link }) =>
-    (javaMethod(link, 'private static void serve(') || '').includes('if (!onWifi(conn.getLocalAddress())) continue;')
+  // Exported Bluetooth share: ClipData carries the URI so the read grant follows the Intent.
+  'bluetooth send grants the zip through ClipData': ({ provider }) => {
+    const body = javaMethod(provider, 'static boolean sendBluetooth(') || '';
+    return body.includes('setClipData(ClipData.newRawUri(zipName, uri))')
+      && body.includes('FLAG_GRANT_READ_URI_PERMISSION');
+  },
+  // QR CODE: the server listens only on the car's own hotspot, never a network it joined or its internal ones.
+  'export link answers only on the car’s hotspot': ({ link }) =>
+    link.includes('s.bind(new InetSocketAddress(hotspot, 0));')
+    && (javaMethod(link, 'private static InetAddress hotspotAddress(') || '').includes('ipv4(a) != joined')
     && (javaMethod(link, 'private static List<InetAddress> wifiAddresses(') || '').includes('TripExport.isWifiInterface(ni.getName())'),
+  // QR dialog must beat .hv-energy-confirm's z-index:8 and the settings sheet's 25.
+  'QR dialog sits above the settings sheet': ({ html }) => {
+    const confirmAt = html.indexOf('.hv-energy-confirm {');
+    const qrAt = html.indexOf('.hv-energy-confirm.hv-energy-qrdialog { z-index:30; }');
+    return confirmAt >= 0 && qrAt > confirmAt;
+  },
   // Driving settings (TripSetting): the recorder listens for them and every export carries them,
   // so a result can be put down to the mode it was driven in.
   'settings reach the recorder and the export': ({ recorder, store }) =>
-    /TripSetting\.KEY_DRIVE_MODE, TripSetting\.KEY_POWER_MODE, TripSetting\.KEY_RESERVE, TripSetting\.KEY_SOC_TARGET\)\);/.test(recorder)
+    /TripSetting\.KEY_DRIVE_MODE, TripSetting\.KEY_POWER_MODE, TripSetting\.KEY_RESERVE, TripSetting\.KEY_SOC_TARGET\b/.test((/ KEYS = new HashSet<>\(Arrays\.asList\(([^;]*)\)\);/.exec(recorder) || [])[1] || '')
     && (javaMethod(store, 'ExportCount exportTrips(') || '').includes('putSettings(trip);')
     && (javaMethod(store, 'String tripJson(') || '').includes('putSettings(trip);'),
-  // Closing the code, or the popup, stops the server at once rather than after 5 minutes.
+  // A trip's camera video leaves the car only with the trips-and-video setting on, and only for
+  // trips the driver chose, never with EXPORTAR TUDO.
+  'video goes out only when switched on and chosen': ({ html, recorder }) =>
+    (method(html, '_openEnergyExportQr') || '').includes("const video = this._tripGroupOn() && typeof b.startTripLink === 'function';")
+    && (javaMethod(recorder, 'private List<TripExportSite.Trip> exportVideos(') || '').includes('if (starts == null || s == null) return out;')
+    && (javaMethod(recorder, 'private void runExport(') || '').includes('exportOnly = only;'),
+  // Closing the code stops the server at once. Closing the popup only hides it: a download under
+  // way goes on, and the server closes itself 5 idle minutes later.
   'closing the code stops the link': ({ html }) =>
     (method(html, '_closeEnergyExportQr') || '').includes('b.stopExportLink()')
-    && html.includes('energyTripPick: null, energyExportDialog: false, energyExportQr: null'),
+    && html.includes('energyTripPick: null, energyExportDialog: false, energyExportQr: null, energyDrive: null'),
+  // Only chosen trips, only where the driver turned trips-and-video on; EXPORTAR TUDO has no NUVEM.
+  'the cloud copy is asked for, trip by trip': ({ html }) =>
+    (method(html, '_energyCanCloud') || '').includes('return this._tripGroupOn() && ')
+    && (method(html, '_energyExportCanDrive') || '').includes('(this.state.energyExportStarts || []).length > 0')
+    && html.split('{{ focusedConsumptionDriveOpen }}').length === 2
+    && html.indexOf('{{ focusedConsumptionDriveOpen }}') > html.indexOf('data-export-dialog="1"'),
+  // Without an account nothing offers to send; with one, only unsent trips from before it count as old.
+  'sending needs a connected account': ({ html }) => {
+    const old = (st) => new Function(`return ({ ${method(html, '_cloudOldTrips')} });`)()._cloudOldTrips.call({
+      _recorderState: () => st, _recordings: { trips: [{ start: 1, end: 2 }, { start: 2, end: 3 }, { start: 3, end: 4, open: true }, { start: 6, end: 9 }] } });
+    return old({ cloudOn: true, cloudSince: 8, cloudTrips: { 1: 'sent' } }).join() === '2' && old({}).length === 0
+      && (method(html, '_energyRecActions') || '').includes('!!this._recorderState().cloudOn');
+  },
+  // After a switch (Drive, then Dropbox) the trips the other service has are counted apart and go
+  // only if asked; the dialog says new trips go by themselves, and leaving says nothing is deleted.
+  'what another service has goes again only if asked': ({ html }) => {
+    const app = new Function(`return ({ ${['_cloudOldTrips', '_cloudOldText', '_cloudElsewhereText', '_cloudConnectedNote']
+      .map((m) => method(html, m)).join(',\n')} });`)();
+    const trips = { trips: [{ start: 1, end: 2 }, { start: 2, end: 3 }, { start: 4, end: 5 }] };
+    const st = { cloudOn: true, cloudSince: 8, cloudProvider: 'dropbox', cloudTrips: { 4: 'sent' }, cloudElsewhere: { 1: 'gdrive', 4: 'gdrive' } };
+    Object.assign(app, { _recorderState: () => st, _recordings: trips });
+    const note = app._cloudConnectedNote(st, 1, 1);
+    return app._cloudOldTrips().join() === '2' && app._cloudOldTrips(true).join() === '1,2'
+      && note === 'Suas viagens e os próximos vídeos vão sozinhos. 1 vídeo antigo fora da nuvem; 1 já está no Google Drive. Enviar também?'
+      && app._cloudConnectedNote(Object.assign({}, st, { cloudAccount: 'conta' }), 0, 0) === 'conta · Suas viagens e os próximos vídeos vão sozinhos.'
+      && app._cloudElsewhereText(Object.assign({}, st, { cloudProvider: 'gdrive' }), 2) === '2 já estão na outra conta'
+      && (method(html, '_cloudLeaveFields') || '').includes("consumptionCloudAccount: 'O que foi enviado continua na nuvem'");
+  },
+  // When the account is full: PARAR unless the driver chose APAGAR ANTIGAS. A trip deleted there to
+  // make room reads as not sent, and the count says how many went.
+  'a full cloud stops unless told to delete': ({ html }) => {
+    const app = new Function('REC_DAY_CHOICES', 'REC_MB_CHOICES', `return ({ ${['_cloudNetFields', '_limitChips', '_cloudCountText', '_energyCloudOf']
+      .map((m) => method(html, m)).join(',\n')} });`)([0], [0]);
+    app.state = {};
+    app._cloudAct = () => {};
+    const on = (st) => app._cloudNetFields(st).consumptionCloudFulls.filter((c) => c.cls === 'on').map((c) => c.label).join();
+    app._recorderState = () => ({ cloudTrips: { 1: 'pruned', 2: 'sent', 3: 'over' } });
+    return on({}) === 'PARAR' && on({ cloudFullMode: 'prune' }) === 'APAGAR ANTIGAS'
+      && app._cloudCountText({ cloudSent: 3, cloudPending: 0, cloudPruned: 2 }) === '3 vídeos enviados · 0 pendentes · 2 apagados'
+      && app._cloudCountText({ cloudSent: 1, cloudPending: 1 }) === '1 vídeo enviado · 1 pendente' && app._cloudCountText({}) === ''
+      && app._energyCloudOf(1) === '' && app._energyCloudOf(3) === '' && app._energyCloudOf(2) === 'sent'
+      && html.split('{{ focusedConsumptionCloudFulls }}').length === 2;
+  },
+  // The cloud has the car's limits (owner, 2026-12-18), the page's choices are the recorder's, and no
+  // limit is written out. Full by the driver's own limit does not read as a full account.
+  'the cloud is limited by days and GB like the car': ({ html, cameraRecorder }) => {
+    const list = (src, re) => ((re.exec(src) || [])[1] || '').replace(/\s/g, '');
+    const days = list(html, /const REC_DAY_CHOICES = \[([^\]]*)\]/), mbs = list(html, /const REC_MB_CHOICES = \[([^\]]*)\]/);
+    if (!days || days !== list(cameraRecorder, /DAY_CHOICES = \{([^}]*)\}/) || mbs !== list(cameraRecorder, /MB_CHOICES = \{([^}]*)\}/)) return false;
+    const DAYS = JSON.parse('[' + days + ']'), MBS = JSON.parse('[' + mbs + ']');
+    const app = new Function('REC_DAY_CHOICES', 'REC_MB_CHOICES', `return ({ ${['_cloudNetFields', '_limitChips', '_cloudFullText', '_cloudOldTrips']
+      .map((m) => method(html, m)).join(',\n')} });`)(DAYS, MBS);
+    app.state = {};
+    const sent = [];
+    app._cloudAct = (a) => sent.push(a);
+    const f = app._cloudNetFields({ cloudMaxDays: 30, cloudMaxMb: 4096 });
+    const on = (chips) => chips.filter((c) => c.cls.split(' ').includes('on')).map((c) => c.label).join();
+    f.consumptionCloudDays[0].onClick();
+    f.consumptionCloudMbs[MBS.indexOf(8192)].onClick();
+    const none = app._cloudNetFields({});
+    // The offer of old videos leaves out what the days limit would refuse, unless starred.
+    const day = 86400000, now = Date.now();
+    app._recorderState = () => ({ cloudOn: true, cloudSince: now, cloudMaxDays: 7 });
+    app._recordings = { trips: [40, 20, 2].map((d) => ({ start: now - d * day, end: now - d * day + 1 })), recordings: [{ kept: true, trip: now - 40 * day }] };
+    return MBS.includes(4096) && MBS.includes(8192) && on(f.consumptionCloudDays) === '30' && on(f.consumptionCloudMbs) === '4'
+      && sent.join() === 'days:1,mb:8192' && on(none.consumptionCloudDays) === 'sem limite' && on(none.consumptionCloudMbs) === 'sem limite'
+      && f.consumptionCloudMbs[0].label === '0,5' && app._cloudOldTrips().join() === [now - 40 * day, now - 2 * day].join()
+      && app._cloudFullText({ cloudFullBy: 'limit' }) === 'Limite de GB atingido' && app._cloudFullText({}) === 'Nuvem cheia'
+      && ['focusedConsumptionCloudDays', 'focusedConsumptionCloudMbs'].every((k) => html.split('{{ ' + k + ' }}').length === 2);
+  },
+  // A connected account gets every trip, with video or without (owner, 2026-12-18): the card says when
+  // it last did, or what the next time waits for.
+  'the cloud card says when the trips were saved': ({ html }) => {
+    const app = new Function(`return ({ ${['_cloudHistoryText', '_cloudHistoryState', '_energyCloudState']
+      .map((m) => method(html, m)).join(',\n')} });`)();
+    const now = new Date(2026, 11, 18, 13, 0).getTime();
+    const text = (...d) => app._cloudHistoryText({ cloudHistoryAt: new Date(...d).getTime() }, now);
+    return text(2026, 11, 18, 9, 21) === 'Viagens salvas hoje, 09:21' && text(2026, 11, 17, 23, 59) === 'Viagens salvas ontem, 23:59'
+      && text(2026, 11, 2, 8, 5) === 'Viagens salvas em 02/12, 08:05' && app._cloudHistoryText({}, now) === 'Viagens ainda não salvas'
+      && app._cloudHistoryState({ cloud: 'ready' }) === 'Em dia'
+      && app._cloudHistoryState({ cloud: 'ready', cloudHistoryDue: true, cloudHistoryWait: 'nowifi', cloudNet: 'wifi' }) === 'Espera o Wi-Fi'
+      && app._cloudHistoryState({ cloud: 'ready', cloudHistoryDue: true, cloudHistoryWait: 'driving' }) === 'Espera estacionar'
+      && app._cloudHistoryState({ cloud: 'ready', cloudHistoryDue: true, cloudHistoryWait: '' }) === 'Salvando';
+  },
+  // Where the trips are on a computer: offered once for each place, and any time from VER COMO.
+  'the computer page is explained once for each place': ({ html }) => {
+    const kept = {};
+    const storage = { getItem: (k) => kept[k] || null, setItem: (k, v) => { kept[k] = v; } };
+    const app = new Function('localStorage', 'TRIP_ICONS', `return ({ ${['_offerViewerTip', '_viewerPlaces'].map((m) => method(html, m)).join(',\n')} });`)(storage, { usb: 'M0 0' });
+    const shown = [];
+    let played = 0;
+    app._uiOnlySetState = (s) => shown.push(s.energyViewerTip);
+    app._playViewerPics = () => { played++; };
+    ['usb', 'usb', 'dropbox', 'gdrive', 'dropbox'].forEach((p) => app._offerViewerTip(p));
+    const names = (tip) => app._viewerPlaces(tip).map((p) => p.name + ' ' + p.path).join();
+    return shown.join() === 'usb,dropbox,gdrive' && played === 3 && names('dropbox') === 'Dropbox Aplicativos › Impulse Home' && names('gdrive') === 'Google Drive Meu Drive › Impulse' && names(null) === ''
+      && app._viewerPlaces('all').every((p) => p.c1 && p.d1)
+      && names('all') === 'USB Android › data › com.havalh6.viewer › files › recordings,Google Drive Meu Drive › Impulse,Dropbox Aplicativos › Impulse Home'
+      && (method(html, '_closeEnergyDrive') || '').includes("if (rec.cloudOn) this._offerViewerTip(")
+      && html.includes("if ((this._recordings || {}).usb) this._offerViewerTip('usb');")
+      && html.split('src="trip-viewer/exemplo.webp"').length === 2 && html.split('src="trip-viewer/exemplo-historico.webp"').length === 2;
+  },
+  // Its two pictures take turns while it is open, without a commit, and the timer ends with it.
+  'the computer page shows the trip and the history in turn': ({ html }) => {
+    let tick = null, stopped = 0, open = true, flips = 0;
+    const doc = { querySelector: () => (open ? { classList: { toggle: (c) => { if (c === 'hist') flips++; } } } : null) };
+    const app = new Function('document', 'setInterval', 'clearInterval', `return ({ ${method(html, '_playViewerPics')} });`)(doc, (fn) => { tick = fn; return 1; }, (id) => { if (id) stopped++; });
+    app._playViewerPics();
+    tick(); tick();
+    const running = stopped;
+    open = false;
+    tick();
+    return flips === 2 && running === 0 && stopped === 1 && html.includes("energyViewerTip: 'all' }); this._playViewerPics();")
+      && !/setState|SetState/.test(method(html, '_playViewerPics'));
+  },
+  // One place for trips and video: every way in opens the trip manager, and Dados is gone. Consumo
+  // only links to it: no recording controls, no delete, no export there.
+  'recordings live with the trips, once': ({ html }) =>
+    html.includes('desksShowData: (!this._energyRecOn() && (')
+    && html.split("_openDesktopStudio('data')").length === 2
+    && (method(html, '_openRecordings') || '').includes("focusedCardType: 'consumption', tripMgr: true")
+    && html.split('{{ focusedConsumptionRecDel }}').length === 2
+    && html.indexOf('{{ focusedConsumptionRecDel }}') > html.indexOf('data-trip-manager="1"')
+    && html.includes("typeof xb.exportTripsOf === 'function' && !this._energyRecOn();")
+    // CONSUMO opened from the manager goes back to it.
+    && (method(html, '_tripMgrToData') || '').includes('tripMgrBack: true'),
+  // The timelapse steps its picture in place and stops when the manager closes.
+  'the timelapse does not commit': ({ html }) => {
+    const play = method(html, '_playTripFrames') || '';
+    return play.includes('clearInterval(this._tmTimer)') && !/setState|SetState/.test(play);
+  },
+  // Half a second a still, but no trip plays longer than a minute; the picture changes at most every 350 ms.
+  'the timelapse plays in a minute at most': ({ html }) => {
+    const rate = pure(html, '_tripLapseRate');
+    const loop = (n) => Math.round(n / rate(n));
+    const play = method(html, '_playTripFrames') || '';
+    return loop(40) === 20000 && loop(120) === 60000 && loop(720) === 60000 && loop(0) === 0
+      && play.includes('this._tripLapseRate(n)') && play.includes('since < SHOW_MS');
+  },
+  'a sign-in left unfinished is cancelled': ({ html }) =>
+    (method(html, '_closeEnergyDrive') || '').includes("this._cloudAct('cancel')"),
 };
 
 const MUTANTS = {
+  'the timelapse plays in a minute at most': (s) => ({ ...s, html: s.html.replace(
+    'return Math.max(1 / 500, (Number(n) || 0) / 60000);', 'return 1 / 500;') }),
   'graph writes do not commit': (s) => ({ ...s, html: s.html.replace(
     '    this._graphLiveAt[key] = Date.now();\n', '    this._graphLiveAt[key] = Date.now();\n    this.setState({ x: 1 });\n') }),
   'live paint path does not commit': (s) => ({ ...s, html: s.html.replace(
@@ -264,7 +450,7 @@ const MUTANTS = {
     '                    while (c.moveToNext()) {\n                        if (n.points > before)',
     '                    int stride = 2, i = 0;\n                    while (c.moveToNext()) {\n                        if (i++ % stride != 0) continue;\n                        if (n.points > before)') }),
   'a half-written export never looks finished': (s) => ({ ...s, recorder: s.recorder.replace(
-    'new java.io.FileOutputStream(jsonTmp)', 'new java.io.FileOutputStream(json)') }),
+    'new java.io.FileOutputStream(files.jsonTmp)', 'new java.io.FileOutputStream(json)') }),
   'export note states what was written and where': (s) => ({ ...s, html: s.html.replace(
     "(trips === 1 ? '1 viagem' : trips + ' viagens')", "(trips === 1 ? '1 viagem' : points + ' viagens')") }),
   'export provider serves only export zips, read-only': (s) => ({ ...s, provider: s.provider.replace(
@@ -277,17 +463,54 @@ const MUTANTS = {
     '(only == null ? ",\\"totals\\":" + totalsJson()', '("" == null ? "" : ",\\"totals\\":" + totalsJson()') }),
   'selecting ticks saved trips only': (s) => ({ ...s, html: s.html.replace(
     '    if (live) return;\n    this._uiOnlySetState((st) => {', '    this._uiOnlySetState((st) => {') }),
-  'Shizuku share runs no shell and checks its arguments': (s) => ({ ...s, gwm: s.gwm.replace(
-    '                || !TripExport.isZipName(zip.getName()) || !zip.isFile()) return -1;', '                || !zip.isFile()) return -1;') }),
-  'export link answers only on Wi-Fi': (s) => ({ ...s, link: s.link.replace(
-    '                    if (!onWifi(conn.getLocalAddress())) continue;\n', '') }),
+  'unexported share goes through Impulse, never a shell here': (s) => ({ ...s, hub: s.hub.replace(
+    'h.shareFile(caller.get(), component, path)', 'h.shareFile(null, component, path)') }),
+  'bluetooth send grants the zip through ClipData': (s) => ({ ...s, provider: s.provider.replace(
+    'send.setClipData(ClipData.newRawUri(zipName, uri));\n', '') }),
+  'export link answers only on the car’s hotspot': (s) => ({ ...s, link: s.link.replace(
+    'new InetSocketAddress(hotspot, 0)', 'new InetSocketAddress(0)') }),
+  'QR dialog sits above the settings sheet': (s) => ({ ...s, html: s.html.replace(
+    '.hv-energy-confirm.hv-energy-qrdialog { z-index:30; }',
+    '.hv-energy-qrdialog { z-index:30; }') }),
   'settings reach the recorder and the export': (s) => ({ ...s, store: s.store.replace(
     '                if (trip == null) continue;\n                putSettings(trip);\n', '                if (trip == null) continue;\n') }),
+  'shared map is opt-in and does not commit': (s) => ({ ...s, html: s.html.replace(
+    "localStorage.getItem('h6_energy_shared') === '1'", "localStorage.getItem('h6_energy_shared') !== '0'") }),
+  'shared map is freed': (s) => ({ ...s, html: s.html.replace(
+    'if (m.map) { try { m.map.remove(); } catch (e) {} }\n', '') }),
+  'video goes out only when switched on and chosen': (s) => ({ ...s, html: s.html.replace(
+    'const video = this._tripGroupOn() && ', 'const video = ') }),
   'closing the code stops the link': (s) => ({ ...s, html: s.html.replace(
     "    try { if (b && typeof b.stopExportLink === 'function') b.stopExportLink(); } catch (e) {}\n", '') }),
+  'the cloud copy is asked for, trip by trip': (s) => ({ ...s, html: s.html.replace(
+    'return this._tripGroupOn() && !!b && typeof b.sendTripsToCloud', 'return !!b && typeof b.sendTripsToCloud') }),
+  'sending needs a connected account': (s) => ({ ...s, html: s.html.replace(
+    'this._energyCanCloud() && !!this._recorderState().cloudOn,', 'this._energyCanCloud(),') }),
+  'what another service has goes again only if asked': (s) => ({ ...s, html: s.html.replace(
+    "const there = also ? {} : st.cloudElsewhere || {};", 'const there = {};') }),
+  'a full cloud stops unless told to delete': (s) => ({ ...s, html: s.html.replace(
+    "cls: st.cloudFullMode !== 'prune' ? 'on' : ''", "cls: st.cloudFullMode !== 'stop' ? 'on' : ''") }),
+  'the cloud is limited by days and GB like the car': (s) => ({ ...s, html: s.html.replace(
+    'const REC_MB_CHOICES = [512, 1024, 2048, 4096, 8192, 0];', 'const REC_MB_CHOICES = [512, 1024, 2048, 4096, 0];') }),
+  'the cloud card says when the trips were saved': (s) => ({ ...s, html: s.html.replace(
+    "if (!st.cloudHistoryDue) return 'Em dia';", "return 'Em dia';") }),
+  'the computer page is explained once for each place': (s) => ({ ...s, html: s.html.replace(
+    '    if (seen[place]) return;\n', '') }),
+  'recordings live with the trips, once': (s) => ({ ...s, html: s.html.replace(
+    'desksShowData: (!this._energyRecOn() && (', 'desksShowData: ((') }),
+  'the computer page shows the trip and the history in turn': (s) => ({ ...s, html: s.html.replace(
+    'else clearInterval(this._viewerPicsTimer);', '') }),
+  'the timelapse does not commit': (s) => ({ ...s, html: s.html.replace(
+    '      next.src = set.frames[i];', '      this._uiOnlySetState({ recRev: i });') }),
+  'a sign-in left unfinished is cancelled': (s) => ({ ...s, html: s.html.replace(
+    "this._cloudAct('cancel');\n    this._uiOnly", 'this._uiOnly') }),
 };
 
 const changed = (a, b) => Object.keys(a).some((k) => a[k] !== b[k]);
+
+// The recorder half of the settings check bites on its own.
+assert.ok(!CHECKS['settings reach the recorder and the export']({ ...SOURCE,
+  recorder: SOURCE.recorder.replace(', TripSetting.KEY_SOC_TARGET', '') }), 'a setting the recorder does not hear');
 
 for (const [name, check] of Object.entries(CHECKS)) {
   assert.ok(check(SOURCE), `energy contract: ${name}`);

@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import android.app.ActivityOptions;
 import android.widget.FrameLayout;
 import android.content.pm.PackageManager;
-import rikka.shizuku.Shizuku;
+import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -52,6 +52,10 @@ import org.json.JSONObject;
 import org.json.JSONException;
 
 public final class MainActivity extends Activity {
+    // Canvas sizes are pixels; cache the 18sp floor once at activity creation.
+    private float readableTextPx;
+    /** Owner exception: units, captions and secondary readouts beside an 18sp+ value may go to 14sp. */
+    private float compactTextPx;
     private static final String TAG = "H6Viewer";
     private static final String PERF_TAG = "H6Perf";
     /**
@@ -210,7 +214,7 @@ public final class MainActivity extends Activity {
      * can retain an appassets response across a same-version debug reinstall,
      * otherwise leaving the native shell paired with a previous index.html.
      */
-    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v61-clima-ions";
+    private static final String VIEWER_ASSET_REVISION = "vehicle-console-v154-lapse-on-trip-clock";
     private static final String VIEWER_URL =
             "https://" + ASSET_HOST + ASSET_PREFIX + "www/index.html?android&assets="
                     + VIEWER_ASSET_REVISION;
@@ -264,7 +268,8 @@ public final class MainActivity extends Activity {
             if (pkg == null || pkg.isEmpty() || taskId < 0) return;
             if (pendingProjectionKind != null && pendingProjectionPackages.contains(pkg)) {
                 Log.w(TAG, "Impulse resolved projection " + pkg + " -> task " + taskId);
-                mainHandler.post(() -> completeProjectionRaise(taskId, pkg));
+                final long generation = pendingProjectionGeneration;
+                mainHandler.post(() -> completeProjectionRaise(taskId, pkg, generation));
                 return;
             }
             // Only adopt an id for a slot we actually have open.
@@ -296,6 +301,7 @@ public final class MainActivity extends Activity {
             if (key == null || value == null) return;
 
             telemetryCache.put(key, value);
+            if (climateOverlay != null) climateOverlay.onSignal(key, value);
             if (webView != null) {
                 // One evaluateJavascript per broadcast was one UI-thread message, one
                 // renderer IPC, one V8 compile (every string differs) and one renderer
@@ -341,6 +347,29 @@ public final class MainActivity extends Activity {
      * indistinguishable from one with them off. Retried a couple of times
      * because havalshisuku may still be coming up when we first ask.
      */
+    /**
+     * The gear in the A/C overlay: give the car's own A/C app back and open it. Impulse re-enables
+     * the package a moment after the lease is released, so the launch is retried briefly.
+     */
+    private void openOemClimateApp(int attempt) {
+        if (attempt == 0 && climateHandoff != null) climateHandoff.handBack(60000L);
+        mainHandler.postDelayed(() -> {
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage("com.beantechs.hvac");
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                } else if (attempt < 4) {
+                    openOemClimateApp(attempt + 1);
+                } else {
+                    Log.w(TAG, "The car's A/C app could not be opened");
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Opening the car's A/C app failed (" + e.getClass().getSimpleName() + ")");
+            }
+        }, 900);
+    }
+
     private void requestTelemetrySnapshot(String reason) {
         try {
             Intent request = new Intent(ACTION_REQUEST_SNAPSHOT);
@@ -413,6 +442,23 @@ public final class MainActivity extends Activity {
                             + " (" + e.getClass().getSimpleName() + ")");
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void setThinFont(boolean on) {
+            mainHandler.post(() -> {
+                if (thinFont == on) return;
+                thinFont = on;
+                getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).edit().putBoolean("font_thin", on).apply();
+                rebuildQuickCardsRow();
+            });
+        }
+
+        /** The CLIMA popup's "replace the car's A/C panel" switch; on by default. */
+        @JavascriptInterface
+        public void setClimateReplace(boolean on) {
+            getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).edit().putBoolean("climate_replace", on).apply();
+            mainHandler.post(() -> { if (climateHandoff != null) climateHandoff.setEnabled(on); });
         }
 
         @JavascriptInterface
@@ -536,7 +582,6 @@ public final class MainActivity extends Activity {
 
     /** Packages the GWM hub can open. Reboot is not a package; see {@link GwmHub}. */
     private static final String[] PINNED_PACKAGES = GwmHub.packages();
-    private static final int SHIZUKU_REBOOT_REQUEST = 51;
     /** Extra scrolling-row GWM stubs on emulator when OEM packages are absent. */
     private static final String[][] EMULATOR_EXTRA_GWM_STUBS = {
         {"com.beantechs.fake.mediacenter", "Media Center"},
@@ -678,7 +723,7 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void launchAppInPopup(String packageName) {
-            launchAppForPackage(packageName, "");
+            mainHandler.post(() -> launchAppForPackage(packageName, ""));
         }
 
         /**
@@ -781,6 +826,210 @@ public final class MainActivity extends Activity {
          * Put the viewer's own chrome above the freeform windows while a menu is
          * open, instead of closing those windows to see it.
          */
+        /** Page timer: Impulse hub status and stream states, {"hub":N,"streams":{"camera":N,"map":N}}. */
+        @JavascriptInterface
+        public String getImpulseStreams() {
+            return impulseStreamsJson;
+        }
+
+        /** Page -> native: the camera/map widgets on screen (JSON list, CSS px). See applyStreamViews. */
+        @JavascriptInterface
+        public void setStreamViews(String json) {
+            mainHandler.post(() -> applyStreamViews(json));
+        }
+
+        /**
+         * MAPA's idle 3D map: where the car is, to the metre. The trip recorder's GPS fix while it
+         * is fresh (it listens at 1 Hz during a trip), else the platform's newest last-known fix
+         * (parked). "" when there is none or no location grant. Stays in this process: the page
+         * only uses it to place the map and the dot.
+         */
+        @JavascriptInterface
+        public String getLocationFix() {
+            android.location.Location best = TripRecorder.lastFix();
+            long now = System.currentTimeMillis();
+            String src = "gps";
+            if (best == null || now - best.getTime() > 5_000L) {
+                src = "last";
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    android.location.LocationManager lm =
+                            (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+                    if (lm != null) {
+                        for (String p : new String[] {android.location.LocationManager.GPS_PROVIDER,
+                                android.location.LocationManager.NETWORK_PROVIDER,
+                                android.location.LocationManager.PASSIVE_PROVIDER}) {
+                            try {
+                                android.location.Location l = lm.getLastKnownLocation(p);
+                                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                            } catch (SecurityException | IllegalArgumentException ignored) {}
+                        }
+                    }
+                }
+            }
+            if (best == null) return "";
+            try {
+                return new org.json.JSONObject()
+                        .put("lat", best.getLatitude())
+                        .put("lon", best.getLongitude())
+                        .put("bearing", best.hasBearing() ? best.getBearing() : -1)
+                        .put("speed", best.hasSpeed() ? best.getSpeed() : -1)
+                        .put("acc", best.hasAccuracy() ? best.getAccuracy() : -1)
+                        .put("age", Math.max(0, now - best.getTime()))
+                        .put("src", src)
+                        .toString();
+            } catch (org.json.JSONException e) {
+                return "";
+            }
+        }
+
+        /**
+         * Diagnostics: per stream widget, the frames Impulse has delivered so far, its cap and
+         * whether it is attached. Read twice and divide by the gap to get the delivered rate.
+         */
+        @JavascriptInterface
+        public String getStreamStats() {
+            org.json.JSONArray out = new org.json.JSONArray();
+            for (StreamView v : new java.util.ArrayList<>(streamViews.values())) {
+                try {
+                    out.put(new org.json.JSONObject().put("id", v.id).put("stream", v.stream)
+                            .put("frames", v.frames).put("fps", v.maxFps()).put("attached", v.attached())
+                            .put("visible", v.getVisibility() == View.VISIBLE).put("t", android.os.SystemClock.uptimeMillis()));
+                } catch (org.json.JSONException ignored) {}
+            }
+            return out.toString();
+        }
+
+        // ── Camera recording (CameraRecorder). Files stay on this car. ──
+
+        /** Page timer: {"mode","state","error","since","segments","maxDays","maxMb"}. */
+        @JavascriptInterface
+        public String getRecorderState() {
+            return CameraRecorder.get(MainActivity.this).stateJson();
+        }
+
+        /** Layout manager -> Dados: the recordings, newest first, and the space they use. */
+        @JavascriptInterface
+        public String listRecordings() {
+            return CameraRecorder.get(MainActivity.this).listJson();
+        }
+
+        @JavascriptInterface
+        public void setRecorderPolicy(String json) {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).setPolicy(json));
+        }
+
+        /** The record badge on a CÂMERA widget, or GRAVAR / PARAR in the tab. */
+        @JavascriptInterface
+        public void setRecording(boolean on) {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).setRecording(on));
+        }
+
+        /** The cloud panel's buttons (CloudCopy.act); getRecorderState has the outcome. */
+        @JavascriptInterface
+        public void cloudRecorder(String action) {
+            CloudCopy.get(MainActivity.this).act(action);
+            mainHandler.post(MainActivity.this::showCloudSignIn);
+        }
+
+        /** The Wi-Fis the cloud copy can be held to (CloudCopy.networksJson). */
+        @JavascriptInterface
+        public String cloudNetworks() {
+            return CloudCopy.get(MainActivity.this).networksJson();
+        }
+
+        /** Move the recordings in the car's memory to the USB stick; getRecorderState has progress. */
+        @JavascriptInterface
+        public void moveRecordingsToUsb() {
+            mainHandler.post(() -> CameraRecorder.get(MainActivity.this).moveToUsb());
+        }
+
+        /** Debug builds with no car: demo trips get the sample video (DemoVideo), made now if missing. */
+        @JavascriptInterface
+        public boolean demoVideo() {
+            if (!DemoVideo.on()) return false;
+            DemoVideo.prepare(MainActivity.this);
+            return true;
+        }
+
+        /** Debug builds: a demo trip in the player with the page's samples ({"points": [...]}). */
+        @JavascriptInterface
+        public void playDemoTrip(String id, String json) {
+            mainHandler.post(() -> openDemoTrip(id, json == null ? "" : json));
+        }
+
+        @JavascriptInterface
+        public boolean keepRecording(String name, boolean on) {
+            return CameraRecorder.get(MainActivity.this).keep(name, on);
+        }
+
+        @JavascriptInterface
+        public boolean deleteRecording(String name) {
+            return CameraRecorder.get(MainActivity.this).delete(name);
+        }
+
+        /** The trip manager's timelapse for these recordings (ids, comma separated), after the first {@code have} frames; poll while "busy". */
+        @JavascriptInterface
+        public String recordingFrames(String ids, int have) {
+            return RecordingFrames.json(getApplicationContext(), ids == null ? "" : ids.trim(), have);
+        }
+
+        /** Page timer (10 s): adds what native knows and appends one line to the stream log. */
+        @JavascriptInterface
+        public void appendStreamLog(String pageJson) {
+            final long queued = android.os.SystemClock.uptimeMillis();
+            mainHandler.post(() -> StreamLog.get(MainActivity.this).append(pageJson,
+                    android.os.SystemClock.uptimeMillis() - queued, streamViews.values(),
+                    CameraRecorder.get(MainActivity.this).stateJson()));
+        }
+
+        @JavascriptInterface
+        public void playRecording(String id) {
+            mainHandler.post(() -> openRecordingPlayer(id));
+        }
+
+        /** A whole trip, its recordings on the trip's clock (step 5 of trips-and-recordings.md). */
+        @JavascriptInterface
+        public void playTrip(String tripStart) {
+            final long start;
+            try {
+                start = Long.parseLong(tripStart.trim());
+            } catch (RuntimeException e) {
+                return;
+            }
+            mainHandler.post(() -> openTripPlayer(start));
+        }
+
+        /** The open recording's telemetry series (RecordingTelemetry.toJson), "" if none yet. */
+        @JavascriptInterface
+        public String getRecordingTelemetry() {
+            return recordingTelemetryJson;
+        }
+
+        /** The panel's map is dragged along the route (true) or let go (false): pause meanwhile. */
+        @JavascriptInterface
+        public void scrubRecording(boolean on) {
+            mainHandler.post(() -> {
+                if (recordingPlayer != null) recordingPlayer.scrub(on);
+            });
+        }
+
+        /** The panel's map: play the recording from this point (ms on its timeline). */
+        @JavascriptInterface
+        public void seekRecording(double ms) {
+            mainHandler.post(() -> {
+                if (recordingPlayer != null) recordingPlayer.seekTo((long) ms);
+            });
+        }
+
+        /** Open (true) or close the OEM surround view, through Impulse. */
+        @JavascriptInterface
+        public void setSurroundView(boolean open) {
+            mainHandler.post(() -> {
+                if (impulseHub != null) impulseHub.setSurroundView(open, null);
+            });
+        }
+
         @JavascriptInterface
         public void setChromeOnTop(boolean onTop) {
             mainHandler.post(() -> applyChromeOnTop(onTop));
@@ -1213,9 +1462,6 @@ public final class MainActivity extends Activity {
             if (clock != null) clock.setSweep(sweep);
         }
     }
-    /** Accent DEMO markers in web-configured card headers, keyed by card id. */
-    private final java.util.Map<String, android.widget.TextView> quickCardDemoBadges =
-            new java.util.HashMap<>();
     /** Card root by id, so a mode change can repaint the wash without a rebuild. */
     private final java.util.Map<String, View> quickCardHosts = new java.util.HashMap<>();
     private final java.util.Map<String, BottomCardDescriptor> quickCardDescriptors = new java.util.HashMap<>();
@@ -1235,6 +1481,11 @@ public final class MainActivity extends Activity {
     private final java.util.Map<String, SourceChip> quickCardSourceChips =
             new java.util.HashMap<>();
     private boolean quickMediaCanLaunch;
+    /** Saved default music app, painted only while the card has no track. */
+    private String quickMediaDefaultPackage = "";
+    private boolean quickMediaNeedsListener;
+    private String quickMediaDefaultLabel = "";
+    private android.graphics.drawable.Drawable quickMediaDefaultIcon;
     private QuickMediaBarsView quickMediaBars;
     /** Session-0 Visualizer probe for the MEDIA rail bars; null until first play. */
     private MediaAudioVisualizer mediaAudioViz;
@@ -1258,7 +1509,7 @@ public final class MainActivity extends Activity {
     private boolean quickMediaPlaying;
     private String dockSurfaceMode = DOCK_SURFACE_CARDS;
     private boolean desktopStudioOpen;
-    private String activeDesktopName = "Desktop";
+    private String activeDesktopName = "Tela";
     private int activeDesktopIndex;
     private int desktopCount = 1;
     // Muted cyan keeps the frost surfaces readable without the pale blue cast
@@ -1333,6 +1584,8 @@ public final class MainActivity extends Activity {
         String tirePressureUnit = "";
         /** ENERGY card: the last seven days' distance, 0-100 each, oldest first. */
         int[] energyBars = new int[0];
+        /** ENERGY card: the shown trip's city share in percent, or -1 without a split. */
+        int energySplit = -1;
         /** Status opening order: FL, FR, RL, RR, tailgate. */
         final String[] openingStates;
         /** Status restraint order: driver, front passenger, rear left/centre/right. */
@@ -1350,6 +1603,7 @@ public final class MainActivity extends Activity {
         String battery12vVoltage = "";
         boolean battery12vCharging = false;
         String battery12vState = "";
+        int battery12vPct = -1;
         final boolean demo;
         /**
          * Command for a tap on the graphic alone, empty when the icon is not a
@@ -1408,6 +1662,7 @@ public final class MainActivity extends Activity {
                     && java.util.Objects.equals(tireTemperatures, other.tireTemperatures)
                     && java.util.Objects.equals(tirePressureUnit, other.tirePressureUnit)
                     && java.util.Arrays.equals(energyBars, other.energyBars)
+                    && energySplit == other.energySplit
                     && java.util.Arrays.equals(openingStates, other.openingStates)
                     && java.util.Arrays.equals(seatBeltStates, other.seatBeltStates)
                     && sunroofLevel == other.sunroofLevel
@@ -1423,6 +1678,7 @@ public final class MainActivity extends Activity {
                     && java.util.Objects.equals(battery12vVoltage, other.battery12vVoltage)
                     && battery12vCharging == other.battery12vCharging
                     && java.util.Objects.equals(battery12vState, other.battery12vState)
+                    && battery12vPct == other.battery12vPct
                     && demo == other.demo
                     && java.util.Objects.equals(iconAction, other.iconAction)
                     && java.util.Objects.equals(longAction, other.longAction)
@@ -1607,7 +1863,7 @@ public final class MainActivity extends Activity {
             }
             if (snapshot == null || descriptor == null) return;
             int strong = dockLabelColor();
-            int muted = dockUiLight ? 0x99536171 : 0xB8B6C2CE;
+            int muted = dockUiLight ? 0xFF526171 : 0xFFC7D1DB;
             int accent = dockAccentColor;
             if ("meridian".equals(descriptor.clockFace)) drawMeridian(canvas, w, h, strong, muted, accent);
             else if ("split".equals(descriptor.clockFace)) drawSplit(canvas, w, h, strong, muted, accent);
@@ -1618,20 +1874,20 @@ public final class MainActivity extends Activity {
         private void type(int color, float px, android.graphics.Paint.Align align, boolean medium) {
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(color);
-            paint.setTextSize(px);
+            paint.setTextSize(Math.max(readableTextPx, px));
             paint.setTextAlign(align);
-            paint.setTypeface(android.graphics.Typeface.create(medium ? "sans-serif-medium" : "sans-serif",
+            paint.setTypeface(tf(medium ? "sans-serif-medium" : "sans-serif",
                     android.graphics.Typeface.NORMAL));
         }
 
         private float fit(String value, float intended, float available) {
-            float size = intended;
-            while (size > 10f) {
-                paint.setTextSize(size);
+            float size = Math.max(readableTextPx, intended);
+            while (size > readableTextPx) {
+                paint.setTextSize(Math.max(readableTextPx, size));
                 if (paint.measureText(value) <= available) return size;
                 size -= 1f;
             }
-            return 10f;
+            return readableTextPx;
         }
 
         private void drawPanorama(android.graphics.Canvas c, float w, float h, int strong, int muted, int accent) {
@@ -2178,8 +2434,8 @@ public final class MainActivity extends Activity {
             float h = getHeight();
             if (w <= 0f || h <= 0f) return;
             int accent = dockAccentColor;
-            int muted = dockUiLight ? 0x55323C48 : 0x66FFFFFF;
-            int strong = dockUiLight ? 0xCC25303B : 0xE6FFFFFF;
+            int muted = dockUiLight ? 0xFF526171 : 0xFFC7D1DB;
+            int strong = dockUiLight ? 0xFF111B27 : 0xFFF5F7FA;
             switch (descriptor.id) {
                 case "range": drawRange(canvas, w, h, accent, muted, strong); break;
                 case "status": drawVehicleStatus(canvas, w, h, accent, muted, strong); break;
@@ -2261,14 +2517,14 @@ public final class MainActivity extends Activity {
             if (evKm.isEmpty()) evKm = "—";
 
             String fuelKm = !descriptor.rangeFuel.isEmpty() ? descriptor.rangeFuel : "";
-            if (fuelKm.isEmpty() && (descriptor.metricB.startsWith("FUEL ") || descriptor.metricB.startsWith("GAS "))) {
+            if (fuelKm.isEmpty() && (descriptor.metricB.startsWith("FUEL ") || descriptor.metricB.startsWith("Comb. "))) {
                 String[] p = descriptor.metricB.substring(5).trim().split("\\s+", 2);
                 fuelKm = p[0];
             }
             if (fuelKm.isEmpty()) fuelKm = "—";
 
             String statusText = descriptor.secondary;
-            if (statusText.isEmpty()) statusText = descriptor.demo ? "DEMO · SIMULATED" : "VEHICLE · LIVE";
+            if (statusText.isEmpty()) statusText = descriptor.demo ? "DEMO · SIMULADO · NÃO É DO VEÍCULO" : "VEÍCULO · AO VIVO";
 
             int evSoc = Math.max(0, Math.min(100, descriptor.progress));
 
@@ -2307,63 +2563,69 @@ public final class MainActivity extends Activity {
             float yHero = h * 0.36f;
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(strong);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            paint.setTextSize(Math.min(32f * density, h * 0.38f));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTextSize(Math.max(readableTextPx, Math.min(32f * density, h * 0.38f)));
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             c.drawText(totalStr, 0f, yHero, paint);
 
             float totalW = paint.measureText(totalStr);
             paint.setColor(muted);
-            paint.setTextSize(11f * density);
+            paint.setTextSize(Math.max(readableTextPx, 11f * density));
             c.drawText(unitStr, totalW + 4f * density, yHero, paint);
 
-            // 1b. Top row right: 12V auxiliary battery indicator (glyph + voltage)
+            // 1b. Rail 12V only when low (<90%) — healthy pack stays off the card.
             String v12Str = descriptor != null ? descriptor.battery12vVoltage : "";
-            if (!v12Str.isEmpty()) {
-                boolean isCharging = descriptor.battery12vCharging;
-                int v12Color = isCharging ? accent : (dockUiLight ? 0xFF2B3A42 : 0xFFCFDCE6);
-                if ("low".equals(descriptor.battery12vState)) v12Color = 0xFFF2994A;
-                else if ("critical".equals(descriptor.battery12vState)) v12Color = 0xFFEB5757;
+            int v12Pct = descriptor != null ? descriptor.battery12vPct : -1;
+            if (v12Pct < 0 && !v12Str.isEmpty()) v12Pct = 100;
+            if (v12Pct >= 0 && v12Pct < 90) {
+                v12Pct = Math.max(0, Math.min(100, v12Pct));
+                int v12Color = 0xFFD92D20;
+                String pctStr = v12Pct + "%";
 
-                paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-                paint.setTextSize(11f * density);
-                paint.setColor(v12Color);
-                c.drawText(v12Str, w, yHero, paint);
-                float v12TextW = paint.measureText(v12Str);
-
-                float battW = 15f * density;
-                float battH = 9f * density;
-                float battRight = w - v12TextW - 5f * density;
+                float battW = 34f * density;
+                float battH = 18f * density;
+                float pctSize = Math.max(compactTextPx, 11f * density);
+                paint.setTextSize(Math.max(compactTextPx, pctSize));
+                float pctW = paint.measureText(pctStr);
+                float battRight = w - pctW - 4.5f * density;
                 float battLeft = battRight - battW;
-                float battTop = yHero - battH * 0.85f;
-                float battBottom = battTop + battH;
+                float battBottom = yHero + 1.2f * density;
+                float battTop = battBottom - battH;
 
-                // Terminal posts on top (+ and -)
                 paint.setStyle(android.graphics.Paint.Style.FILL);
+                paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
+                paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
+                paint.setTextSize(Math.max(compactTextPx, pctSize));
                 paint.setColor(v12Color);
-                float termH = 1.6f * density;
-                float termW = 2.8f * density;
-                c.drawRect(battLeft + 2.2f * density, battTop - termH, battLeft + 2.2f * density + termW, battTop, paint);
-                c.drawRect(battRight - 2.2f * density - termW, battTop - termH, battRight - 2.2f * density, battTop, paint);
+                c.drawText(pctStr, w, yHero, paint);
 
-                // Body outline
+                float termH = 2.4f * density;
+                float termW = 4f * density;
+                paint.setColor(v12Color);
+                c.drawRoundRect(battLeft + 4.2f * density, battTop - termH, battLeft + 4.2f * density + termW, battTop + 0.6f * density, 0.7f * density, 0.7f * density, paint);
+                c.drawRoundRect(battRight - 4.2f * density - termW, battTop - termH, battRight - 4.2f * density, battTop + 0.6f * density, 0.7f * density, 0.7f * density, paint);
+
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
-                paint.setStrokeWidth(1.2f * density);
+                paint.setStrokeWidth(1.25f * density);
                 oval.set(battLeft, battTop, battRight, battBottom);
-                c.drawRoundRect(oval, 1.8f * density, 1.8f * density, paint);
+                c.drawRoundRect(oval, 2.2f * density, 2.2f * density, paint);
 
-                // Fill interior
                 paint.setStyle(android.graphics.Paint.Style.FILL);
-                float fillW12 = isCharging ? (battW - 3.6f * density) : (battW - 3.6f * density) * 0.75f;
-                oval.set(battLeft + 1.8f * density, battTop + 1.8f * density, battLeft + 1.8f * density + fillW12, battBottom - 1.8f * density);
-                c.drawRoundRect(oval, 1f * density, 1f * density, paint);
+                float inset = 1.7f * density;
+                float innerW = Math.max(0f, (battW - inset * 2f) * (v12Pct / 100f));
+                if (innerW > 0.5f * density) {
+                    oval.set(battLeft + inset, battTop + inset, battLeft + inset + innerW, battBottom - inset);
+                    c.drawRoundRect(oval, 1.3f * density, 1.3f * density, paint);
+                }
 
-                // "12V" micro label to left of battery glyph
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(9f * density);
-                paint.setColor(muted);
-                c.drawText("12V", battLeft - 3.5f * density, yHero, paint);
+                int v12Inside = (v12Pct >= 45) ? 0xFFFFFFFF : v12Color;
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
+                paint.setTextSize(Math.max(compactTextPx, 7.4f * density));
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setColor(v12Inside);
+                android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+                float textY = (battTop + battBottom) * 0.5f - (fm.ascent + fm.descent) * 0.5f;
+                c.drawText("12V", (battLeft + battRight) * 0.5f, textY, paint);
             }
 
             // 2. Middle row: Dual split track showing used % in gray on the right
@@ -2395,12 +2657,17 @@ public final class MainActivity extends Activity {
             float fillW = Math.max(evW + 4f * density, Math.round(w * fillShare));
             fillW = Math.min(w, fillW);
 
+            // EV = cyan/azul da legenda HTML (#00b4d8). Nunca usar o accent do
+            // tema aqui — com accent laranja EV e combustível ficavam iguais.
+            final int evColor = 0xFF00B4D8;
+            final int fuelColor = 0xFFF2994A;
+
             // Left (EV) pill with rounded left end
             android.graphics.Path evPath = new android.graphics.Path();
             float[] evRadii = {r, r, 0f, 0f, 0f, 0f, r, r};
             evPath.addRoundRect(new android.graphics.RectF(0f, trackTop, Math.max(r, evW - 1f * density), trackBottom),
                     evRadii, android.graphics.Path.Direction.CW);
-            paint.setColor(accent);
+            paint.setColor(evColor);
             c.drawPath(evPath, paint);
 
             // Middle (Fuel) pill: fills up to fillW; remainder from fillW to w is gray (used %)
@@ -2409,67 +2676,110 @@ public final class MainActivity extends Activity {
             float[] fuelRadii = {0f, 0f, rightR, rightR, rightR, rightR, 0f, 0f};
             fuelPath.addRoundRect(new android.graphics.RectF(evW + 1f * density, trackTop, fillW, trackBottom),
                     fuelRadii, android.graphics.Path.Direction.CW);
-            paint.setColor(0xFFF2994A);
+            paint.setColor(fuelColor);
             c.drawPath(fuelPath, paint);
 
-            // 3. Bottom row: Chips for EV (left) and GAS (right) with enlarged fonts and gap before %
+            // 3. Bottom row: bolt/pump + km (ícones = identidade EV vs combustível).
             float yChips = h * 0.88f;
-            float gap = 6f * density;
+            float ico = Math.max(15f * density, Math.min(18f * density, h * 0.30f));
+            float icoGap = 5f * density;
 
-            // EV Chip on left: EV  <evKm> KM  <evSoc>%
-            paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            paint.setColor(accent);
-            paint.setTextSize(12f * density);
-            c.drawText("EV", 0f, yChips, paint);
-            float evLblW = paint.measureText("EV ");
-
-            paint.setTextSize(14.5f * density);
-            c.drawText(evKm, evLblW, yChips, paint);
-            float evValW = paint.measureText(evKm + " ");
-
-            paint.setTextSize(10.5f * density);
-            c.drawText(unitStr, evLblW + evValW, yChips, paint);
-            float evUnitW = paint.measureText(unitStr);
-
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-            paint.setColor(muted);
-            paint.setTextSize(12f * density);
-            c.drawText(evSoc + "%", evLblW + evValW + evUnitW + gap, yChips, paint);
-
-            // GAS Chip on right: GAS  <fuelKm> KM  <fuelLevel>%
-            String gasLvlStr = fuelLevel + "%";
-            String gasUnitStr = unitStr;
+            android.graphics.Typeface chipBold = tf("sans-serif-medium",
+                    android.graphics.Typeface.BOLD);
+            String evValStr = evKm + " ";
             String gasValStr = fuelKm + " ";
-            String gasLblStr = "GAS ";
 
-            paint.setTextSize(12f * density);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-            float gasLvlW = paint.measureText(gasLvlStr);
-
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            paint.setTextSize(10.5f * density);
-            float gasUnitW = paint.measureText(gasUnitStr);
-
-            paint.setTextSize(14.5f * density);
+            paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            paint.setTypeface(chipBold);
+            paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
+            float evValW = paint.measureText(evValStr);
             float gasValW = paint.measureText(gasValStr);
+            paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
+            float unitW = paint.measureText(unitStr);
 
-            paint.setTextSize(12f * density);
-            float gasLblW = paint.measureText(gasLblStr);
+            float evCoreW = ico + icoGap + evValW + unitW;
+            float gasCoreW = ico + icoGap + gasValW + unitW;
 
-            float gasStart = w - (gasLblW + gasValW + gasUnitW + gap + gasLvlW);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(evColor);
+            // Centro do ícone ~ meio da caixa tipográfica do valor.
+            paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
+            android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+            float icoCy = yChips + (fm.ascent + fm.descent) * 0.5f;
+            drawRangeBoltIcon(c, ico * 0.5f, icoCy, ico, paint);
+            paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
+            c.drawText(evValStr, ico + icoGap, yChips, paint);
+            paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
+            c.drawText(unitStr, ico + icoGap + evValW, yChips, paint);
 
-            paint.setColor(0xFFF2994A);
-            c.drawText(gasLblStr, gasStart, yChips, paint);
-            paint.setTextSize(14.5f * density);
-            c.drawText(gasValStr, gasStart + gasLblW, yChips, paint);
-            paint.setTextSize(10.5f * density);
-            c.drawText(gasUnitStr, gasStart + gasLblW + gasValW, yChips, paint);
+            float gasStart = w - gasCoreW;
+            paint.setColor(fuelColor);
+            drawRangeFuelIcon(c, gasStart + ico * 0.5f, icoCy, ico, paint);
+            paint.setTextSize(Math.max(readableTextPx, 14.5f * density));
+            c.drawText(gasValStr, gasStart + ico + icoGap, yChips, paint);
+            paint.setTextSize(Math.max(compactTextPx, 10.5f * density));
+            c.drawText(unitStr, gasStart + ico + icoGap + gasValW, yChips, paint);
+        }
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-            paint.setColor(muted);
-            paint.setTextSize(12f * density);
-            c.drawText(gasLvlStr, gasStart + gasLblW + gasValW + gasUnitW + gap, yChips, paint);
+        /** Raio — mesma geometria do Consumo (`drawEnergyBolt`), legível no chip. */
+        private void drawRangeBoltIcon(android.graphics.Canvas c, float cx, float cy, float size,
+                android.graphics.Paint paint) {
+            float s = size / 24f;
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(cx + 1f * s, cy - 11f * s);
+            path.lineTo(cx - 8f * s, cy + 2f * s);
+            path.lineTo(cx - 1f * s, cy + 2f * s);
+            path.lineTo(cx - 2f * s, cy + 11f * s);
+            path.lineTo(cx + 8f * s, cy - 2f * s);
+            path.lineTo(cx + 1f * s, cy - 2f * s);
+            path.close();
+            android.graphics.Paint.Style prev = paint.getStyle();
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            c.drawPath(path, paint);
+            paint.setStyle(prev);
+        }
+
+        /**
+         * Bomba — silhueta Material-like (corpo + mangueira + bico), sem visor:
+         * no chip ~16 px o buraco virava um blob.
+         */
+        private void drawRangeFuelIcon(android.graphics.Canvas c, float cx, float cy, float size,
+                android.graphics.Paint paint) {
+            float s = size / 24f;
+            int color = paint.getColor();
+            android.graphics.Paint.Style prev = paint.getStyle();
+            android.graphics.Paint.Cap prevCap = paint.getStrokeCap();
+            android.graphics.Paint.Join prevJoin = paint.getStrokeJoin();
+            float stroke = Math.max(1.85f * s, 1.35f);
+
+            paint.setColor(color);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            // Corpo (centrado em cx,cy)
+            float left = cx - 8.5f * s;
+            float top = cy - 10.5f * s;
+            oval.set(left + 1.5f * s, top + 1.5f * s, left + 12.5f * s, top + 20.5f * s);
+            c.drawRoundRect(oval, 1.8f * s, 1.8f * s, paint);
+            // Base
+            c.drawRect(left + 0.5f * s, top + 19.5f * s, left + 13.5f * s, top + 21.8f * s, paint);
+
+            // Mangueira + bico
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            android.graphics.Path hose = new android.graphics.Path();
+            hose.moveTo(left + 12.5f * s, top + 6f * s);
+            hose.cubicTo(
+                    left + 16.5f * s, top + 6f * s,
+                    left + 19.5f * s, top + 9f * s,
+                    left + 19.5f * s, top + 13.5f * s);
+            hose.lineTo(left + 19.5f * s, top + 17f * s);
+            hose.lineTo(left + 17.2f * s, top + 19.2f * s);
+            c.drawPath(hose, paint);
+
+            paint.setStyle(prev);
+            paint.setStrokeCap(prevCap);
+            paint.setStrokeJoin(prevJoin);
         }
 
         private void drawRangeGauge(android.graphics.Canvas c, float w, float h,
@@ -2525,21 +2835,21 @@ public final class MainActivity extends Activity {
             // Row 1: Primary big number + unit
             float yRow1 = h * 0.38f;
             paint.setColor(strong);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            paint.setTextSize(Math.min(28f * density, h * 0.35f));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTextSize(Math.max(readableTextPx, Math.min(28f * density, h * 0.35f)));
             c.drawText(totalStr, colLeft, yRow1, paint);
 
             float totalW = paint.measureText(totalStr);
             paint.setColor(accent);
-            paint.setTextSize(11f * density);
+            paint.setTextSize(Math.max(readableTextPx, 11f * density));
             c.drawText(unitStr, colLeft + totalW + 4f * density, yRow1, paint);
 
             // Row 2: Status / Source Detail
             float yRow2 = h * 0.63f;
             paint.setColor(muted);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-            paint.setTextSize(9.5f * density);
-            paint.setLetterSpacing(0.06f);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(readableTextPx, 9.5f * density));
+            paint.setLetterSpacing(0.02f);
             String st = statusText;
             float maxStatusW = w - colLeft;
             if (paint.measureText(st) > maxStatusW) {
@@ -2553,9 +2863,9 @@ public final class MainActivity extends Activity {
 
             // Row 3: Sub line: EV <evKm> · GAS <fuelKm>
             float yRow3 = h * 0.88f;
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setColor(accent);
-            paint.setTextSize(11f * density);
+            paint.setTextSize(Math.max(readableTextPx, 11f * density));
             c.drawText("EV ", colLeft, yRow3, paint);
             float evLblW = paint.measureText("EV ");
 
@@ -2563,14 +2873,14 @@ public final class MainActivity extends Activity {
             float evValW = paint.measureText(evKm + "  ");
 
             paint.setColor(muted);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             c.drawText("·  ", colLeft + evLblW + evValW, yRow3, paint);
             float sepW = paint.measureText("·  ");
 
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.BOLD));
             paint.setColor(0xFFF2994A);
-            c.drawText("GAS ", colLeft + evLblW + evValW + sepW, yRow3, paint);
-            float gasLblW = paint.measureText("GAS ");
+            c.drawText("Comb. ", colLeft + evLblW + evValW + sepW, yRow3, paint);
+            float gasLblW = paint.measureText("Comb. ");
 
             c.drawText(fuelKm, colLeft + evLblW + evValW + sepW + gasLblW, yRow3, paint);
         }
@@ -2590,9 +2900,18 @@ public final class MainActivity extends Activity {
             float imageH = h * 1.34f;
             float imageW = base == null ? w * .25f
                     : imageH * base.getWidth() / Math.max(1f, base.getHeight()) * 1.08f;
-            imageW = Math.min(imageW, w * .42f);
-            float left = (w - imageW) * .5f;
+            // The car takes whatever the widest TPMS readout leaves on each side,
+            // scaled as a whole so the door layers stay registered.
+            float sideGap = Math.max(4f, w * .012f);
+            float fitW = Math.min(w * .42f, w - 2f * (statusReadoutWidth(w, h) + sideGap));
             float top = -h * .019f;
+            if (imageW > fitW && fitW > 0f) {
+                imageH *= fitW / imageW;
+                imageW = fitW;
+                // Visible car spans y 14..654 of the 675px raster; centre that span.
+                top = (h - imageH * (640f / 675f)) * .5f - imageH * (14f / 675f);
+            }
+            float left = (w - imageW) * .5f;
             String[] openings = descriptor.openingStates == null ? new String[0]
                     : descriptor.openingStates;
             // The raster overflows the card at the bottom, which is where the
@@ -2662,7 +2981,6 @@ public final class MainActivity extends Activity {
 
             // Status and Tires share TPMS health. Large values stay completely
             // outside the vehicle so the door, roof and restraint art remains clear.
-            float sideGap = Math.max(10f, w * .048f);
             float[] tireXs = {vehicleRect.left - sideGap, vehicleRect.right + sideGap,
                     vehicleRect.left - sideGap, vehicleRect.right + sideGap};
             // Vertically anchored to the VIEW, not to vehicleRect. The raster is
@@ -2671,17 +2989,17 @@ public final class MainActivity extends Activity {
             // overflow off the bottom: at imageH 1.34x the lower baseline
             // computed to 83.4 in an 81px view. X still tracks the vehicle,
             // which is the whole point of flanking it.
-            float[] tireYs = {h * .24f, h * .24f, h * .70f, h * .70f};
+            float[] tireYs = {h * .21f, h * .21f, h * .64f, h * .64f};
             String[] pressureReadings = tireReadings(descriptor);
             String[] temps = descriptor.tireTemperatures.split("\\s*/\\s*", -1);
             String unit = descriptor.tirePressureUnit;
-            android.graphics.Typeface valueFace = android.graphics.Typeface.create("sans-serif-medium",
+            android.graphics.Typeface valueFace = tf("sans-serif-medium",
                     android.graphics.Typeface.BOLD);
-            android.graphics.Typeface unitFace = android.graphics.Typeface.create("sans-serif",
+            android.graphics.Typeface unitFace = tf("sans-serif",
                     android.graphics.Typeface.NORMAL);
-            android.graphics.Typeface tempFace = android.graphics.Typeface.create("sans-serif-light",
+            android.graphics.Typeface tempFace = tf("sans-serif-light",
                     android.graphics.Typeface.NORMAL);
-            float valueSize = Math.max(16f, Math.min(w, h) * .245f);
+            float valueSize = statusValueSize(w, h);
             float smallSize = Math.max(9f, valueSize * .5f);
             for (int i = 0; i < 4; i++) {
                 String wheelState = descriptor.wheelStates != null
@@ -2692,10 +3010,10 @@ public final class MainActivity extends Activity {
                 boolean hasValue = !"unavailable".equals(value) && !"—".equals(value);
                 String unitText = hasValue && !unit.isEmpty() ? " " + unit : "";
                 paint.setTypeface(unitFace);
-                paint.setTextSize(smallSize);
+                paint.setTextSize(Math.max(compactTextPx, smallSize));
                 float unitW = paint.measureText(unitText);
                 paint.setTypeface(valueFace);
-                paint.setTextSize(valueSize);
+                paint.setTextSize(Math.max(readableTextPx, valueSize));
                 float valueW = paint.measureText(value);
                 // Left-side readouts end at the car; right-side ones start there.
                 float x = leftSide ? tireXs[i] - valueW - unitW : tireXs[i];
@@ -2706,7 +3024,7 @@ public final class MainActivity extends Activity {
                 c.drawText(value, x, baseline, paint);
                 if (!unitText.isEmpty()) {
                     paint.setTypeface(unitFace);
-                    paint.setTextSize(smallSize);
+                    paint.setTextSize(Math.max(compactTextPx, smallSize));
                     // Match the web popup: PSI/bar rides the same warning tint as the value.
                     fill("warning".equals(wheelState) ? pressureColor : withAlpha(muted, 0xC8));
                     c.drawText(unitText, x + valueW, baseline, paint);
@@ -2714,15 +3032,43 @@ public final class MainActivity extends Activity {
                 String temp = i < temps.length ? temps[i].trim() : "";
                 if (!temp.isEmpty()) {
                     paint.setTypeface(tempFace);
-                    paint.setTextSize(smallSize * 1.1f);
+                    paint.setTextSize(Math.max(compactTextPx, Math.max(readableTextPx * .9f, smallSize * 1.1f)));
                     paint.setTextAlign(leftSide
                             ? android.graphics.Paint.Align.RIGHT : android.graphics.Paint.Align.LEFT);
                     fill(0xFF8F949B);
-                    c.drawText(temp, tireXs[i], baseline + smallSize * 1.35f, paint);
+                    // A small gap under the pressure so the two lines do not touch.
+                    c.drawText(temp, tireXs[i], baseline + paint.getTextSize() * 1.15f, paint);
                 }
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+        }
+
+        private float statusValueSize(float w, float h) {
+            return Math.max(16f, Math.min(w, h) * .19f);
+        }
+
+        /** Widest pressure + unit readout, measured with the faces the card draws. */
+        private float statusReadoutWidth(float w, float h) {
+            float valueSize = statusValueSize(w, h);
+            float smallSize = Math.max(9f, valueSize * .5f);
+            String unit = descriptor.tirePressureUnit;
+            float widest = 0f;
+            for (String value : tireReadings(descriptor)) {
+                boolean hasValue = !"unavailable".equals(value) && !"—".equals(value);
+                paint.setTypeface(tf("sans-serif-medium",
+                        android.graphics.Typeface.BOLD));
+                paint.setTextSize(Math.max(readableTextPx, valueSize));
+                float width = paint.measureText(value);
+                if (hasValue && !unit.isEmpty()) {
+                    paint.setTypeface(tf("sans-serif",
+                            android.graphics.Typeface.NORMAL));
+                    paint.setTextSize(Math.max(compactTextPx, smallSize));
+                    width += paint.measureText(" " + unit);
+                }
+                widest = Math.max(widest, width);
+            }
+            return widest;
         }
 
         private void drawStatusRoof(android.graphics.Canvas c, android.graphics.RectF vehicleRect) {
@@ -2899,7 +3245,7 @@ public final class MainActivity extends Activity {
             float tempY = barTop - h * .12f;
 
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             // Off keeps the driver setpoint but muted so it reads as inactive.
             int tempColor = unknown || off ? muted : strong;
@@ -2922,9 +3268,17 @@ public final class MainActivity extends Activity {
             // Right: up to three forecast columns (HOJE first when flagged).
             android.graphics.Typeface dayFace = android.graphics.Typeface.create(
                     android.graphics.Typeface.SANS_SERIF, 200, false);
-            android.graphics.Typeface dayStrong = android.graphics.Typeface.create(
-                    "sans-serif-medium", android.graphics.Typeface.NORMAL);
+            android.graphics.Typeface dayStrong = tf("sans-serif-medium", android.graphics.Typeface.NORMAL);
             float colW = Math.min(w * .15f, h * .50f);
+            // Day labels sit just under the 18sp floor (owner, 2026-11-13) so three
+            // days fit; widen to the widest label so neighbours never touch.
+            paint.setTextSize(Math.max(compactTextPx, readableTextPx * .85f));
+            for (int i = 0; i < Math.min(days.length, 3); i++) {
+                String[] parts = days[i].split("[|]");
+                boolean today = parts.length >= 4 && "1".equals(parts[3].trim());
+                paint.setTypeface(today ? dayStrong : dayFace);
+                colW = Math.max(colW, paint.measureText(parts[0]) + pad * .5f);
+            }
             float dayBaseline = h * .16f;
             float fcTempBaseline = h * .66f;
             // Icon lives in the gap between day label and forecast temp so a
@@ -2933,16 +3287,21 @@ public final class MainActivity extends Activity {
             float iconBandTop = dayBaseline + h * .04f;
             float iconBandBot = fcTempBaseline - h * .14f;
             float iconMax = Math.max(8f, Math.min(colW * .66f, (iconBandBot - iconBandTop) * .80f));
-            float right = w - pad;
+            // Nudged toward the card's edge (owner, 2026-12-09); the columns are centred, so
+            // the last label still ends inside the padding.
+            float right = w - pad + Math.min(pad * .45f, colW * .16f);
             float forecastLeft = leftW + pad * .5f;
-            for (int i = Math.min(days.length, 3) - 1; i >= 0 && right - colW >= forecastLeft; i--) {
+            // Drop the furthest day, never HOJE, when the columns do not all fit.
+            int shownDays = Math.min(Math.min(days.length, 3),
+                    Math.max(0, (int) ((right - forecastLeft) / colW)));
+            for (int i = shownDays - 1; i >= 0; i--) {
                 String[] parts = days[i].split("[|]");
                 if (parts.length < 3) continue;
                 boolean today = parts.length >= 4 && "1".equals(parts[3].trim());
                 float cx = right - colW / 2f;
                 paint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 paint.setTypeface(today ? dayStrong : dayFace);
-                paint.setTextSize(Math.max(9f, h * .135f));
+                paint.setTextSize(Math.max(compactTextPx, readableTextPx * .85f));
                 fill(today ? accent : muted);
                 c.drawText(parts[0], cx, dayBaseline, paint);
                 Bitmap ic = getWeatherBitmap(parts[1]);
@@ -2957,32 +3316,27 @@ public final class MainActivity extends Activity {
                     paint.setColorFilter(null);
                     paint.setAlpha(255);
                 }
-                paint.setTypeface(today ? dayStrong : android.graphics.Typeface.DEFAULT);
-                paint.setTextSize(Math.max(today ? 12f : 10f, h * (today ? .185f : .16f)));
+                paint.setTypeface(today ? dayStrong : tf("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(readableTextPx, Math.max(today ? 12f : 10f, h * (today ? .185f : .16f))));
                 fill(unknown ? muted : strong);
                 c.drawText(parts[2], cx, fcTempBaseline, paint);
                 right -= colW;
             }
 
+            // Bottom right: the cabin temperature. Outside is already the HOJE column.
             String inside = descriptor.insideText == null ? "" : descriptor.insideText;
             if (!inside.isEmpty()) {
                 paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
-                paint.setTypeface(android.graphics.Typeface.DEFAULT);
-                float numSize = Math.max(11f, h * .18f);
-                paint.setTextSize(numSize);
-                fill(unknown ? muted : strong);
-                float tempRight = w - pad;
-                c.drawText(inside, tempRight, bottomY, paint);
-                float numW = paint.measureText(inside);
-                android.graphics.Paint.FontMetrics numFm = paint.getFontMetrics();
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-light",
-                        android.graphics.Typeface.NORMAL));
-                paint.setTextSize(Math.max(8f, h * .11f));
-                android.graphics.Paint.FontMetrics labFm = paint.getFontMetrics();
-                float numMid = bottomY + (numFm.ascent + numFm.descent) / 2f;
-                float labelBaseline = numMid - (labFm.ascent + labFm.descent) / 2f;
-                float labelGap = Math.max(3f, numSize * .14f);
-                c.drawText("INTERNA", tempRight - numW - labelGap, labelBaseline, paint);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                // Secondary reading: smaller and all gray, under the owner's 18sp floor by request.
+                float dp = getResources().getDisplayMetrics().density;
+                paint.setTextSize(Math.max(compactTextPx, 16f * dp));
+                fill(muted);
+                c.drawText(inside, w - pad, bottomY, paint);
+                float labelRight = w - pad - paint.measureText(inside) - 5f * dp;
+                paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(compactTextPx, 15f * dp));
+                c.drawText("No carro", labelRight, bottomY, paint);
             }
         }
 
@@ -2993,7 +3347,7 @@ public final class MainActivity extends Activity {
             int comma = driver.indexOf('.');
             if (comma < 0) comma = driver.indexOf(',');
             if (comma <= 0 || "OFF".equalsIgnoreCase(driver) || "—".equals(driver)) {
-                paint.setTextSize(fullSize);
+                paint.setTextSize(Math.max(readableTextPx, fullSize));
                 c.drawText(driver, x, y, paint);
                 return;
             }
@@ -3006,14 +3360,14 @@ public final class MainActivity extends Activity {
                 frac = rest.substring(0, deg);
                 unit = rest.substring(deg);
             }
-            paint.setTextSize(fullSize);
+            paint.setTextSize(Math.max(readableTextPx, fullSize));
             c.drawText(main, x, y, paint);
             float cursor = x + paint.measureText(main);
-            paint.setTextSize(fullSize * .5f);
+            paint.setTextSize(Math.max(readableTextPx, fullSize * .5f));
             c.drawText(frac, cursor, y, paint);
             cursor += paint.measureText(frac);
             if (!unit.isEmpty()) {
-                paint.setTextSize(fullSize);
+                paint.setTextSize(Math.max(readableTextPx, fullSize));
                 c.drawText(unit, cursor, y, paint);
             }
         }
@@ -3040,32 +3394,376 @@ public final class MainActivity extends Activity {
          * graphic. Measured on the emulator 2026-09-13: drawing the figure here
          * as well duplicated it into this narrow slot and truncated both copies.
          */
+        /**
+         * Temporary layout picker for the consumption rail card (owner review, 2026-11-14).
+         * 1 = hero + unit under + fuel|time side by side
+         * 2 = wider week chart + hero + EV share bar + compact footer
+         * 3 = hero fills the right half + full-width fuel|time tiles under both
+         */
+        private static final int ENERGY_LAYOUT = 3;
+
         private void drawEnergy(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            if (ENERGY_LAYOUT == 2) {
+                drawEnergyLayoutWideChart(c, w, h, accent, muted, strong);
+                return;
+            }
+            if (ENERGY_LAYOUT == 3) {
+                drawEnergyLayoutTiles(c, w, h, accent, muted, strong);
+                return;
+            }
+            drawEnergyLayoutHero(c, w, h, accent, muted, strong);
+        }
+
+        /** A: chart left; big figure + unit under it; fuel and time side by side below. */
+        private void drawEnergyLayoutHero(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            float pad = w * .04f;
+            float right = w - pad;
+            float chartRight = w * .34f;
+            drawEnergyWeek(c, pad, chartRight, h * .92f, accent, muted, strong);
+
+            float x = chartRight + w * .04f;
+            String ev = descriptor.primary == null ? "" : descriptor.primary;
+            String unit = descriptor.metricA == null ? "" : descriptor.metricA;
+            float bigSize = Math.max(readableTextPx, h * .36f);
+            float figureW = energyFigureWidth(ev, bigSize);
+            float room = right - x;
+            if (figureW > room && figureW > 0f) {
+                bigSize = Math.max(readableTextPx, bigSize * room / figureW);
+                figureW = energyFigureWidth(ev, bigSize);
+            }
+            float figX = x + Math.max(0f, (room - figureW) * .5f);
+            float bigBase = h * .42f;
+            drawEnergyFigure(c, ev, figX, bigBase, bigSize, strong);
+            if (!unit.isEmpty()) {
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(compactTextPx, h * .11f));
+                fill(muted);
+                c.drawText(unit, x + room * .5f, bigBase + paint.getTextSize() * 1.25f, paint);
+            }
+            drawEnergyFooterPair(c, x, right, h * .90f, h, accent, muted, strong);
+        }
+
+        /** B: wider week chart; hero left-aligned; EV share rail; compact fuel|time footer. */
+        private void drawEnergyLayoutWideChart(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            float pad = w * .04f;
+            float right = w - pad;
+            float chartRight = w * .46f;
+            drawEnergyWeek(c, pad, chartRight, h * .78f, accent, muted, strong);
+
+            float x = chartRight + w * .035f;
+            String ev = descriptor.primary == null ? "" : descriptor.primary;
+            String unit = descriptor.metricA == null ? "" : descriptor.metricA;
+            float iconSize = Math.max(14f, h * .13f);
+            float bigSize = Math.max(readableTextPx, h * .32f);
+            float room = right - x - iconSize - 6f;
+            float figureW = energyFigureWidth(ev, bigSize);
+            if (figureW > room && figureW > 0f) {
+                bigSize = Math.max(readableTextPx, bigSize * room / figureW);
+            }
+            float bigBase = h * .36f;
+            drawEnergyBolt(c, x + iconSize * .5f, bigBase - iconSize * (11f / 24f), iconSize, accent);
+            float vx = drawEnergyFigure(c, ev, x + iconSize + 5f, bigBase, bigSize, strong);
+            if (!unit.isEmpty()) {
+                paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(compactTextPx, h * .10f));
+                fill(muted);
+                c.drawText(ellipsizeNav(unit, right - vx - 4f), vx + 5f, bigBase, paint);
+            }
+            // EV share of the trip as a short accent rail under the figure.
+            float railY = h * .55f;
+            float railL = x;
+            float railR = right;
+            stroke(withAlpha(strong, 0x2A), Math.max(2f, h * .028f));
+            c.drawLine(railL, railY, railR, railY, paint);
+            if (descriptor.progress > 0) {
+                stroke(accent, Math.max(2f, h * .028f));
+                c.drawLine(railL, railY, railL + (railR - railL) * descriptor.progress / 100f, railY, paint);
+            }
+            drawEnergyFooterPair(c, x, right, h * .90f, h, accent, muted, strong);
+        }
+
+        /** C: week chart left; hero fills the right; fuel|time tiles span the full card foot. */
+        private void drawEnergyLayoutTiles(android.graphics.Canvas c, float w, float h,
+                int accent, int muted, int strong) {
+            float pad = w * .028f;
+            float right = w - pad;
+            // Chart dominates the left; hero is centered in the remaining right bay.
+            float chartRight = w * .56f;
+            float chartBottom = h * .76f;
+            drawEnergyWeek(c, pad, chartRight, chartBottom, accent, muted, strong);
+
+            float x = chartRight + w * .018f;
+            String ev = descriptor.primary == null ? "" : descriptor.primary;
+            String unit = descriptor.metricA == null ? "" : descriptor.metricA;
+            float room = Math.max(0f, right - x);
+            float bigSize = Math.max(readableTextPx, h * .48f);
+            float figureW = energyFigureWidth(ev, bigSize);
+            if (figureW > room && figureW > 0f) {
+                bigSize = Math.max(readableTextPx, bigSize * room / figureW);
+                figureW = energyFigureWidth(ev, bigSize);
+            }
+            float unitSize = unit.isEmpty() ? 0f : Math.max(compactTextPx, h * .12f);
+            if (unitSize > 0f) {
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(compactTextPx, unitSize));
+                float unitW = paint.measureText(unit);
+                if (unitW > room && unitW > 0f) {
+                    unitSize = Math.max(compactTextPx, unitSize * room / unitW);
+                }
+            }
+            // Center figure+unit in the right bay above the footer (slightly low).
+            float areaTop = h * .04f;
+            float areaBottom = h * .72f;
+            float blockH = bigSize * .85f + (unitSize > 0f ? unitSize * 1.3f : 0f);
+            float blockTop = areaTop + Math.max(0f, (areaBottom - areaTop - blockH) * .62f);
+            float bigBase = blockTop + bigSize * .85f;
+            float figX = x + Math.max(0f, (room - figureW) * .5f);
+            drawEnergyFigure(c, ev, figX, bigBase, bigSize, strong);
+            if (!unit.isEmpty()) {
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(compactTextPx, unitSize));
+                fill(muted);
+                c.drawText(unit, x + room * .5f, bigBase + unitSize * 1.2f, paint);
+            }
+            drawEnergySplit(c, x, right, h * .75f, h * .035f);
+            // Full-width tiles under chart + hero; larger type + distance when it fits.
+            drawEnergyFooterPair(c, pad, right, h * .93f, h, accent, muted, strong, 1.18f, true);
+        }
+
+        /** City (green) against road (orange) for the shown trip; the page's colours. */
+        private void drawEnergySplit(android.graphics.Canvas c, float left, float right, float top, float height) {
+            if (descriptor.energySplit < 0) return;
+            float cut = left + (right - left) * Math.min(100, descriptor.energySplit) / 100f;
+            float r = height / 2f;
+            fill(0xFFF2994A);
+            c.drawRoundRect(left, top, right, top + height, r, r, paint);
+            if (cut <= left) return;
+            fill(0xFF9CCC3D);
+            c.drawRoundRect(left, top, cut, top + height, r, r, paint);
+        }
+
+        /** Fuel and time as two equal columns with icons — fills the row instead of stacking. */
+        private void drawEnergyFooterPair(android.graphics.Canvas c, float left, float right, float baseline,
+                float h, int accent, int muted, int strong) {
+            drawEnergyFooterPair(c, left, right, baseline, h, accent, muted, strong, 1f, false);
+        }
+
+        /**
+         * @param textScale multiplies footer value/unit sizes (layout C uses &gt; 1)
+         * @param keepDistance when true, try "23 min · 12.7 km" and only drop km if it overflows
+         */
+        private void drawEnergyFooterPair(android.graphics.Canvas c, float left, float right, float baseline,
+                float h, int accent, int muted, int strong, float textScale, boolean keepDistance) {
+            String fuel = descriptor.metricB == null ? "" : descriptor.metricB;
+            String time = descriptor.hintText == null ? "" : descriptor.hintText;
+            if (fuel.isEmpty() && time.isEmpty()) {
+                String note = descriptor.secondary == null ? "" : descriptor.secondary;
+                if (!note.isEmpty()) {
+                    paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+                    paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                    paint.setTextSize(Math.max(readableTextPx, h * .13f * textScale));
+                    fill(muted);
+                    c.drawText(ellipsizeNav(note, right - left), left, baseline, paint);
+                }
+                return;
+            }
+            float iconSize = Math.max(15f, h * .145f * textScale);
+            float gap = Math.max(3f, h * .028f);
+            float iconGap = Math.max(6f, h * .07f);
+            // Prefer a wider time column when keeping "min · km", so distance can fit.
+            float mid = (left + right) * .5f;
+            if (keepDistance && !fuel.isEmpty() && !time.isEmpty() && time.indexOf('·') > 0) {
+                mid = left + (right - left) * .42f;
+            }
+            if (!fuel.isEmpty()) {
+                drawGlyphPath(c, ENERGY_FUEL_GLYPH, left + iconSize * .5f, baseline - h * .055f,
+                        iconSize, muted, Math.max(1.5f, iconSize * .09f));
+                float fuelMax = (time.isEmpty() ? right : mid - gap) - (left + iconSize + iconGap);
+                drawEnergyRowText(c, fuel, left + iconSize + iconGap, baseline, h, strong, muted,
+                        textScale, fuelMax);
+                if (!time.isEmpty()) {
+                    stroke(withAlpha(strong, 0x28), Math.max(1f, h * .01f));
+                    c.drawLine(mid, baseline - h * .16f, mid, baseline + h * .02f, paint);
+                }
+            }
+            if (!time.isEmpty()) {
+                float colL = fuel.isEmpty() ? left : mid + gap;
+                String timeShow = time;
+                int sep = time.indexOf('·');
+                float timeMax = right - (colL + iconSize + iconGap);
+                if (!fuel.isEmpty() && sep > 0) {
+                    if (keepDistance) {
+                        if (energyFooterLabelWidth(time, h, textScale) > timeMax) {
+                            timeShow = time.substring(0, sep).trim();
+                        }
+                    } else {
+                        timeShow = time.substring(0, sep).trim();
+                    }
+                }
+                drawGlyphPath(c, ENERGY_CLOCK_GLYPH, colL + iconSize * .5f, baseline - h * .055f,
+                        iconSize, muted, Math.max(1.5f, iconSize * .09f));
+                drawEnergyRowText(c, timeShow.replace(" · ", "  "), colL + iconSize + iconGap, baseline, h, strong, muted,
+                        textScale, timeMax);
+            }
+        }
+
+        /** Seven daily bars, oldest first, with the weekday initial under each; today in accent. */
+        private void drawEnergyWeek(android.graphics.Canvas c, float left, float right, float h,
                 int accent, int muted, int strong) {
             int[] bars = descriptor.energyBars;
             int n = bars == null ? 0 : bars.length;
-            float left = w * .10f, right = w * .90f, top = h * .14f, bottom = h * .74f;
-            stroke(muted, Math.max(1f, w * .012f));
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(compactTextPx, h * .11f));
+            float letterY = h * .92f;
+            float top = h * .06f;
+            float bottom = letterY - paint.getTextSize() - h * .04f;
+            stroke(withAlpha(strong, 0x33), Math.max(1f, h * .008f));
             c.drawLine(left, bottom, right, bottom, paint);
-            if (n > 0) {
-                float gap = Math.max(1.5f, w * .03f);
-                float bw = Math.max(1f, ((right - left) - gap * (n - 1)) / n);
-                for (int i = 0; i < n; i++) {
-                    float ratio = Math.max(0f, Math.min(1f, bars[i] / 100f));
-                    float l = left + i * (bw + gap);
-                    float t = bottom - Math.max(h * .025f, (bottom - top) * ratio);
-                    fill(i == n - 1 ? accent : withAlpha(strong, ratio > 0f ? 0x66 : 0x22));
-                    c.drawRoundRect(l, t, l + bw, bottom, bw * .3f, bw * .3f, paint);
-                }
+            if (n == 0) return;
+            float slot = (right - left) / n;
+            float bw = Math.max(1f, slot * .55f);
+            java.util.Calendar day = java.util.Calendar.getInstance();
+            day.add(java.util.Calendar.DAY_OF_MONTH, -(n - 1));
+            for (int i = 0; i < n; i++) {
+                boolean today = i == n - 1;
+                float ratio = Math.max(0f, Math.min(1f, bars[i] / 100f));
+                float cx = left + slot * (i + .5f);
+                float t = bottom - Math.max(h * .025f, (bottom - top) * ratio);
+                fill(today ? accent : withAlpha(strong, ratio > 0f ? 0x66 : 0x22));
+                c.drawRoundRect(cx - bw / 2f, t, cx + bw / 2f, bottom, bw * .3f, bw * .3f, paint);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                paint.setTypeface(today
+                        ? tf("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                        : tf("sans-serif", android.graphics.Typeface.NORMAL));
+                fill(today ? accent : muted);
+                int dow = day.get(java.util.Calendar.DAY_OF_WEEK) - 1;
+                c.drawText(String.valueOf(WEEKDAY_INITIALS.charAt(dow)), cx, letterY, paint);
+                day.add(java.util.Calendar.DAY_OF_MONTH, 1);
             }
-            float railY = h * .88f;
-            float railW = Math.max(2f, h * .035f);
-            stroke(withAlpha(strong, 0x2A), railW);
-            c.drawLine(left, railY, right, railY, paint);
-            if (descriptor.progress > 0) {
-                stroke(accent, railW);
-                c.drawLine(left, railY, left + (right - left) * descriptor.progress / 100f, railY, paint);
+        }
+
+        /** Width of {@link #drawEnergyFigure} for the same text and size. */
+        private float energyFigureWidth(String number, float size) {
+            int sep = decimalSeparator(number);
+            paint.setTypeface(tf("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(readableTextPx, size));
+            float wInt = paint.measureText(sep < 0 ? number : number.substring(0, sep));
+            if (sep < 0) return wInt;
+            paint.setTextSize(Math.max(compactTextPx, size * .5f));
+            return wInt + paint.measureText(number.substring(sep));
+        }
+
+        /** Big figure in the climate-setpoint style: integer full size, decimals at half. Returns the end x. */
+        private float drawEnergyFigure(android.graphics.Canvas c, String number, float x, float baseline,
+                float size, int color) {
+            int sep = decimalSeparator(number);
+            paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            paint.setTypeface(tf("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(readableTextPx, size));
+            fill(color);
+            String whole = sep < 0 ? number : number.substring(0, sep);
+            c.drawText(whole, x, baseline, paint);
+            x += paint.measureText(whole);
+            if (sep >= 0) {
+                paint.setTextSize(Math.max(compactTextPx, size * .5f));
+                String frac = number.substring(sep);
+                c.drawText(frac, x, baseline, paint);
+                x += paint.measureText(frac);
             }
+            return x;
+        }
+
+        /** "18.6 km/L" / "28 min": value in strong, the rest in muted at the compact size. */
+        private void drawEnergyRowText(android.graphics.Canvas c, String text, float x, float baseline,
+                float h, int strong, int muted) {
+            drawEnergyRowText(c, text, x, baseline, h, strong, muted, 1f, Float.POSITIVE_INFINITY);
+        }
+
+        private void drawEnergyRowText(android.graphics.Canvas c, String text, float x, float baseline,
+                float h, int strong, int muted, float textScale, float maxWidth) {
+            int space = text.indexOf(' ');
+            String value = space < 0 ? text : text.substring(0, space);
+            String rest = space < 0 ? "" : text.substring(space);
+            float valueSize = Math.max(readableTextPx, h * .15f * textScale);
+            float restSize = Math.max(compactTextPx, h * .11f * textScale);
+            float width = energyFooterLabelWidthAt(text, valueSize, restSize);
+            if (width > maxWidth && width > 0f && maxWidth < Float.POSITIVE_INFINITY) {
+                float shrink = maxWidth / width;
+                valueSize = Math.max(compactTextPx, valueSize * shrink);
+                restSize = Math.max(compactTextPx, restSize * shrink);
+            }
+            paint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            paint.setTypeface(tf("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(compactTextPx, valueSize));
+            fill(strong);
+            c.drawText(value, x, baseline, paint);
+            if (rest.isEmpty()) return;
+            float vx = x + paint.measureText(value);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(compactTextPx, restSize));
+            fill(muted);
+            c.drawText(rest, vx, baseline, paint);
+        }
+
+        private float energyFooterLabelWidth(String text, float h, float textScale) {
+            return energyFooterLabelWidthAt(text,
+                    Math.max(readableTextPx, h * .15f * textScale),
+                    Math.max(compactTextPx, h * .11f * textScale));
+        }
+
+        private float energyFooterLabelWidthAt(String text, float valueSize, float restSize) {
+            if (text == null || text.isEmpty()) return 0f;
+            int space = text.indexOf(' ');
+            String value = space < 0 ? text : text.substring(0, space);
+            String rest = space < 0 ? "" : text.substring(space);
+            paint.setTypeface(tf("sans-serif-medium",
+                    android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(compactTextPx, valueSize));
+            float w = paint.measureText(value);
+            if (!rest.isEmpty()) {
+                paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(compactTextPx, restSize));
+                w += paint.measureText(rest);
+            }
+            return w;
+        }
+
+        private void drawEnergyBolt(android.graphics.Canvas c, float cx, float cy, float size, int color) {
+            float s = size / 24f;
+            android.graphics.Path p = new android.graphics.Path();
+            p.moveTo(cx + 1f * s, cy - 11f * s);
+            p.lineTo(cx - 8f * s, cy + 2f * s);
+            p.lineTo(cx - 1f * s, cy + 2f * s);
+            p.lineTo(cx - 2f * s, cy + 11f * s);
+            p.lineTo(cx + 8f * s, cy - 2f * s);
+            p.lineTo(cx + 1f * s, cy - 2f * s);
+            p.close();
+            fill(color);
+            c.drawPath(p, paint);
+        }
+
+        private float unitWidth(String unit, float size) {
+            if (unit == null || unit.isEmpty()) return 0f;
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+            paint.setTextSize(Math.max(compactTextPx, size));
+            return paint.measureText(unit);
+        }
+
+        private int decimalSeparator(String number) {
+            for (int i = 0; i < number.length(); i++) {
+                char ch = number.charAt(i);
+                if (ch == '.' || ch == ',') return i;
+            }
+            return -1;
         }
 
         private void drawNavigation(android.graphics.Canvas c, float w, float h,
@@ -3090,9 +3788,9 @@ public final class MainActivity extends Activity {
                 }
                 if (!maneuver.isEmpty()) {
                     paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                    paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                    paint.setTypeface(tf("sans-serif-medium",
                             android.graphics.Typeface.NORMAL));
-                    paint.setTextSize(Math.max(13f, h * .20f));
+                    paint.setTextSize(Math.max(readableTextPx, h * .20f));
                     fill(strong);
                     c.drawText(maneuver, col * .5f, h * .88f, paint);
                 }
@@ -3119,15 +3817,24 @@ public final class MainActivity extends Activity {
             float textMax = w - textX - w * .03f;
             if (textMax > 8f) {
                 paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                paint.setTypeface(tf("sans-serif-medium",
                         android.graphics.Typeface.NORMAL));
                 if (!street.isEmpty()) {
-                    paint.setTextSize(Math.max(16f, h * .26f));
+                    // A long street steps down in size before it is cut: "Av. Brigadeiro
+                    // Faria Lima" read as "Av. Brigadeiro F…" at full size.
+                    float streetSize = Math.max(readableTextPx, h * .26f);
+                    paint.setTextSize(Math.max(readableTextPx, streetSize));
+                    float streetW = paint.measureText(street);
+                    if (streetW > textMax) {
+                        paint.setTextSize(Math.max(readableTextPx, Math.max(h * .18f,
+                                streetSize * textMax / streetW)));
+                    }
                     fill(strong);
-                    c.drawText(ellipsizeNav(street, textMax), textX, h * .32f, paint);
+                    c.drawText(ellipsizeNav(street, textMax), textX, showTurn ? h * .36f : h * .32f, paint);
                 }
                 if (showTurn) {
-                    drawNavMetricRow(c, textX, h * .46f, textMax, h,
+                    // Labels land on the maneuver distance's baseline (h·.88).
+                    drawNavMetricRow(c, textX, h * .515f, textMax, h,
                             remaining, duration, eta, accent, muted, strong);
                 } else {
                     // Idle glance: city under the neighbourhood (street/primary,
@@ -3136,19 +3843,19 @@ public final class MainActivity extends Activity {
                     String idleCity = descriptor.navIdleCity == null ? "" : descriptor.navIdleCity;
                     String idleAction = descriptor.navIdleAction == null ? "" : descriptor.navIdleAction;
                     if (!idleCity.isEmpty()) {
-                        paint.setTextSize(Math.max(12f, h * .17f));
+                        paint.setTextSize(Math.max(readableTextPx, h * .17f));
                         fill(muted);
                         c.drawText(ellipsizeNav(idleCity, textMax), textX, h * .54f, paint);
                     }
                     if (!idleAction.isEmpty()) {
-                        paint.setTextSize(Math.max(10f, h * .13f));
+                        paint.setTextSize(Math.max(readableTextPx, h * .13f));
                         fill(muted);
                         c.drawText(ellipsizeNav(idleAction, textMax), textX, h * .76f, paint);
                     }
                 }
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
         }
 
         private void drawNavMetricRow(android.graphics.Canvas c, float x, float top,
@@ -3156,19 +3863,21 @@ public final class MainActivity extends Activity {
                 int accent, int muted, int strong) {
             java.util.List<String[]> items = new java.util.ArrayList<>();
             if (remaining != null && !remaining.isEmpty()) {
-                items.add(new String[] { remaining, "REMAINING" });
+                items.add(new String[] { remaining, "Restante" });
             }
             if (duration != null && !duration.isEmpty()) {
-                items.add(new String[] { duration, "TIME" });
+                items.add(new String[] { duration, "Tempo" });
             }
             if (eta != null && !eta.isEmpty()) {
-                items.add(new String[] { eta, "ETA" });
+                items.add(new String[] { eta, "Chegada" });
             }
             if (items.isEmpty() || maxW <= 0f) return;
-            android.graphics.Typeface medium = android.graphics.Typeface.create("sans-serif-medium",
+            android.graphics.Typeface medium = tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL);
-            float valueSize = Math.max(15f, h * .28f);
-            float labelSize = Math.max(9f, h * .13f);
+            float valueSize = Math.max(readableTextPx, h * .28f);
+            android.graphics.Typeface regular = tf("sans-serif",
+                    android.graphics.Typeface.NORMAL);
+            float labelSize = Math.max(readableTextPx * .9f, h * .13f);
             float gap = Math.max(10f, h * .08f);
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             paint.setTypeface(medium);
@@ -3176,7 +3885,7 @@ public final class MainActivity extends Activity {
             float total = sumNavMetricWidths(widths, gap);
             if (total > maxW) {
                 for (int i = items.size() - 1; i >= 0; i--) {
-                    if ("TIME".equals(items.get(i)[1])) {
+                    if ("Tempo".equals(items.get(i)[1])) {
                         items.remove(i);
                         break;
                     }
@@ -3184,8 +3893,8 @@ public final class MainActivity extends Activity {
                 widths = measureNavMetricWidths(items, valueSize, labelSize);
                 total = sumNavMetricWidths(widths, gap);
             }
-            while (total > maxW && valueSize > 11f) {
-                valueSize -= 1f;
+            while (total > maxW && valueSize > readableTextPx) {
+                valueSize = Math.max(readableTextPx, valueSize - 1f);
                 widths = measureNavMetricWidths(items, valueSize, labelSize);
                 total = sumNavMetricWidths(widths, gap);
             }
@@ -3198,13 +3907,14 @@ public final class MainActivity extends Activity {
             float cx = x;
             for (int i = 0; i < items.size(); i++) {
                 float colW = widths[i];
-                boolean isEta = "ETA".equals(items.get(i)[1]);
+                boolean isEta = "Chegada".equals(items.get(i)[1]);
                 if (isEta && i > 0) cx += etaNudge;
                 paint.setTypeface(medium);
-                paint.setTextSize(valueSize);
+                paint.setTextSize(Math.max(readableTextPx, valueSize));
                 fill(isEta ? accent : strong);
                 c.drawText(ellipsizeNav(items.get(i)[0], colW), cx, valueY, paint);
-                paint.setTextSize(labelSize);
+                paint.setTypeface(regular);
+                paint.setTextSize(Math.max(compactTextPx, labelSize));
                 fill(muted);
                 c.drawText(items.get(i)[1], cx, labelY, paint);
                 cx += colW + gap;
@@ -3215,9 +3925,9 @@ public final class MainActivity extends Activity {
                 float valueSize, float labelSize) {
             float[] widths = new float[items.size()];
             for (int i = 0; i < items.size(); i++) {
-                paint.setTextSize(valueSize);
+                paint.setTextSize(Math.max(readableTextPx, valueSize));
                 float valueW = paint.measureText(items.get(i)[0]);
-                paint.setTextSize(labelSize);
+                paint.setTextSize(Math.max(compactTextPx, labelSize));
                 widths[i] = Math.max(valueW, paint.measureText(items.get(i)[1]));
             }
             return widths;
@@ -3352,7 +4062,10 @@ public final class MainActivity extends Activity {
             float dp=getResources().getDisplayMetrics().density;
             float labelH=14*dp;
             float fit=Math.min(w/770f,(h-labelH)/350f)*1.0f;
-            float ox=w*.5f,oy=(h-labelH)*.5f;
+            // Car plus battery % are one block, centred on the card. 135 is the
+            // chassis half-width in atlas units (it is drawn rotated).
+            float carHalf=135f*fit,socSize=Math.max(readableTextPx,15f*dp);
+            float ox=w*.5f,oy=Math.max(carHalf,(h-2*carHalf-3*dp-socSize)*.5f+carHalf);
             int saved=c.save();
             c.translate(ox,oy);c.scale(fit,fit);c.rotate(90f);c.translate(-175f,-385f);
             if(plug&&!plugFull){
@@ -3441,10 +4154,10 @@ public final class MainActivity extends Activity {
             float packCenterY=battery[1]+battery[3]/2;
             float lx=ox-fit*(packCenterY-385f);
             String socText=descriptor.socKnown?Math.round(descriptor.powerSoc)+"%":"—";
-            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);paint.setTextSize(15f*dp);
+            paint.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));paint.setTextSize(Math.max(readableTextPx, socSize));
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             android.graphics.Paint.FontMetrics socFm=paint.getFontMetrics();
-            float ly=h-2.5f*dp-socFm.descent;
+            float ly=Math.min(h-socFm.descent,oy+carHalf+3*dp-socFm.ascent);
             boolean bolt=plug||iceCharging;
             float tw=paint.measureText(socText),bs=12.5f*dp;
             float textX=bolt?lx+bs*.45f:lx;
@@ -3456,7 +4169,7 @@ public final class MainActivity extends Activity {
                 bp.lineTo(bx+.34f*bs,by+bs);bp.lineTo(bx+.88f*bs,by+.4f*bs);bp.lineTo(bx+.54f*bs,by+.4f*bs);bp.close();
                 fill(withAlpha(0xFF2FB94F,Math.round(255*chargeBreathe)));c.drawPath(bp,paint);
             }
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
             // Only this small view repaints; no WebView telemetry or 3D render loop.
             // ~30 fps while something moves, and only while it is actually on screen.
@@ -3716,22 +4429,22 @@ public final class MainActivity extends Activity {
                 boolean left = i == 0 || i == 2;
                 paint.setTextAlign(left
                         ? android.graphics.Paint.Align.RIGHT : android.graphics.Paint.Align.LEFT);
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                paint.setTypeface(tf("sans-serif-medium",
                         android.graphics.Typeface.BOLD));
-                paint.setTextSize(Math.max(15f, Math.min(w, h) * .205f));
+                paint.setTextSize(Math.max(readableTextPx, Math.min(w, h) * .205f));
                 fill(signalColor);
                 c.drawText(readings[i], xs[i], valueYs[i], paint);
             }
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
-            paint.setTextSize(Math.max(7f, Math.min(w, h) * .085f));
+            paint.setTextSize(Math.max(readableTextPx, Math.min(w, h) * .085f));
             fill(withAlpha(muted, 0xC8));
             String unit = descriptor.metricB.isEmpty() ? "" : " · " + descriptor.metricB;
-            c.drawText(descriptor.state.toUpperCase(java.util.Locale.US) + unit,
+            c.drawText(nativeStateLabel(descriptor.state) + unit,
                     w * .5f, h * .98f, paint);
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
         }
 
         private int tireSignalColor(String wheelState, int muted) {
@@ -3761,7 +4474,7 @@ public final class MainActivity extends Activity {
             String month = new java.text.DateFormatSymbols().getShortMonths()[now.get(java.util.Calendar.MONTH)].toUpperCase(java.util.Locale.US);
             String date = day + " " + month;
             String face = descriptor.clockFace == null ? "panorama" : descriptor.clockFace;
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            paint.setTypeface(tf("sans-serif-medium", android.graphics.Typeface.NORMAL));
             if ("meridian".equals(face)) {
                 float cx = w * .33f, cy = h * .50f, r = Math.min(w, h) * .38f;
                 stroke(muted, Math.max(2f, w * .018f));
@@ -3779,31 +4492,31 @@ public final class MainActivity extends Activity {
                 c.drawLine(cx, cy, cx + (float)Math.cos(ha) * r * .55f, cy + (float)Math.sin(ha) * r * .55f, paint);
                 fill(accent); c.drawCircle(cx, cy, Math.max(3f, w * .035f), paint);
                 paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                paint.setTextSize(Math.max(18f, h * .22f)); fill(strong); c.drawText(hh, w * .57f, h * .43f, paint);
-                paint.setTextSize(Math.max(18f, h * .22f)); fill(accent); c.drawText(mm, w * .57f, h * .68f, paint);
-                paint.setTextSize(Math.max(7f, h * .08f)); fill(muted); c.drawText(date, w * .57f, h * .90f, paint);
+                paint.setTextSize(Math.max(readableTextPx, h * .22f)); fill(strong); c.drawText(hh, w * .57f, h * .43f, paint);
+                paint.setTextSize(Math.max(readableTextPx, h * .22f)); fill(accent); c.drawText(mm, w * .57f, h * .68f, paint);
+                paint.setTextSize(Math.max(readableTextPx, h * .08f)); fill(muted); c.drawText(date, w * .57f, h * .90f, paint);
             } else if ("split".equals(face)) {
                 float gap = w * .045f, boxW = (w - gap) * .5f;
                 fill(withAlpha(muted, 0x22)); c.drawRoundRect(0, h * .12f, boxW, h * .84f, 10f, 10f, paint);
                 c.drawRoundRect(boxW + gap, h * .12f, w, h * .84f, 10f, 10f, paint);
-                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
-                paint.setTextSize(Math.max(28f, h * .48f)); fill(strong); c.drawText(hh, boxW * .5f, h * .62f, paint); c.drawText(mm, boxW + gap + boxW * .5f, h * .62f, paint);
-                paint.setTextSize(Math.max(7f, h * .08f)); fill(muted); c.drawText(date, w * .5f, h * .94f, paint);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
+                paint.setTextSize(Math.max(readableTextPx, Math.max(28f, h * .48f))); fill(strong); c.drawText(hh, boxW * .5f, h * .62f, paint); c.drawText(mm, boxW + gap + boxW * .5f, h * .62f, paint);
+                paint.setTextSize(Math.max(readableTextPx, h * .08f)); fill(muted); c.drawText(date, w * .5f, h * .94f, paint);
             } else if ("date-spine".equals(face)) {
                 float spine = w * .24f;
                 fill(withAlpha(accent, 0x28)); c.drawRoundRect(0, 0, spine, h, 9f, 9f, paint);
-                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTextSize(Math.max(10f, h * .13f)); fill(accent); c.drawText(day, spine * .5f, h * .45f, paint);
-                paint.setTextSize(Math.max(7f, h * .08f)); fill(muted); c.drawText(month, spine * .5f, h * .64f, paint);
-                paint.setTextAlign(android.graphics.Paint.Align.LEFT); paint.setTextSize(Math.max(26f, h * .43f)); fill(strong); c.drawText(hh + ":" + mm, spine + w * .07f, h * .60f, paint);
-                paint.setTextSize(Math.max(7f, h * .08f)); fill(muted); c.drawText(twelve ? (hour24 >= 12 ? "PM" : "AM") : "LOCAL TIME", spine + w * .07f, h * .83f, paint);
+                paint.setTextAlign(android.graphics.Paint.Align.CENTER); paint.setTextSize(Math.max(readableTextPx, h * .13f)); fill(accent); c.drawText(day, spine * .5f, h * .45f, paint);
+                paint.setTextSize(Math.max(readableTextPx, h * .08f)); fill(muted); c.drawText(month, spine * .5f, h * .64f, paint);
+                paint.setTextAlign(android.graphics.Paint.Align.LEFT); paint.setTextSize(Math.max(readableTextPx, Math.max(26f, h * .43f))); fill(strong); c.drawText(hh + ":" + mm, spine + w * .07f, h * .60f, paint);
+                paint.setTextSize(Math.max(readableTextPx, h * .08f)); fill(muted); c.drawText(twelve ? (hour24 >= 12 ? "PM" : "AM") : "Hora local", spine + w * .07f, h * .83f, paint);
             } else {
                 paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                paint.setTextSize(Math.max(34f, h * .58f)); fill(strong); c.drawText(hh + ":" + mm, w * .02f, h * .62f, paint);
-                paint.setTextSize(Math.max(8f, h * .10f)); fill(accent); c.drawText(date + (twelve ? (hour24 >= 12 ? "  PM" : "  AM") : "  LOCAL"), w * .03f, h * .90f, paint);
+                paint.setTextSize(Math.max(readableTextPx, Math.max(34f, h * .58f))); fill(strong); c.drawText(hh + ":" + mm, w * .02f, h * .62f, paint);
+                paint.setTextSize(Math.max(readableTextPx, h * .10f)); fill(accent); c.drawText(date + (twelve ? (hour24 >= 12 ? "  PM" : "  AM") : "  LOCAL"), w * .03f, h * .90f, paint);
                 stroke(accent, Math.max(2f, w * .012f)); c.drawLine(w * .02f, h * .72f, w * .98f, h * .72f, paint);
             }
             paint.setTextAlign(android.graphics.Paint.Align.LEFT);
-            paint.setTypeface(android.graphics.Typeface.DEFAULT);
+            paint.setTypeface(tf("sans-serif", android.graphics.Typeface.NORMAL));
         }
 
         /**
@@ -3863,15 +4576,15 @@ public final class MainActivity extends Activity {
             // where EV is two, and a fixed size clips one or floats the other.
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(color);
-            paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+            paint.setTypeface(tf("sans-serif-medium",
                     android.graphics.Typeface.NORMAL));
             paint.setTextAlign(android.graphics.Paint.Align.CENTER);
             paint.setLetterSpacing(.06f);
             float textSize = boxH * .62f;
-            paint.setTextSize(textSize);
+            paint.setTextSize(Math.max(readableTextPx, textSize));
             float maxWidth = boxW * .78f;
             float measured = paint.measureText(code);
-            if (measured > maxWidth) paint.setTextSize(textSize * maxWidth / measured);
+            if (measured > maxWidth) paint.setTextSize(Math.max(readableTextPx, textSize * maxWidth / measured));
             android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
             c.drawText(code, cx, cy - (fm.ascent + fm.descent) * .5f, paint);
             paint.setLetterSpacing(0f);
@@ -4071,6 +4784,21 @@ public final class MainActivity extends Activity {
     private ProjectionPresence projectionPresence;
     private PlaceGlance placeGlance;
     private ClimateHandoff climateHandoff;
+    private ClimateOverlay climateOverlay;
+    /** Layout manager → Aparência → Fonte: "Fina" draws every native card face light. */
+    static volatile boolean thinFont;
+    private static android.graphics.Typeface thinFace;
+
+    static android.graphics.Typeface tf(String family, int style) {
+        if (thinFont) {
+            // The page's DM Sans Light, so cards and popups match.
+            if (thinFace != null) return thinFace;
+            family = "sans-serif-light";
+            style = android.graphics.Typeface.NORMAL;
+        }
+        return android.graphics.Typeface.create(family, style);
+    }
+    private volatile boolean viewerResumed = true;
     /** Synthetic key pushed to the page: 1 while WE own the A/C popup, 0 while the car does. */
     private static final String CLIMATE_HANDOFF_KEY = "app.viewer.climate_handoff";
     private TripRecorder tripRecorder;
@@ -4078,11 +4806,11 @@ public final class MainActivity extends Activity {
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<String> packageIconMiss =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private MotionTrailLayout projectionItem;
     /** OEM settings; its MAIN activity opens on the phone "Conectar" page. */
     private static final String PHONE_CONNECT_PACKAGE = "com.beantechs.settings";
     /** Waiting for Impulse to resolve a projection display task id. */
     private ProjectionPresence.Kind pendingProjectionKind;
+    private long pendingProjectionGeneration;
     private final java.util.Set<String> pendingProjectionPackages = new java.util.HashSet<>();
     private Runnable pendingProjectionTimeout;
     /**
@@ -4091,40 +4819,39 @@ public final class MainActivity extends Activity {
      * on the strip.
      */
     private MotionTrailLayout gwmHubItem;
-    private boolean shizukuRebootListening;
-    private android.content.ServiceConnection gwmRebootConnection;
-    /** Waiting for the Shizuku grant: what to run once it is given, and what to say if it fails. */
-    private GwmServiceCall pendingGwmCall;
-    private String pendingGwmFail;
-    /** TripExportProvider.shizuku while this activity lives: the recorder's bridge thread calls it. */
-    private final TripExportProvider.ShizukuShare tripExportShizuku = new TripExportProvider.ShizukuShare() {
+    /**
+     * Impulse's hub: the camera and AA map streams, and the root actions Impulse now runs for us
+     * (reboot, Bluetooth share, surround view). Impulse is the only app holding Shizuku.
+     */
+    private ImpulseHubClient impulseHub;
+    /** Stream widgets on screen, by widget id; the page sends the set (setStreamViews). */
+    private final java.util.LinkedHashMap<String, StreamView> streamViews = new java.util.LinkedHashMap<>();
+    /** The page's one-line tip over a stream picture ("Clique para alternar..."), by widget id. */
+    private final java.util.HashMap<String, android.widget.TextView> streamHints = new java.util.HashMap<>();
+    /** The record badge in a CÂMERA picture's top-right corner, by widget id. */
+    private final java.util.HashMap<String, android.widget.TextView> streamBadges = new java.util.HashMap<>();
+    /** The frame rate a picture really gets, top-left, by widget id (the CAMERA hold menu turns it on). */
+    private final java.util.HashMap<String, android.widget.TextView> streamFps = new java.util.HashMap<>();
+    /** MAPA: the next turn over the picture, top left (applyStreamTbt). */
+    private final java.util.HashMap<String, android.widget.LinearLayout> streamTbt = new java.util.HashMap<>();
+    /** The CÂMERA tap menu: icon buttons over the picture's top-left corner, by widget id. */
+    private final java.util.HashMap<String, android.widget.LinearLayout> streamMenus = new java.util.HashMap<>();
+    /** Its "● Gravações" pill, bottom-left of the same picture, by widget id. */
+    private final java.util.HashMap<String, android.widget.TextView> streamMenuRec = new java.util.HashMap<>();
+    private RecordingPlayer recordingPlayer;
+    /** TripExportProvider.impulse while this activity lives: the recorder's bridge thread calls it. */
+    private final TripExportProvider.ImpulseShare tripExportImpulse = new TripExportProvider.ImpulseShare() {
         @Override
         public boolean available() {
-            try {
-                return Shizuku.pingBinder();
-            } catch (Throwable t) {
-                return false;
-            }
+            ImpulseHubClient hub = impulseHub;
+            return hub != null && hub.isReady();
         }
 
         @Override
         public void share(String component, String path) {
-            mainHandler.post(() -> shareViaShizuku(component, path));
+            mainHandler.post(() -> shareViaImpulse(component, path));
         }
     };
-    private final Shizuku.OnRequestPermissionResultListener shizukuRebootListener =
-            (requestCode, grantResult) -> mainHandler.post(() -> {
-                if (requestCode != SHIZUKU_REBOOT_REQUEST) return;
-                GwmServiceCall call = pendingGwmCall;
-                pendingGwmCall = null;
-                if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    if (call != null) runGwmService(call, pendingGwmFail);
-                } else {
-                    android.widget.Toast.makeText(MainActivity.this,
-                            "Permissão do Shizuku negada",
-                            android.widget.Toast.LENGTH_SHORT).show();
-                }
-            });
     /** Launcher tile that enters Side by Side (the two-app split). Not a package. */
     private MotionTrailLayout sideBySideItem;
     /** Layout manager → Cards is open on the page: the rail jiggles and can be dragged. */
@@ -4135,7 +4862,8 @@ public final class MainActivity extends Activity {
     private boolean workspaceLayoutMode;
     /** Layout manager screen open on the page: "desktops", "layout", "appearance" or "". */
     private String studioScreen = "";
-    private static final int WORKSPACE_CARD_WIDTH_DP = 236;
+    /** Wide enough for three 18sp captions, including "CarPlay", without ellipsis. */
+    private static final int WORKSPACE_CARD_WIDTH_DP = 292;
     private static final int WORKSPACE_CARD_SIDE_GAP_DP = 14;
     private static final int WORKSPACE_CARD_INNER_GAP_DP = 8;
     private static final int WORKSPACE_CARD_EXPANDED_WIDTH_DP = 700;
@@ -4147,7 +4875,6 @@ public final class MainActivity extends Activity {
     private boolean workspaceExpandedAppsMode;
     private android.widget.LinearLayout launcherIconsLayout;
     private WorkspaceAppsScrollView workspaceAppsScroll;
-    private android.widget.TextView workspaceHeading;
     private android.animation.ValueAnimator workspaceWidthAnimator;
     private final java.util.List<android.widget.TextView> workspaceLayoutCells = new ArrayList<>();
     private final java.util.Map<View, android.animation.Animator> railJiggles = new java.util.HashMap<>();
@@ -4166,14 +4893,14 @@ public final class MainActivity extends Activity {
     private Boolean emulatorDevice;
     /**
      * Packages that should open as freeform windows outside APP+APP split.
-     * Default off — everything else goes fullscreen. Long-press → "Open as window".
+     * Default off — everything else goes fullscreen. Long-press → "Abrir em janela".
      */
     private final java.util.Set<String> windowPackages = new java.util.HashSet<>();
     /** Main-strip icons keyed by package so recents can hide the duplicate. */
     private final java.util.Map<String, MotionTrailLayout> dockItemsByPackage =
             new java.util.LinkedHashMap<>();
     private android.widget.PopupWindow dockEditMenu;
-    /** Long-press → "Unhide selected…" list. */
+    /** Long-press → "Mostrar ocultos…" list. */
     private android.widget.PopupWindow unhidePicker;
     private final BroadcastReceiver packageRemovedReceiver = new BroadcastReceiver() {
         @Override
@@ -4202,6 +4929,8 @@ public final class MainActivity extends Activity {
         }
     };
     private FrameLayout rootLayout;
+    /** Dropbox's sign-in on the car's screen while the driver connects the account; null otherwise. */
+    private CloudSignInView cloudSignIn;
     private String shellMode = SHELL_APP_CAR;
     private String launchSidePref = "auto";
     private boolean nextLaunchLeft = true;
@@ -4623,6 +5352,17 @@ public final class MainActivity extends Activity {
      * drift from the view it is reserving for.
      */
     private static final float LAUNCHER_STRIP_HEIGHT_DP = 148f;
+    /** App-name caption under dock icons. Owner exception to the 18sp floor so more apps fit. */
+    private static final float DOCK_CAPTION_SP = 16f;
+    /** Weekday initials indexed by {@code Calendar.DAY_OF_WEEK - 1} (Sunday first). */
+    private static final String WEEKDAY_INITIALS = "DSTQQSS";
+    private static final String ENERGY_FUEL_GLYPH =
+            "M 4 21 L 4 5 C 4 4 5 3 6 3 L 12 3 C 13 3 14 4 14 5 L 14 21 Z"
+            + " M 6 6 L 12 6 L 12 10 L 6 10 Z M 3 21 L 15 21"
+            + " M 14 9 L 17 9 C 18 9 18 10 18 11 L 18 16 C 18 17 19 18 20 17 C 21 17 21 16 21 15 L 21 8 L 18 5";
+    private static final String ENERGY_CLOCK_GLYPH =
+            "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z"
+            + " M 12 7 L 12 12 L 15.5 14";
     /** Breathing room between the widget boards and the dock strip. */
     private static final float SLOT_DOCK_GAP_DP = 16f;
 
@@ -4780,6 +5520,20 @@ public final class MainActivity extends Activity {
      * Measured the same way as {@link #pageSideInsetPx} so a freeform-driven
      * re-frame cannot double-count the header.
      */
+    /** A cloud button may have started a sign-in that the car's screen shows (CloudCopy.onScreenLogin). */
+    private void showCloudSignIn() {
+        CloudWebLogin l = CloudCopy.get(this).onScreenLogin();
+        if (l == null || cloudSignIn != null || rootLayout == null) return;
+        cloudSignIn = new CloudSignInView(this, l, pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), v -> {
+            if (cloudSignIn == v) cloudSignIn = null;
+            rootLayout.removeView(v);
+        });
+        // Above the recording player and the quick cards.
+        cloudSignIn.setElevation(80 * getResources().getDisplayMetrics().density);
+        rootLayout.addView(cloudSignIn, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
     private int pageTopInsetPx() {
         if (!statusBarShown()) return 0;
         return Math.max(0, statusBarHeightPx() - Math.max(0, pageOriginRect().top));
@@ -4800,6 +5554,7 @@ public final class MainActivity extends Activity {
     }
 
     private void onAppLaunched() {
+        clearPendingProjection();
         if (workspaceExpandedAppsMode) {
             setWorkspaceExpandedAppsMode(false, true);
         }
@@ -4833,7 +5588,7 @@ public final class MainActivity extends Activity {
             return;
         }
         // Fullscreen by default. Freeform only in APP+APP split, or when the
-        // user opted this package into "Open as window" from the dock menu.
+        // user opted this package into "Abrir em janela" from the dock menu.
         if (!shouldLaunchAsWindow(packageName)) {
             launchAppFullscreen(packageName);
             return;
@@ -5036,7 +5791,7 @@ public final class MainActivity extends Activity {
     private void updateLauncherStripVisibility() {
         if (stripContainer == null) return;
         stripContainer.setVisibility(launcherRevealed && !SHELL_APPS.equals(shellMode)
-                ? View.VISIBLE : View.GONE);
+                && !recordingStripUp ? View.VISIBLE : View.GONE);
         applyImpulseReserveBandGeometry();
     }
 
@@ -5489,7 +6244,7 @@ public final class MainActivity extends Activity {
         ratioRow.addView(makeAppsFabRatioBtn("1:2", d));
         menu.addView(ratioRow);
 
-        menu.addView(makeAppsFabSectionLabel("LAYOUT", d));
+        menu.addView(makeAppsFabSectionLabel("Telas", d));
         android.widget.LinearLayout layoutCol = new android.widget.LinearLayout(this);
         layoutCol.setOrientation(android.widget.LinearLayout.VERTICAL);
         layoutCol.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
@@ -5522,8 +6277,8 @@ public final class MainActivity extends Activity {
         android.widget.TextView t = new android.widget.TextView(this);
         t.setText(text);
         t.setTextColor(0x80EAF2F8);
-        t.setTextSize(12f);
-        t.setLetterSpacing(0.06f);
+        t.setTextSize(18f);
+        t.setLetterSpacing(0.02f);
         t.setGravity(android.view.Gravity.CENTER);
         t.setSingleLine(true);
         t.setPadding(0, Math.round(6 * d), 0, Math.round(6 * d));
@@ -5590,7 +6345,7 @@ public final class MainActivity extends Activity {
         android.widget.TextView t = new android.widget.TextView(this);
         t.setText(label);
         t.setTextColor(0xFFEAF2F8);
-        t.setTextSize(13f);
+        t.setTextSize(18f);
         t.setGravity(android.view.Gravity.CENTER);
         t.setPadding(Math.round(12 * d), Math.round(12 * d), Math.round(12 * d), Math.round(12 * d));
         t.setSingleLine(true);
@@ -5615,7 +6370,7 @@ public final class MainActivity extends Activity {
         android.widget.TextView t = new android.widget.TextView(this);
         t.setText(label);
         t.setTextColor(0xFFEAF2F8);
-        t.setTextSize(14f);
+        t.setTextSize(18f);
         t.setGravity(android.view.Gravity.CENTER);
         t.setPadding(Math.round(18 * d), Math.round(14 * d), Math.round(18 * d), Math.round(14 * d));
         android.widget.LinearLayout.LayoutParams lp =
@@ -6557,6 +7312,8 @@ public final class MainActivity extends Activity {
     }
 
     private void clearPendingProjection() {
+        pendingProjectionGeneration++;
+        if (projectionPresence != null) projectionPresence.cancelShow();
         pendingProjectionKind = null;
         pendingProjectionPackages.clear();
         if (pendingProjectionTimeout != null) {
@@ -6565,11 +7322,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void completeProjectionRaise(int taskId, String packageName) {
-        clearPendingProjection();
-        if (taskId < 0) return;
+    private void completeProjectionRaise(int taskId, String packageName, long generation) {
+        if (taskId < 0 || generation != pendingProjectionGeneration
+                || pendingProjectionKind == null || !pendingProjectionPackages.contains(packageName)) return;
         Log.w(TAG, "Projection raise task=" + taskId + " pkg=" + packageName);
         if (moveTaskToFrontNoAnim(taskId)) {
+            clearPendingProjection();
             requestTaskBounds(packageName, FULLSCREEN_BOUNDS);
             notifyViewerShellLayout();
         }
@@ -6627,14 +7385,14 @@ public final class MainActivity extends Activity {
         if (taskId == lastRaisedTaskId && now - lastRaiseCompletedMs < RAISE_ECHO_COOLDOWN_MS) {
             return true;
         }
-        lastRaisedTaskId = taskId;
-        lastRaiseCompletedMs = now;
         try {
             android.app.ActivityManager am =
                     (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
             if (am == null) return false;
             Bundle opts = ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle();
             am.moveTaskToFront(taskId, android.app.ActivityManager.MOVE_TASK_NO_USER_ACTION, opts);
+            lastRaisedTaskId = taskId;
+            lastRaiseCompletedMs = now;
             Log.w(TAG, "Raise: moveTaskToFront task=" + taskId + " ok");
             return true;
         } catch (Exception e) {
@@ -7293,6 +8051,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        readableTextPx = 18f * getResources().getDisplayMetrics().scaledDensity;
+        compactTextPx = 14f * getResources().getDisplayMetrics().scaledDensity;
         // LAYOUT_NO_LIMITS / LAYOUT_IN_SCREEN are applied only while a freeform
         // slot is open — see applyLauncherFocusPolicy. With focus they would hide
         // the MMI rail and header, which is why they stay off here.
@@ -7345,7 +8105,8 @@ public final class MainActivity extends Activity {
         webView.addJavascriptInterface(new MediaBridge(), "MediaBridge");
         // Process-scoped and fed by its own receiver: see TripRecorder.get.
         tripRecorder = TripRecorder.get(this);
-        TripExportProvider.shizuku = tripExportShizuku;
+        TripExportProvider.impulse = tripExportImpulse;
+        ensureImpulseHub();
         webView.addJavascriptInterface(new TripBridge(tripRecorder), "TripBridge");
         webView.addJavascriptInterface(new PersistBridge(), "PersistBridge");
 
@@ -7369,6 +8130,54 @@ public final class MainActivity extends Activity {
                     String.format("if(window.onCarDataUpdate){window.onCarDataUpdate('%s','%s');}",
                             CLIMATE_HANDOFF_KEY, active ? "1" : "0"),
                     null);
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            try {
+                thinFace = getResources().getFont(R.font.dm_sans_light);
+            } catch (Exception e) {
+                Log.w("H6Font", "DM Sans Light not available, using the system light face", e);
+            }
+        }
+        thinFont = getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("font_thin", false);
+        climateHandoff.setEnabled(getSharedPreferences(PREFS_SHELL, MODE_PRIVATE).getBoolean("climate_replace", true));
+        climateOverlay = new ClimateOverlay(this, new ClimateOverlay.Host() {
+            @Override public String get(String key) { return telemetryCache.get(key); }
+
+            @Override public void set(String key, String value) {
+                if (key == null || !WRITABLE_CAR_KEYS.contains(key)) return;
+                try {
+                    Intent request = new Intent(ACTION_UPDATE_CAR_DATA);
+                    request.setPackage(IMPULSE_PACKAGE);
+                    request.putExtra(ImpulseApi.EXTRA_CALLER, apiCallerToken());
+                    request.putExtra("key", key);
+                    request.putExtra("value", value == null ? "" : value);
+                    sendBroadcast(request);
+                } catch (Exception e) {
+                    Log.w(TAG, "A/C overlay write failed for " + key);
+                }
+            }
+
+            @Override public boolean canShow() {
+                return !viewerResumed && climateHandoff != null && climateHandoff.isActive()
+                        && android.provider.Settings.canDrawOverlays(MainActivity.this);
+            }
+
+            @Override public void openNativeApp() { openOemClimateApp(0); }
+        });
+        // A fan button on one of Impulse's bars: the page's popup when we are in front, the
+        // overlay otherwise.
+        climateHandoff.setPanelRequestListener(() -> {
+            if (viewerResumed) {
+                if (webView != null) {
+                    webView.evaluateJavascript("if(window.onCarDataUpdate){window.onCarDataUpdate("
+                            + "'impulse.climate.panel_request','"
+                            // A new value each tap: the page's store may drop a repeat.
+                            + android.os.SystemClock.uptimeMillis() + "');}", null);
+                }
+            } else if (climateOverlay != null
+                    && android.provider.Settings.canDrawOverlays(this)) {
+                climateOverlay.toggle();
+            }
         });
         climateHandoff.start();
 
@@ -7612,8 +8421,28 @@ public final class MainActivity extends Activity {
             setHorizontalFadingEdgeEnabled(true);
         }
 
+        /**
+         * Fade an edge only while there is more content behind it, easing in over the first
+         * fade-length of scroll, so a card cut by the edge reads as "there is more" and the
+         * fade is gone once the row is at that end. Used by the bottom card rail.
+         */
+        private boolean softEdges;
+
+        void setSoftEdges(boolean on) {
+            softEdges = on;
+            setHorizontalFadingEdgeEnabled(true);
+            invalidate();
+        }
+
+        private float edgeRamp(int hiddenPx) {
+            int len = getHorizontalFadingEdgeLength();
+            if (len <= 0 || hiddenPx <= 0) return 0f;
+            return Math.min(1f, hiddenPx / (float) len);
+        }
+
         @Override
         protected float getLeftFadingEdgeStrength() {
+            if (softEdges) return edgeRamp(getScrollX());
             // Always fade the drawer-adjacent edge for the apps strip.
             if (maskLeftAlways) return 1.0f;
             return getScrollX() > 0 ? 1.0f : 0f;
@@ -7621,6 +8450,7 @@ public final class MainActivity extends Activity {
 
         @Override
         protected float getRightFadingEdgeStrength() {
+            if (softEdges) return edgeRamp(maxScrollX() - getScrollX());
             return 1.0f;
         }
 
@@ -8080,9 +8910,9 @@ public final class MainActivity extends Activity {
         android.widget.TextView skip = new android.widget.TextView(this);
         skip.setText("PULAR");
         skip.setTextColor(0xE8FFFFFF);
-        skip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        skip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
         skip.setLetterSpacing(0.16f);
-        skip.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        skip.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
         int padH = Math.round(16 * d);
         int padV = Math.round(8 * d);
         skip.setPadding(padH, padV, padH, padV);
@@ -8119,9 +8949,9 @@ public final class MainActivity extends Activity {
         dockSurfaceMode = normalizeDockSurfaceMode(getSharedPreferences(PREFS_SHELL, MODE_PRIVATE)
                 .getString(PREF_DOCK_SURFACE, DOCK_SURFACE_CARDS));
         float density = getResources().getDisplayMetrics().density;
-        // Sized for compact bottom rail workspace card (48dp plates centered in 124dp card).
-        int iconSizePx = Math.round(38 * density);
-        int itemWidthPx = Math.round(66 * density);
+        // Captions are one line, capped at "Side by Side" width before ellipsizing.
+        int iconSizePx = Math.round(44 * density);
+        int itemWidthPx = Math.round(100 * density);
         dockCellPx = itemWidthPx;
         dockIconPx = iconSizePx;
         int marginBottomPx = compensatedBottomMarginPx(launcherBottomGapPx());
@@ -8228,11 +9058,8 @@ public final class MainActivity extends Activity {
         }
 
         // Uniform spacing: every dock tile uses makeDockItem's rightMargin.
-        // Order only: projection (AA/CarPlay) → GWM hub → recents → remaining apps.
-        projectionItem = makeDockItem(itemWidthPx, iconSizePx, density);
-        projectionItem.setVisibility(View.GONE);
-        iconsLayout.addView(projectionItem);
-        launcherItems.add(projectionItem);
+        // Order only: GWM hub → recents → remaining apps. No AA/CarPlay tile: the
+        // workspace card already carries its own projection button.
 
         for (int i = 0; i < PINNED_PACKAGES.length; i++) {
             String pkg = PINNED_PACKAGES[i];
@@ -8310,11 +9137,7 @@ public final class MainActivity extends Activity {
         bindRecentSlots(pm, apps);
 
         projectionPresence = new ProjectionPresence(this, mainHandler, mediaNowPlaying);
-        projectionPresence.start(kind -> {
-            bindProjectionSlot(kind);
-            updateWorkspaceProjectionSlot(kind);
-        });
-        bindProjectionSlot(projectionPresence.current());
+        projectionPresence.start(kind -> updateWorkspaceProjectionSlot(kind));
 
         launcherIconsLayout = iconsLayout;
 
@@ -8426,7 +9249,7 @@ public final class MainActivity extends Activity {
         // card, not a second hidden menu.
         modeCollapsedBtn = makeModeCell(density, cellPx, iconPx, iconRowTopPad,
                 dockGlyphCards(cardsDockGlyphPx(iconPx, density), dockGlyphColor(false)),
-                "Cards", v -> {
+                "Barra", v -> {
                     toggleDockSurface();
                     selectStripMode(STRIP_APPS);
                 });
@@ -8665,7 +9488,7 @@ public final class MainActivity extends Activity {
     }
 
     private int dockLabelColorMuted() {
-        return dockUiLight ? 0xFF9AA3AE : 0xCCFFFFFF;
+        return dockUiLight ? 0xFF526171 : 0xFFC7D1DB;
     }
 
     private android.widget.TextView findDockChipLabel(View cell) {
@@ -9111,10 +9934,9 @@ public final class MainActivity extends Activity {
         ProjectionPresence.Kind kind = projectionPresence != null
                 ? projectionPresence.current() : ProjectionPresence.Kind.NONE;
         if (kind == ProjectionPresence.Kind.CARPLAY) {
-            try {
-                Drawable d = getDrawable(R.drawable.ic_carplay);
-                if (d != null) return d.mutate();
-            } catch (Throwable ignored) {}
+            // The bundled mark is a white bezel around a dark screen. On the
+            // light workspace card the bezel disappears and only a cropped
+            // sliver remains. Draw the display in the caption color instead.
             return dockGlyphCarPlay(sizePx, color);
         } else if (kind == ProjectionPresence.Kind.ANDROID_AUTO) {
             try {
@@ -9131,16 +9953,28 @@ public final class MainActivity extends Activity {
         Bitmap bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888);
         bmp.setDensity(getResources().getDisplayMetrics().densityDpi);
         android.graphics.Canvas c = new android.graphics.Canvas(bmp);
-        android.graphics.Paint p = dockGlyphStroke(color, sizePx, 1.7f / 24f);
+        android.graphics.Paint stroke = dockGlyphStroke(color, sizePx, 0.055f);
         float s = sizePx;
-        float u = s / 24f;
-        float rx = 2.4f * u;
-        c.drawRoundRect(3f * u, 5.5f * u, 21f * u, 18.5f * u, rx, rx, p);
-        float pillRx = 1.1f * u;
-        android.graphics.Paint pFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        pFill.setColor(color);
-        pFill.setStyle(android.graphics.Paint.Style.FILL);
-        c.drawRoundRect(4.8f * u, 9.5f * u, 6.6f * u, 14.5f * u, pillRx, pillRx, pFill);
+        float inset = stroke.getStrokeWidth() * 0.5f + 0.75f;
+        float rx = s * 0.16f;
+        // Landscape display, same outer weight as the Apps grid.
+        float top = inset + s * 0.07f;
+        float bot = s - inset - s * 0.07f;
+        c.drawRoundRect(inset, top, s - inset, bot, rx, rx, stroke);
+
+        android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        fill.setStyle(android.graphics.Paint.Style.FILL);
+        fill.setColor(color);
+        float cx = s * 0.52f;
+        float cy = (top + bot) * 0.5f;
+        float tw = s * 0.11f;
+        float th = s * 0.16f;
+        android.graphics.Path play = new android.graphics.Path();
+        play.moveTo(cx - tw, cy - th);
+        play.lineTo(cx - tw, cy + th);
+        play.lineTo(cx + tw * 1.35f, cy);
+        play.close();
+        c.drawPath(play, fill);
         return new BitmapDrawable(getResources(), bmp);
     }
 
@@ -9361,9 +10195,9 @@ public final class MainActivity extends Activity {
         if (layoutCardsSurfaceChip != null) layoutCardsSurfaceChip.setSelected(cards);
         if (modeSurfaceBtn != null) {
             android.widget.TextView label = findModeCellLabel(modeSurfaceBtn);
-            if (label != null) label.setText(cards ? "Launcher" : "Cards");
+            if (label != null) label.setText(cards ? "Launcher" : "Barra");
             modeSurfaceBtn.setContentDescription(cards
-                    ? "Show launcher. Long press to customize"
+                    ? "Mostrar tela inicial. Segure para personalizar"
                     : "Mostrar cards rápidos. Toque longo para personalizar");
             if (modeSurfaceBtn.getVisibility() == View.VISIBLE) {
                 setModeCellSelected(modeSurfaceBtn, cards);
@@ -9491,13 +10325,12 @@ public final class MainActivity extends Activity {
     private View buildQuickCardsRow(float density, int iconPx) {
         BounceHorizontalScrollView scroll = new BounceHorizontalScrollView(this, false);
         scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setFadingEdgeLength(Math.round(42 * density));
+        // A short, soft fade on whichever edge cuts a card (owner, 2026-12-04): "algo muito sutil".
+        scroll.setFadingEdgeLength(Math.round(36 * density));
         scroll.setClipChildren(true);
         scroll.setClipToPadding(true);
         scroll.setBackgroundColor(0x00000000);
-        scroll.setHorizontalFadingEdgeEnabled(false);
-        scroll.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) ->
-                scroll.setHorizontalFadingEdgeEnabled(scrollX > 0));
+        scroll.setSoftEdges(true);
 
         android.widget.LinearLayout row = new android.widget.LinearLayout(this);
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -9530,7 +10363,6 @@ public final class MainActivity extends Activity {
         quickCardDetails.clear();
         quickCardGraphics.clear();
         quickClockCards.clear();
-        quickCardDemoBadges.clear();
         quickMediaArt = null;
         quickMediaHasArt = false;
         quickMediaTitle = null;
@@ -9579,7 +10411,7 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        View climate = makeQuickTextCard(density, 218, "CLIMATE",
+        View climate = makeQuickTextCard(density, 218, "Clima",
                 "— °C  ·  Fan —  ·  AUTO —",
                 "Climate summary. Opens the climate page when available",
                 v -> {
@@ -9608,6 +10440,7 @@ public final class MainActivity extends Activity {
      */
     private void replayMediaPayload() {
         if (lastMediaPayload != null) updateQuickMediaCard(lastMediaPayload);
+        else if (!quickMediaDefaultPackage.isEmpty()) updateQuickMediaCard(new JSONObject());
     }
 
     /**
@@ -9623,9 +10456,10 @@ public final class MainActivity extends Activity {
         if ("clock".equals(descriptor.id)) {
             return makeQuickClockCard(density, descriptor, click);
         }
-        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
-        card.setOrientation(android.widget.LinearLayout.VERTICAL);
-        card.setGravity(android.view.Gravity.TOP);
+        // No title strip: the content owns the whole card and the corner
+        // affordances (navigation source chip, chevron) float above it.
+        FrameLayout card = new FrameLayout(this);
+        card.setClipToPadding(false);
         int padH = Math.round(13 * density);
         card.setPadding(padH, Math.round(9 * density), padH, Math.round(9 * density));
         android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
@@ -9656,101 +10490,56 @@ public final class MainActivity extends Activity {
         quickCardHosts.put(descriptor.id, card);
         lastDrivingWash.put(descriptor.id, drivingWashColor(descriptor.state));
 
-        android.widget.LinearLayout header = new android.widget.LinearLayout(this);
-        header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        // NAVIGATION's source-chip icon (SOURCE_CHIP_ICON_DP) is taller than this
-        // 22dp strip. Grow the strip itself and NAVIGATION's graphic content below
-        // loses that height -- drawNavigation sizes every font off its own view
-        // height, so the whole card's type shrank. Let the icon overflow the
-        // header visually instead: the strip stays 22dp for everyone, so nothing
-        // downstream of it moves or resizes.
-        header.setClipChildren(false);
-        header.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                Math.round(22 * density)));
-
-        android.widget.TextView demoBadge = new android.widget.TextView(this);
-        demoBadge.setTag("frostAccent");
-        demoBadge.setText("DEMO");
-        demoBadge.setTextSize(8f);
-        demoBadge.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                android.graphics.Typeface.BOLD));
-        demoBadge.setLetterSpacing(0.10f);
-        demoBadge.setVisibility(descriptor.demo ? View.VISIBLE : View.GONE);
-        android.widget.LinearLayout.LayoutParams demoBadgeLp =
-                new android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        demoBadgeLp.rightMargin = Math.round(7 * density);
-        header.addView(demoBadge, demoBadgeLp);
-        quickCardDemoBadges.put(descriptor.id, demoBadge);
-
-        android.widget.TextView heading = new android.widget.TextView(this);
-        heading.setTag("frostSecondary");
-        heading.setText(descriptor.title.toUpperCase(java.util.Locale.US));
-        heading.setTextSize(9.5f);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                android.graphics.Typeface.NORMAL));
-        heading.setLetterSpacing(0.10f);
-        heading.setMaxLines(1);
-        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        heading.setTextColor(dockLabelColorMuted());
-        heading.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
-                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        header.addView(heading);
-
-        // Same slot the MEDIA card puts its chip in: after the weighted
-        // heading, before the chevron, so both read as one rail.
-        boolean isNavigation = "navigation".equals(descriptor.id);
-        if (isNavigation) {
-            SourceChip navChip = makeSourceChip(density);
-            android.widget.LinearLayout.LayoutParams navChipLp =
-                    new android.widget.LinearLayout.LayoutParams(
-                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            // Bottom-align so the icon's overflow (it is taller than this 22dp
-            // strip) goes up into the card's own top padding, not down into the
-            // graphic content below -- which draws after this in Z-order and
-            // would paint over a downward overflow.
-            navChipLp.gravity = android.view.Gravity.BOTTOM;
-            header.addView(navChip.row, navChipLp);
-            quickCardSourceChips.put(descriptor.id, navChip);
-            applyNavigationSourceChip(descriptor);
-        }
+        // Corner affordances sit in the card's top-right padding, above the content.
+        android.widget.LinearLayout corner = new android.widget.LinearLayout(this);
+        corner.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        corner.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams cornerLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP | android.view.Gravity.END);
+        cornerLp.topMargin = -Math.round(6 * density);
+        cornerLp.rightMargin = -Math.round(9 * density);
+        corner.setLayoutParams(cornerLp);
 
         // NAVIGATION reads MEDIA's now-playing chip as "what is guiding" rather
         // than "open route details", so like MEDIA it has nothing to disclose
         // and skips the chevron every other CoffeeOS card shows.
-        if (!isNavigation) {
+        boolean isNavigation = "navigation".equals(descriptor.id);
+        if (isNavigation) {
+            SourceChip navChip = makeSourceChip(density);
+            corner.addView(navChip.row, new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+            quickCardSourceChips.put(descriptor.id, navChip);
+            applyNavigationSourceChip(descriptor);
+        } else {
             android.widget.TextView affordance = new android.widget.TextView(this);
             affordance.setTag("frostSecondary");
             affordance.setText("›");
             affordance.setTextSize(18f);
+            affordance.setIncludeFontPadding(false);
             affordance.setGravity(android.view.Gravity.CENTER);
             affordance.setTextColor(dockLabelColorMuted());
-            header.addView(affordance, new android.widget.LinearLayout.LayoutParams(
+            corner.addView(affordance, new android.widget.LinearLayout.LayoutParams(
                     Math.round(18 * density), android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
         }
-        card.addView(header);
 
         android.widget.LinearLayout content = new android.widget.LinearLayout(this);
         content.setOrientation(android.widget.LinearLayout.HORIZONTAL);
         content.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        android.widget.LinearLayout.LayoutParams contentLp = new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        contentLp.topMargin = Math.round(2 * density);
-        content.setLayoutParams(contentLp);
+        content.setLayoutParams(new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         QuickCardGraphicView graphic = new QuickCardGraphicView(this, descriptor);
         boolean fullGraphicCard = "tires".equals(descriptor.id) || "status".equals(descriptor.id)
                 || "navigation".equals(descriptor.id) || "range".equals(descriptor.id)
-                || "climate".equals(descriptor.id);
+                || "climate".equals(descriptor.id) || "consumption".equals(descriptor.id);
         if (fullGraphicCard) {
             graphic.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                     0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f));
             content.addView(graphic);
             card.addView(content);
+            card.addView(corner);
             quickCardGraphics.put(descriptor.id, graphic);
             return card;
         }
@@ -9768,25 +10557,21 @@ public final class MainActivity extends Activity {
         }
         content.addView(graphic);
 
-        boolean isConsumption = "consumption".equals(descriptor.id);
         boolean isPower = "power".equals(descriptor.id);
-        boolean railFigure = isPower || isConsumption;
+        boolean railFigure = isPower;
         android.widget.LinearLayout copy = new android.widget.LinearLayout(this);
         copy.setOrientation(android.widget.LinearLayout.VERTICAL);
-        // Power: pack figure + detail at the bottom so the big number sits right above its labels.
-        // Consumption: big figure slightly up in its original position, 2nd line aligned in remaining space.
-        copy.setGravity(isPower ? android.view.Gravity.BOTTOM
-                : (isConsumption ? android.view.Gravity.TOP : android.view.Gravity.CENTER_VERTICAL));
+        copy.setGravity(android.view.Gravity.CENTER_VERTICAL);
         copy.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
                 0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
         android.widget.TextView primary = new android.widget.TextView(this);
         primary.setTag("quickValue");
         primary.setText(quickVisualPrimaryText(descriptor));
-        // Power / CONSUMO share the climate setpoint scale (decimal at 50%).
+        // Power uses the climate setpoint scale (decimal at 50%).
         primary.setTextSize(railFigure ? 40f
                 : "clock".equals(descriptor.id) ? 24f : ("wallpaper".equals(descriptor.id) ? 18.5f : 21f));
-        primary.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        primary.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         primary.setTextColor(dockLabelColor());
         primary.setMaxLines(1);
@@ -9798,9 +10583,6 @@ public final class MainActivity extends Activity {
             android.widget.LinearLayout.LayoutParams primaryLp = new android.widget.LinearLayout.LayoutParams(
                     android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                     android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (isConsumption) {
-                primaryLp.topMargin = Math.round(5 * density);
-            }
             primary.setLayoutParams(primaryLp);
             // Digits have no descenders, but the TextView still reserves the font
             // descent under the baseline. Pull labels partway into that band so
@@ -9813,8 +10595,8 @@ public final class MainActivity extends Activity {
         android.widget.TextView detail = new android.widget.TextView(this);
         detail.setTag("frostSecondary");
         detail.setText(quickVisualDetail(descriptor));
-        detail.setTextSize(isConsumption ? 12f : (railFigure ? 14f : 9.5f));
-        detail.setLetterSpacing(0.025f);
+        detail.setTextSize(18f);
+        detail.setLetterSpacing(0.02f);
         detail.setLineSpacing(0f, 1.02f);
         if (railFigure) {
             detail.setIncludeFontPadding(false);
@@ -9823,26 +10605,20 @@ public final class MainActivity extends Activity {
         // The source badge is long and must never ellipsise into something that
         // reads like a different claim ("DEMO · SIMULATED · NOT VEHICLE..." is
         // not the same statement).
-        detail.setMaxLines("power".equals(descriptor.id) || DRIVING_CARD_IDS.contains(descriptor.id) || "wallpaper".equals(descriptor.id) ? 4 : 3);
+        // Three 18sp lines under the primary are all a 124dp card holds.
+        detail.setMaxLines(3);
         detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        if (isConsumption) {
-            detail.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
-            android.widget.LinearLayout.LayoutParams detailLp = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    0, 1f);
-            detail.setLayoutParams(detailLp);
-        } else {
-            android.widget.LinearLayout.LayoutParams detailLp = new android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-            detailLp.topMargin = railFigure
-                    ? -Math.round(railFigurePullUp)
-                    : Math.round(3 * density);
-            detail.setLayoutParams(detailLp);
-        }
+        android.widget.LinearLayout.LayoutParams detailLp = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        detailLp.topMargin = railFigure
+                ? -Math.round(railFigurePullUp)
+                : Math.round(3 * density);
+        detail.setLayoutParams(detailLp);
         copy.addView(detail);
         content.addView(copy);
         card.addView(content);
+        card.addView(corner);
 
         quickCardValues.put(descriptor.id, primary);
         quickCardDetails.put(descriptor.id, detail);
@@ -9952,7 +10728,8 @@ public final class MainActivity extends Activity {
         if ("power".equals(id)) return 318;
         if ("navigation".equals(id)) return 286;
         if ("roof".equals(id)) return 286;
-        if ("status".equals(id) || "tires".equals(id) || "consumption".equals(id)) return 270;
+        if ("status".equals(id) || "tires".equals(id) || "climate".equals(id)) return 270;
+        if ("consumption".equals(id)) return 286;
         if ("range".equals(id)) return 258;
         if ("wallpaper".equals(id)) return 248;
         if ("clock".equals(id)) return 224;
@@ -10008,28 +10785,10 @@ public final class MainActivity extends Activity {
                 Math.round(initialWidthDp * density), Math.round(124 * density));
         lp.rightMargin = Math.round(10 * density);
         card.setLayoutParams(lp);
-        card.setContentDescription("Workspace: app launcher, layout manager and phone projection");
+        card.setContentDescription("Apps, telas e projeção do celular");
         card.setBackground(makeFrostStateDrawable(false, density));
         card.setElevation(3f * density);
         quickCardViews.add(card);
-
-        android.widget.TextView heading = new android.widget.TextView(this);
-        heading.setText(workspaceLayoutMode ? "LAYOUT" : "WORKSPACE");
-        heading.setTag("frostSecondary");
-        heading.setTextSize(10.5f);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
-                android.graphics.Typeface.NORMAL));
-        heading.setLetterSpacing(0.11f);
-        heading.setTextColor(dockLabelColorMuted());
-        heading.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        FrameLayout.LayoutParams headingLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        headingLp.leftMargin = Math.round(14 * density);
-        headingLp.topMargin = Math.round(10 * density);
-        heading.setLayoutParams(headingLp);
-        heading.setVisibility((workspaceLayoutMode || workspaceExpandedAppsMode) ? View.GONE : View.VISIBLE);
-        card.addView(heading);
-        workspaceHeading = heading;
 
         android.widget.LinearLayout actions = new android.widget.LinearLayout(this);
         actions.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -10039,7 +10798,7 @@ public final class MainActivity extends Activity {
         int innerGapPx = Math.round(WORKSPACE_CARD_INNER_GAP_DP * density);
         actions.setPadding(sideGapPx, 0, sideGapPx, 0);
 
-        View appsAction = makeWorkspaceAction(density, "workspaceApps", "APPS", "Show app launcher",
+        View appsAction = makeWorkspaceAction(density, "workspaceApps", "APPS", "Abrir apps",
                 v -> setWorkspaceExpandedAppsMode(true, true));
         android.widget.LinearLayout.LayoutParams appsLp =
                 (android.widget.LinearLayout.LayoutParams) appsAction.getLayoutParams();
@@ -10060,7 +10819,7 @@ public final class MainActivity extends Activity {
         projAction.setLayoutParams(projLp);
         actions.addView(projAction);
 
-        View layoutAction = makeWorkspaceAction(density, "workspaceLayout", "LAYOUT", "Show desktop selector",
+        View layoutAction = makeWorkspaceAction(density, "workspaceLayout", "Telas", "Escolher tela",
                 v -> callViewerDock(desktopStudioOpen ? "closeDesktopStudio" : "openLayoutDesktops"));
         actions.addView(layoutAction);
 
@@ -10100,7 +10859,7 @@ public final class MainActivity extends Activity {
         int sideGapPx = Math.round(WORKSPACE_CARD_SIDE_GAP_DP * density);
         int innerGapPx = Math.round(WORKSPACE_CARD_INNER_GAP_DP * density);
         // CARDS icon button on left - same style and size as Apps/Layout icons
-        View cardsAction = makeWorkspaceAction(density, "workspaceCards", "CARDS", "Show workspace cards",
+        View cardsAction = makeWorkspaceAction(density, "workspaceCards", "Voltar", "Voltar",
                 v -> setWorkspaceExpandedAppsMode(false, true));
         int cardsActionWidth = Math.round(((WORKSPACE_CARD_WIDTH_DP - 2 * WORKSPACE_CARD_SIDE_GAP_DP - 2 * WORKSPACE_CARD_INNER_GAP_DP) / 3f) * density);
         android.widget.LinearLayout.LayoutParams cardsLp = new android.widget.LinearLayout.LayoutParams(
@@ -10138,8 +10897,7 @@ public final class MainActivity extends Activity {
             if (launcherIconsLayout.getParent() instanceof android.view.ViewGroup) {
                 ((android.view.ViewGroup) launcherIconsLayout.getParent()).removeView(launcherIconsLayout);
             }
-            int platePx = dockPlatePx(dockIconPx, density);
-            int padTop = Math.max(0, Math.round((124 * density - platePx) / 2f));
+            int padTop = workspaceAppsRowTopPx(density);
             launcherIconsLayout.setPadding(Math.round(8 * density), padTop, Math.round(16 * density), 0);
             scroll.addView(launcherIconsLayout, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -10152,7 +10910,7 @@ public final class MainActivity extends Activity {
     private String getProjectionLabel() {
         if (projectionPresence != null) {
             ProjectionPresence.Kind kind = projectionPresence.current();
-            if (kind == ProjectionPresence.Kind.CARPLAY) return "CARPLAY";
+            if (kind == ProjectionPresence.Kind.CARPLAY) return "CarPlay";
             if (kind == ProjectionPresence.Kind.ANDROID_AUTO) return "A.AUTO";
         }
         return "PHONE";
@@ -10204,15 +10962,6 @@ public final class MainActivity extends Activity {
 
         if (expanded && cardsScrollView instanceof android.widget.HorizontalScrollView) {
             ((android.widget.HorizontalScrollView) cardsScrollView).smoothScrollTo(0, 0);
-        }
-
-        if (workspaceHeading != null) {
-            if (expanded) {
-                workspaceHeading.setVisibility(View.GONE);
-            } else {
-                workspaceHeading.setText(workspaceLayoutMode ? "LAYOUT" : "WORKSPACE");
-                workspaceHeading.setVisibility(workspaceLayoutMode ? View.GONE : View.VISIBLE);
-            }
         }
 
         if (workspaceCard != null) {
@@ -10326,10 +11075,10 @@ public final class MainActivity extends Activity {
         // cells take the whole card.
         grid.setPadding(pad, pad, pad, pad);
         final String[][] cells = {
-                {"desktops", "Desktops", "openLayoutDesktops"},
-                {"layout", "Cards & widgets", "openLayoutCards"},
-                {"appearance", "Appearance", "openLayoutAppearance"},
-                {"return", "Return", ""},
+                {"desktops", "Telas", "openLayoutDesktops"},
+                {"layout", "Barra e widgets", "openLayoutCards"},
+                {"appearance", "Aparência", "openLayoutAppearance"},
+                {"return", "Voltar", ""},
         };
         for (int r = 0; r < 2; r++) {
             android.widget.LinearLayout row = new android.widget.LinearLayout(this);
@@ -10342,12 +11091,12 @@ public final class MainActivity extends Activity {
                 cell.setText(def[1]);
                 cell.setTag("workspaceLayoutCell:" + def[0]);
                 cell.setGravity(android.view.Gravity.CENTER);
-                cell.setTextSize(13f);
+                cell.setTextSize(18f);
                 cell.setMaxLines(1);
                 cell.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                cell.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                cell.setTypeface(tf("sans-serif-medium",
                         android.graphics.Typeface.NORMAL));
-                cell.setContentDescription("return".equals(def[0]) ? "Return to workspace" : "Open " + def[1]);
+                cell.setContentDescription("return".equals(def[0]) ? "Voltar à área de trabalho" : "Abrir " + def[1]);
                 android.widget.LinearLayout.LayoutParams cellLp = new android.widget.LinearLayout.LayoutParams(
                         0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f);
                 int m = Math.round(2 * density);
@@ -10432,10 +11181,6 @@ public final class MainActivity extends Activity {
             setWorkspaceExpandedAppsMode(false, false);
         }
         workspaceLayoutMode = on;
-        if (workspaceHeading != null) {
-            workspaceHeading.setText(on ? "LAYOUT" : "WORKSPACE");
-            workspaceHeading.setVisibility(on ? View.GONE : View.VISIBLE);
-        }
         crossfadeFaces(on ? workspaceActionsFace : workspaceLayoutFace,
                 on ? workspaceLayoutFace : workspaceActionsFace);
         refreshWorkspaceLayoutAccent();
@@ -10482,19 +11227,24 @@ public final class MainActivity extends Activity {
         cell.setLayoutParams(lp);
         boolean isCards = "workspaceCards".equals(tag);
         int size = Math.round(32 * density);
+        int plateInset = Math.max(0, (dockPlatePx(dockIconPx, density) - size) / 2);
         if (isCards) {
             cell.setGravity(android.view.Gravity.CENTER_HORIZONTAL | android.view.Gravity.TOP);
-            int glyphTop = Math.max(0, Math.round((124 * density - size) / 2f));
-            cell.setPadding(0, glyphTop, 0, 0);
+            cell.setPadding(0, workspaceAppsRowTopPx(density), 0, 0);
         } else {
             cell.setGravity(android.view.Gravity.CENTER);
-            cell.setPadding(0, Math.round(28 * density), 0, 0);
+            cell.setPadding(0, 0, 0, 0);
         }
 
         android.widget.ImageView glyph = new android.widget.ImageView(this);
         glyph.setTag("workspaceGlyph");
         android.widget.LinearLayout.LayoutParams glyphLp =
                 new android.widget.LinearLayout.LayoutParams(size, size);
+        if (isCards) {
+            // Occupies a full app plate so glyph and caption line up with the row.
+            glyphLp.topMargin = plateInset;
+            glyphLp.bottomMargin = plateInset;
+        }
         glyph.setLayoutParams(glyphLp);
         glyph.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         cell.addView(glyph);
@@ -10503,22 +11253,34 @@ public final class MainActivity extends Activity {
         caption.setText(label);
         caption.setTag("workspaceLabel");
         caption.setGravity(android.view.Gravity.CENTER);
-        caption.setTextSize(10.5f);
+        caption.setTextSize(isCards ? DOCK_CAPTION_SP : 18f);
         caption.setMaxLines(1);
         caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        caption.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        caption.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
-        caption.setLetterSpacing(0.11f);
+        caption.setLetterSpacing(0.02f);
+        caption.setPadding(Math.round(2 * density), 0, Math.round(2 * density), 0);
         android.widget.LinearLayout.LayoutParams captionLp =
                 new android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        captionLp.topMargin = Math.round(6 * density);
+        if (isCards) caption.setIncludeFontPadding(false);
+        captionLp.topMargin = Math.round((isCards ? 3 : 6) * density);
         caption.setLayoutParams(captionLp);
         cell.addView(caption);
 
         applyWorkspaceActionGlyph(cell);
         return cell;
+    }
+
+    /** Top inset that centres plate + one-line caption in the 124dp apps card. */
+    private int workspaceAppsRowTopPx(float density) {
+        android.graphics.Paint measure = new android.graphics.Paint();
+        measure.setTextSize(DOCK_CAPTION_SP * getResources().getDisplayMetrics().scaledDensity);
+        android.graphics.Paint.FontMetrics fm = measure.getFontMetrics();
+        int captionPx = Math.round(3 * density) + (int) Math.ceil(fm.descent - fm.ascent);
+        int contentPx = dockPlatePx(dockIconPx, density) + captionPx;
+        return Math.max(0, Math.round((124 * density - contentPx) / 2f));
     }
 
     private void applyWorkspaceActionGlyph(View cell) {
@@ -10548,8 +11310,8 @@ public final class MainActivity extends Activity {
             caption.setTextColor(color);
             if ("workspaceProjection".equals(tag)) {
                 caption.setText(getProjectionLabel());
-                caption.setTextSize(10.5f);
-                caption.setLetterSpacing(0.11f);
+                caption.setTextSize(18f);
+                caption.setLetterSpacing(0.02f);
             }
         }
         android.graphics.drawable.GradientDrawable mask =
@@ -10584,17 +11346,17 @@ public final class MainActivity extends Activity {
         android.widget.TextView heading = new android.widget.TextView(this);
         heading.setTag("frostSecondary");
         heading.setText(title);
-        heading.setTextSize(10.5f);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        heading.setTextSize(18f);
+        heading.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
-        heading.setLetterSpacing(0.11f);
+        heading.setLetterSpacing(0.02f);
         card.addView(heading);
 
         android.widget.TextView body = new android.widget.TextView(this);
         body.setTag("quickValue");
         body.setText(value);
         body.setTextSize(18f);
-        body.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        body.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         body.setMaxLines(1);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -10636,17 +11398,18 @@ public final class MainActivity extends Activity {
         card.setElevation(3f * density);
         card.setContentDescription(descriptor != null
                 ? bottomCardAccessibilityDescription(descriptor)
-                : "Media quick controls");
+                : "Controles de mídia");
         // The body opens the PLAYER — that is what a now-playing card is for,
         // projection sources included. It is clickable unconditionally, so a
         // card with nothing to open still consumes its own touch instead of
         // letting it fall through to the 3D canvas underneath.
         card.setClickable(true);
         card.setFocusable(true);
+        final String bodyCommand = descriptor != null && descriptor.action != null
+                && !descriptor.action.isEmpty() ? descriptor.action : "openMediaApp";
         card.setOnClickListener(v -> {
             // Only a player with a track (or one that is playing) is opened here.
-            // An idle session with no metadata falls through to the page, which
-            // opens the saved default app.
+            // With nothing on screen the card command opens the saved default app.
             String pkg = (quickMediaAvailable || quickMediaPlaying) ? quickMediaPackage : "";
             if ((pkg == null || pkg.isEmpty()) && (quickMediaAvailable || quickMediaPlaying)) {
                 if (mediaNowPlaying != null) {
@@ -10658,8 +11421,10 @@ public final class MainActivity extends Activity {
             }
             if (pkg != null && !pkg.isEmpty()) {
                 launchAppForPackage(pkg,
-                        quickMediaTitle != null ? quickMediaTitle.getText().toString() : "Media");
+                        quickMediaTitle != null ? quickMediaTitle.getText().toString() : "Mídia");
+                return;
             }
+            callViewerDock(bodyCommand);
         });
         if (descriptor != null && !descriptor.longAction.isEmpty()) {
             final String longCommand = descriptor.longAction;
@@ -10712,43 +11477,28 @@ public final class MainActivity extends Activity {
         copy.setLayoutParams(new android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
-        // Heading row: the card's own name on the left, and on the right the
-        // app that published the track — its real icon and label, both from the
-        // now-playing payload rather than guessed from the package name.
-        android.widget.LinearLayout headRow = new android.widget.LinearLayout(this);
-        headRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        headRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        headRow.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
-        android.widget.TextView heading = new android.widget.TextView(this);
-        heading.setTag("frostSecondary");
-        heading.setText("MÍDIA");
-        heading.setTextSize(10.5f);
-        heading.setLetterSpacing(0.11f);
-        heading.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
-                0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        headRow.addView(heading);
-
+        // The app that published the track floats in the top-right corner — its
+        // real icon from the now-playing payload, not guessed from the package.
         quickMediaAppRow = makeQuickMediaAppChip(density);
-        headRow.addView(quickMediaAppRow);
-        copy.addView(headRow);
         quickMediaTitle = new android.widget.TextView(this);
         quickMediaTitle.setTag("quickValue");
         quickMediaTitle.setText("Nada tocando");
-        quickMediaTitle.setTextSize(15f);
-        quickMediaTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        quickMediaTitle.setTextSize(18f);
+        quickMediaTitle.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         quickMediaTitle.setMaxLines(1);
         quickMediaTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(quickMediaTitle);
         quickMediaArtist = new android.widget.TextView(this);
         quickMediaArtist.setTag("frostSecondary");
-        quickMediaArtist.setText("");
-        quickMediaArtist.setTextSize(9.5f);
+        quickMediaArtist.setText("Escolha um app de mídia");
+        quickMediaArtist.setTextSize(18f);
+        quickMediaArtist.setTypeface(tf("sans-serif-light", android.graphics.Typeface.NORMAL));
         quickMediaArtist.setMaxLines(1);
         quickMediaArtist.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(quickMediaArtist);
+        quickMediaTitle.setTranslationY(-5 * density);
+        quickMediaArtist.setTranslationY(-5 * density);
 
         android.widget.LinearLayout controls = new android.widget.LinearLayout(this);
         controls.setOrientation(android.widget.LinearLayout.HORIZONTAL);
@@ -10761,12 +11511,12 @@ public final class MainActivity extends Activity {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
         controlsLp.topMargin = 0;
         controls.setLayoutParams(controlsLp);
-        controls.addView(makeQuickMediaButton(density, false, "prev", "Previous track",
+        controls.addView(makeQuickMediaButton(density, false, "prev", "Faixa anterior",
                 v -> mediaNowPlaying.prev()));
-        quickMediaPlayPause = makeQuickMediaButton(density, true, "play", "Play",
+        quickMediaPlayPause = makeQuickMediaButton(density, true, "play", "Tocar",
                 v -> mediaNowPlaying.playPause());
         controls.addView(quickMediaPlayPause);
-        controls.addView(makeQuickMediaButton(density, false, "next", "Next track",
+        controls.addView(makeQuickMediaButton(density, false, "next", "Próxima faixa",
                 v -> mediaNowPlaying.next()));
         copy.addView(controls);
         // The right half stacks: ambient bars behind, copy in front. A
@@ -10779,6 +11529,12 @@ public final class MainActivity extends Activity {
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
         right.addView(copy);
+        FrameLayout.LayoutParams appChipLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP | android.view.Gravity.END);
+        appChipLp.topMargin = Math.round(4 * density);
+        appChipLp.rightMargin = Math.round(6 * density);
+        right.addView(quickMediaAppRow, appChipLp);
         card.addView(right);
         return card;
     }
@@ -10818,6 +11574,14 @@ public final class MainActivity extends Activity {
                 new android.widget.LinearLayout.LayoutParams(
                         Math.round(SOURCE_CHIP_ICON_DP * density), Math.round(SOURCE_CHIP_ICON_DP * density));
         icon.setLayoutParams(iconLp);
+        final float corner = SOURCE_CHIP_ICON_DP * density * .24f;
+        icon.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), corner);
+            }
+        });
+        icon.setClipToOutline(true);
         row.addView(icon);
         return new SourceChip(row, icon);
     }
@@ -10851,6 +11615,11 @@ public final class MainActivity extends Activity {
         Drawable customIcon = resolveSourceChipIcon(pkg, label);
         applySourceChip(quickMediaChip, customIcon,
                 customIcon == null ? decodeDataUrlBitmap(iconDataUrl) : null);
+        if (quickMediaTitle != null) {
+            float density = getResources().getDisplayMetrics().density;
+            quickMediaTitle.setPadding(0, 0, quickMediaAppRow.getVisibility() == View.VISIBLE
+                    ? Math.round((SOURCE_CHIP_ICON_DP + 2) * density) : 0, 0);
+        }
     }
 
     /**
@@ -11068,6 +11837,67 @@ public final class MainActivity extends Activity {
         return new android.graphics.drawable.BitmapDrawable(getResources(), bmp);
     }
 
+    /**
+     * The default app is a launcher preference. Remember it here and, while
+     * nothing is playing, paint its icon in place of the disc.
+     */
+    private void noteMediaDefault(String pkg, String label) {
+        if (pkg == null) pkg = "";
+        if (label == null) label = "";
+        // Dock payloads arrive with the vehicle signals. Compare first so the
+        // package check is not a regex compile on that path.
+        if (pkg.equals(quickMediaDefaultPackage) && label.equals(quickMediaDefaultLabel)) return;
+        if (!isIdleMediaPackage(pkg)) pkg = "";
+        if (pkg.equals(quickMediaDefaultPackage) && label.equals(quickMediaDefaultLabel)) return;
+        quickMediaDefaultPackage = pkg;
+        quickMediaDefaultLabel = label;
+        quickMediaDefaultIcon = null;
+        if (quickMediaArt == null) return;
+        if (lastMediaPayload != null && lastMediaPayload.optBoolean("hasTrack", false)) return;
+        updateQuickMediaCard(lastMediaPayload != null ? lastMediaPayload : new JSONObject());
+    }
+
+    private static boolean isIdleMediaPackage(String pkg) {
+        return pkg != null && pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
+    }
+
+    /** The saved app's own icon, copied once so the shared system drawable is not mutated. */
+    private android.graphics.drawable.Drawable mediaDefaultIcon() {
+        if (quickMediaDefaultPackage.isEmpty()) return null;
+        if (quickMediaDefaultIcon != null) return quickMediaDefaultIcon;
+        try {
+            android.graphics.drawable.Drawable raw =
+                    getPackageManager().getApplicationIcon(quickMediaDefaultPackage);
+            if (raw == null) return null;
+            int size = Math.round(96 * getResources().getDisplayMetrics().density);
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+            raw.setBounds(0, 0, size, size);
+            raw.draw(canvas);
+            quickMediaDefaultIcon = new android.graphics.drawable.BitmapDrawable(getResources(), bmp);
+            return quickMediaDefaultIcon;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Disc, or the default app's icon when the card is idle and one is saved. */
+    private void paintQuickMediaArtFallback(float density) {
+        if (quickMediaArt == null) return;
+        int pad = Math.round(MEDIA_ART_GLYPH_PAD_DP * density);
+        quickMediaArt.setPadding(pad, pad, pad, pad);
+        android.graphics.drawable.Drawable idle =
+                (quickMediaAvailable || quickMediaNeedsListener) ? null : mediaDefaultIcon();
+        if (idle != null) {
+            quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+            quickMediaArt.setImageDrawable(idle);
+            return;
+        }
+        quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        quickMediaArt.setImageDrawable(mediaArtPlaceholder(density));
+    }
+
     private void updateQuickMediaCard(JSONObject payload) {
         if (payload == null) return;
         lastMediaPayload = payload;
@@ -11079,7 +11909,9 @@ public final class MainActivity extends Activity {
         }
         syncMediaVisualizerWanted(mediaAudioWanted());
         boolean hasTrack = payload.optBoolean("hasTrack", false);
+        boolean needsListener = payload.optBoolean("needsListener", false);
         quickMediaAvailable = hasTrack && mediaNowPlaying != null;
+        quickMediaNeedsListener = needsListener;
         for (android.widget.ImageView button : quickMediaButtons) {
             button.setEnabled(quickMediaAvailable);
             button.setAlpha(quickMediaAvailable ? 1f : 0.35f);
@@ -11088,7 +11920,9 @@ public final class MainActivity extends Activity {
         String artist = payload.optString("artist", "");
         String app = payload.optString("appLabel", "");
         String display = hasTrack && !title.isEmpty() ? title
-                : (!app.isEmpty() ? app : "Nada tocando");
+                : (!hasTrack && !needsListener && !quickMediaDefaultLabel.isEmpty()
+                        ? quickMediaDefaultLabel
+                : (!app.isEmpty() ? app : "Nada tocando"));
         if (quickMediaTitle != null) quickMediaTitle.setText(display);
         if (quickMediaArtist != null) {
             String album = payload.optString("album", "");
@@ -11098,23 +11932,21 @@ public final class MainActivity extends Activity {
                     quickMediaArtist.getText().length() == 0 ? View.INVISIBLE : View.VISIBLE);
         }
         if (quickMediaArt != null) {
-            Bitmap art = decodeDataUrlBitmap(payload.optString("artDataUrl", ""));
+            Bitmap art = hasTrack ? decodeDataUrlBitmap(payload.optString("artDataUrl", "")) : null;
             quickMediaHasArt = art != null;
             if (quickMediaHasArt) {
+                quickMediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
                 quickMediaArt.setPadding(0, 0, 0, 0);
                 quickMediaArt.setImageBitmap(art);
             } else {
-                float d = getResources().getDisplayMetrics().density;
-                int pad = Math.round(MEDIA_ART_GLYPH_PAD_DP * d);
-                quickMediaArt.setPadding(pad, pad, pad, pad);
-                quickMediaArt.setImageDrawable(mediaArtPlaceholder(d));
+                paintQuickMediaArtFallback(getResources().getDisplayMetrics().density);
             }
         }
         if (quickMediaPlayPause != null) {
             float d = getResources().getDisplayMetrics().density;
             quickMediaPlayPause.setImageDrawable(
                     mediaGlyph(d, true, quickMediaPlaying ? "pause" : "play"));
-            quickMediaPlayPause.setContentDescription(quickMediaPlaying ? "Pause" : "Play");
+            quickMediaPlayPause.setContentDescription(quickMediaPlaying ? "Pausar" : "Tocar");
         }
         applyQuickMediaAppChip(payload.optString("appIcon", ""), app);
     }
@@ -11157,7 +11989,7 @@ public final class MainActivity extends Activity {
             button.setBackground(makeMediaButtonBackground(density, primary, size));
             if (!primary) {
                 button.setImageDrawable(mediaGlyph(density, false,
-                        "Previous track".contentEquals(
+                        "Faixa anterior".contentEquals(
                                 button.getContentDescription() == null ? "" : button.getContentDescription())
                                 ? "prev" : "next"));
             }
@@ -11169,9 +12001,7 @@ public final class MainActivity extends Activity {
         if (quickMediaBars != null) quickMediaBars.retint();
         if (quickMediaArt != null) {
             quickMediaArt.setBackground(makeDockPlateDrawable(false, density));
-            if (!quickMediaHasArt) {
-                quickMediaArt.setImageDrawable(mediaArtPlaceholder(density));
-            }
+            if (!quickMediaHasArt) paintQuickMediaArtFallback(density);
         }
         // Not on every call: this runs on every dock update, and the demo
         // telemetry updates about once a second, which closed a menu (the rail
@@ -11233,17 +12063,17 @@ public final class MainActivity extends Activity {
         int count = Math.max(1, desktopCount);
         int index = Math.max(0, Math.min(activeDesktopIndex, count - 1));
         String name = activeDesktopName == null || activeDesktopName.trim().isEmpty()
-                ? "Desktop" : activeDesktopName.trim();
+                ? "Tela" : activeDesktopName.trim();
         if (activeDesktopTitle != null) activeDesktopTitle.setText(name);
-        if (activeDesktopMeta != null) activeDesktopMeta.setText((index + 1) + " of " + count);
+        if (activeDesktopMeta != null) activeDesktopMeta.setText((index + 1) + " de " + count);
         if (activeDesktopTitle != null && activeDesktopTitle.getParent() instanceof View) {
             View card = (View) activeDesktopTitle.getParent();
             card.setBackground(makeFrostStateDrawable(true,
                     getResources().getDisplayMetrics().density));
             activeDesktopTitle.setTextColor(dockLabelColor());
             if (activeDesktopMeta != null) activeDesktopMeta.setTextColor(dockLabelColorMuted());
-            card.setContentDescription(name + ", desktop " + (index + 1) + " of " + count
-                    + ". Tap or long press to customize");
+            card.setContentDescription(name + ", tela " + (index + 1) + " de " + count
+                    + ". Toque ou segure para personalizar");
         }
     }
 
@@ -11282,10 +12112,10 @@ public final class MainActivity extends Activity {
         next.setContentDescription("Próxima área de trabalho");
         desktopControls.addView(next);
         View customize = makeWideDockChip(density, Math.round(118 * density), iconPx,
-                "Customize", v -> callViewerDock("openDesktopStudio"));
+                "Personalizar", v -> callViewerDock("openDesktopStudio"));
         customize.setContentDescription("Personalizar área de trabalho");
         desktopControls.addView(customize);
-        row.addView(makeLayoutGroup(density, "DESKTOP", desktopControls));
+        row.addView(makeLayoutGroup(density, "TELA", desktopControls));
         row.addView(makeLayoutDivider(density));
 
         android.widget.LinearLayout bottomControls = new android.widget.LinearLayout(this);
@@ -11299,7 +12129,7 @@ public final class MainActivity extends Activity {
             return true;
         });
         layoutCardsSurfaceChip = makeWideDockChip(density, Math.round(102 * density), iconPx,
-                "Cards", v -> chooseDockSurface(DOCK_SURFACE_CARDS, true));
+                "Barra", v -> chooseDockSurface(DOCK_SURFACE_CARDS, true));
         layoutCardsSurfaceChip.setContentDescription("Mostrar cards rápidos. Toque longo para personalizar");
         layoutCardsSurfaceChip.setOnLongClickListener(v -> {
             callViewerDock("openDesktopStudio");
@@ -11323,7 +12153,7 @@ public final class MainActivity extends Activity {
         otherControls.addView(layoutAddWidgetChip);
 
         layoutThemeChip = makeWideDockChip(density, Math.round(142 * density), iconPx,
-                "Appearance", v -> callViewerDock("cycleWidgetTheme"));
+                "Aparência", v -> callViewerDock("cycleWidgetTheme"));
         layoutThemeLabel = findDockChipLabel(layoutThemeChip);
         layoutThemeChip.setContentDescription("Alternar tema de aparência");
         otherControls.addView(layoutThemeChip);
@@ -11345,10 +12175,10 @@ public final class MainActivity extends Activity {
         group.setLayoutParams(groupLp);
         android.widget.TextView heading = new android.widget.TextView(this);
         heading.setText(label);
-        heading.setTextSize(9f);
+        heading.setTextSize(18f);
         heading.setTextColor(dockLabelColorMuted());
-        heading.setLetterSpacing(0.12f);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        heading.setLetterSpacing(0.02f);
+        heading.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         android.widget.LinearLayout.LayoutParams headingLp = new android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -11387,18 +12217,18 @@ public final class MainActivity extends Activity {
         activeDesktopTitle = new android.widget.TextView(this);
         activeDesktopTitle.setText(activeDesktopName);
         activeDesktopTitle.setTextColor(dockLabelColor());
-        activeDesktopTitle.setTextSize(13f);
-        activeDesktopTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        activeDesktopTitle.setTextSize(18f);
+        activeDesktopTitle.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         activeDesktopTitle.setMaxLines(1);
         activeDesktopTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         activeDesktopTitle.setGravity(android.view.Gravity.CENTER);
         card.addView(activeDesktopTitle);
         activeDesktopMeta = new android.widget.TextView(this);
-        activeDesktopMeta.setText("1 of 1");
+        activeDesktopMeta.setText("1 de 1");
         activeDesktopMeta.setTextColor(dockLabelColorMuted());
-        activeDesktopMeta.setTextSize(10f);
-        activeDesktopMeta.setLetterSpacing(0.08f);
+        activeDesktopMeta.setTextSize(18f);
+        activeDesktopMeta.setLetterSpacing(0.02f);
         activeDesktopMeta.setGravity(android.view.Gravity.CENTER);
         card.addView(activeDesktopMeta);
         refreshDesktopIndicator();
@@ -11472,10 +12302,10 @@ public final class MainActivity extends Activity {
 
         layoutCenterFillLabel = new android.widget.TextView(this);
         layoutCenterFillLabel.setTextColor(dockLabelColor());
-        layoutCenterFillLabel.setTextSize(11f);
-        layoutCenterFillLabel.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        layoutCenterFillLabel.setTextSize(18f);
+        layoutCenterFillLabel.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
-        layoutCenterFillLabel.setLetterSpacing(0.04f);
+        layoutCenterFillLabel.setLetterSpacing(0.02f);
         layoutCenterFillLabel.setMaxLines(1);
         layoutCenterFillLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
         toggle.addView(layoutCenterFillLabel);
@@ -11539,8 +12369,8 @@ public final class MainActivity extends Activity {
                             : android.R.drawable.ic_menu_directions));
         }
         if (layoutCenterFillLabel != null) {
-            layoutCenterFillLabel.setText(mixed ? "Wallpaper + 3D"
-                    : (wall ? "Wallpaper" : "3D Car"));
+            layoutCenterFillLabel.setText(mixed ? "Imagem + 3D"
+                    : (wall ? "Imagem" : "Carro 3D"));
             styleDockLabel(layoutCenterFillLabel, false);
         }
         if (layoutCenterFillGear != null) {
@@ -11581,10 +12411,10 @@ public final class MainActivity extends Activity {
         tv.setLayoutParams(tvLp);
         tv.setText(label);
         tv.setTextColor(dockLabelColor());
-        tv.setTextSize(12f);
-        tv.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        tv.setTextSize(18f);
+        tv.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
-        tv.setLetterSpacing(0.04f);
+        tv.setLetterSpacing(0.02f);
         cell.addView(tv);
         return cell;
     }
@@ -11827,10 +12657,10 @@ public final class MainActivity extends Activity {
         p.setStyle(android.graphics.Paint.Style.FILL);
         p.setColor(dockGlyphColor());
         p.setTextAlign(android.graphics.Paint.Align.CENTER);
-        p.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        p.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         float textSize = sizePx * (label != null && label.length() > 4 ? 0.28f : 0.34f);
-        p.setTextSize(textSize);
+        p.setTextSize(Math.max(readableTextPx, textSize));
         p.setStrokeWidth(0f);
         android.graphics.Paint.FontMetrics fm = p.getFontMetrics();
         float baseline = sizePx * 0.5f - (fm.ascent + fm.descent) * 0.5f;
@@ -11883,9 +12713,9 @@ public final class MainActivity extends Activity {
         caption.setTag("dockToolCaption");
         caption.setText(label.toUpperCase());
         caption.setTextColor(dockLabelColorMuted());
-        caption.setTextSize(10f);
+        caption.setTextSize(18f);
         caption.setGravity(android.view.Gravity.CENTER);
-        caption.setLetterSpacing(0.06f);
+        caption.setLetterSpacing(0.02f);
         if (dockUiLight) caption.setShadowLayer(0f, 0f, 0f, 0);
         else caption.setShadowLayer(3f, 0f, 1f, 0x99000000);
         caption.setMaxLines(2);
@@ -12115,7 +12945,10 @@ public final class MainActivity extends Activity {
             descriptor.hintText = cleanBottomCardText(raw.optString("hint", ""), 80);
             descriptor.navIdleCity = cleanBottomCardText(raw.optString("navIdleCity", ""), 32);
             descriptor.navIdleAction = cleanBottomCardText(raw.optString("navIdleAction", ""), 48);
-            if ("consumption".equals(id)) descriptor.energyBars = parseEnergyBars(raw.optString("energyBars", ""));
+            if ("consumption".equals(id)) {
+                descriptor.energyBars = parseEnergyBars(raw.optString("energyBars", ""));
+                descriptor.energySplit = raw.optInt("energySplit", -1);
+            }
             if ("range".equals(id)) {
                 descriptor.fuelLevel = Math.max(0, Math.min(100, raw.optInt("fuelLevel", 0)));
                 descriptor.rangeTotal = cleanBottomCardText(raw.optString("rangeTotal", ""), 16);
@@ -12128,8 +12961,14 @@ public final class MainActivity extends Activity {
                 descriptor.battery12vVoltage = cleanBottomCardText(raw.optString("battery12vVoltage", ""), 8);
                 descriptor.battery12vCharging = raw.optBoolean("battery12vCharging", false);
                 descriptor.battery12vState = cleanBottomCardText(raw.optString("battery12vState", ""), 16);
+                descriptor.battery12vPct = Math.max(-1, Math.min(100, raw.optInt("battery12vPct", -1)));
             }
             descriptor.editMenu = parseEditMenu(raw.optJSONArray("editMenu"));
+            if ("media".equals(id)) {
+                noteMediaDefault(
+                        cleanBottomCardText(raw.optString("defaultPackage", ""), 80),
+                        cleanBottomCardText(raw.optString("defaultLabel", ""), 40));
+            }
             next.add(descriptor);
         }
 
@@ -12470,8 +13309,6 @@ public final class MainActivity extends Activity {
             if (detail != null && !detailText.equals(detail.getText().toString())) {
                 detail.setText(detailText);
             }
-            android.widget.TextView demoBadge = quickCardDemoBadges.get(card.id);
-            if (demoBadge != null) demoBadge.setVisibility(card.demo ? View.VISIBLE : View.GONE);
             QuickCardGraphicView graphic = quickCardGraphics.get(card.id);
             if (graphic != null) graphic.setDescriptor(card);
             applyNavigationSourceChip(card);
@@ -12504,57 +13341,76 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String nativeStateLabel(String state) {
+        if (state == null) return "Indisponível";
+        switch (state) {
+            case "live": return "Ao vivo";
+            case "partial": return "Parcial";
+            case "stale": return "Desatualizado";
+            case "demo": return "DEMO";
+            case "open": return "Aberto";
+            case "closed": return "Fechado";
+            case "fastened": return "Afivelado";
+            case "unfastened": return "Desafivelado";
+            case "warning": return "Alerta";
+            case "normal": return "Normal";
+            case "unknown": return "Sem sinal";
+            case "unavailable": return "Indisponível";
+            default: return state;
+        }
+    }
+
     private String bottomCardAccessibilityDescription(BottomCardDescriptor descriptor) {
         if ("wallpaper".equals(descriptor.id) || "desktops".equals(descriptor.id)) {
-            return "Wallpaper and display fill. " + descriptor.primary + ". " + descriptor.secondary;
+            return "Imagem e fundo. " + descriptor.primary + ". " + descriptor.secondary;
         }
         if ("power".equals(descriptor.id)) {
             StringBuilder description = new StringBuilder("Fluxo de energia. ");
             description.append(descriptor.primary.isEmpty() ? "Fluxo de energia indisponível" : descriptor.primary + " kW");
             if (!descriptor.metricA.isEmpty()) description.append(". ").append(descriptor.metricA);
             if (!descriptor.metricB.isEmpty()) description.append(". ").append(descriptor.metricB);
-            if (!descriptor.secondary.isEmpty()) description.append(". Source ").append(descriptor.secondary);
+            if (!descriptor.secondary.isEmpty()) description.append(". Origem ").append(descriptor.secondary);
             description.append(". Abre os detalhes do fluxo de energia.");
             return description.toString();
         }
         if ("status".equals(descriptor.id)) {
-            StringBuilder description = new StringBuilder("Vehicle status. ");
-            description.append(descriptor.primary.isEmpty() ? "Status unavailable" : descriptor.primary);
-            if (!descriptor.secondary.isEmpty()) description.append(". Source ").append(descriptor.secondary);
-            String[] labels = {"driver door", "front passenger door", "rear left door",
-                    "rear right door", "tailgate"};
+            StringBuilder description = new StringBuilder("Status do veículo. ");
+            description.append(descriptor.primary.isEmpty() ? "Status indisponível" : descriptor.primary);
+            if (!descriptor.secondary.isEmpty()) description.append(". Origem ").append(descriptor.secondary);
+            String[] labels = {"porta do motorista", "porta do passageiro", "porta traseira esquerda",
+                    "porta traseira direita", "porta-malas"};
             for (int i = 0; i < labels.length; i++) {
                 String state = descriptor.openingStates != null && i < descriptor.openingStates.length
                         ? descriptor.openingStates[i] : "unknown";
-                description.append(". ").append(labels[i]).append(" ").append(state);
+                description.append(". ").append(labels[i]).append(" ").append(nativeStateLabel(state));
             }
-            description.append(". Opens vehicle status details.");
+            description.append(". Abre o status do veículo.");
             return description.toString();
         }
         if ("navigation".equals(descriptor.id)) {
-            StringBuilder description = new StringBuilder("Navigation. ");
-            description.append(descriptor.primary.isEmpty() ? "No route data" : descriptor.primary);
+            StringBuilder description = new StringBuilder("Navegação. ");
+            description.append(descriptor.primary.isEmpty() ? "Sem dados de rota" : descriptor.primary);
             if (!descriptor.navIdleCity.isEmpty()) description.append(". ").append(descriptor.navIdleCity);
             if (!descriptor.secondary.isEmpty()) description.append(". ").append(descriptor.secondary);
             if (!descriptor.metricA.isEmpty()) description.append(". ").append(descriptor.metricA);
             if (!descriptor.navIdleAction.isEmpty()) description.append(". ").append(descriptor.navIdleAction);
-            description.append(". Opens navigation.");
+            description.append(". Abre a navegação.");
             return description.toString();
         }
         if (!"tires".equals(descriptor.id)) {
             return descriptor.title + (descriptor.value.isEmpty() ? "" : ": " + descriptor.value);
         }
         String[] readings = tireReadings(descriptor);
-        StringBuilder description = new StringBuilder("Tires. ");
-        description.append("Data state ").append(descriptor.state);
+        StringBuilder description = new StringBuilder("Pneus. ");
+        description.append("Estado dos dados ").append(nativeStateLabel(descriptor.state));
         if (!descriptor.secondary.isEmpty()) {
-            description.append(". Source ").append(descriptor.secondary);
+            description.append(". Origem ").append(descriptor.secondary);
         }
-        String[] positions = {"front left", "front right", "rear left", "rear right"};
+        String[] positions = {"dianteiro esquerdo", "dianteiro direito", "traseiro esquerdo", "traseiro direito"};
         for (int i = 0; i < positions.length; i++) {
-            description.append(". ").append(positions[i]).append(" ").append(readings[i]);
+            description.append(". ").append(positions[i]).append(" ").append(nativeStateLabel(readings[i]));
             if (descriptor.wheelStates != null && i < descriptor.wheelStates.length) {
-                description.append(", ").append(descriptor.wheelStates[i]);
+                description.append(", ").append(nativeStateLabel(descriptor.wheelStates[i]));
             }
         }
         return description.toString();
@@ -13101,7 +13957,7 @@ public final class MainActivity extends Activity {
             boolean last = lastIsExit && row == rows.get(rows.size() - 1);
             android.widget.TextView item = new android.widget.TextView(this);
             item.setText(row.label);
-            item.setTextSize(last ? 13f : 15f);
+            item.setTextSize(18f);
             item.setTypeface(android.graphics.Typeface.create(
                     row.selected ? "sans-serif-medium" : "sans-serif", android.graphics.Typeface.NORMAL));
             item.setTextColor(row.selected ? dockAccentColor
@@ -13211,9 +14067,9 @@ public final class MainActivity extends Activity {
         android.widget.TextView t = new android.widget.TextView(this);
         t.setText(text);
         t.setTextColor(dockLabelColorMuted());
-        t.setTextSize(11f);
-        t.setLetterSpacing(0.08f);
-        t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        t.setTextSize(18f);
+        t.setLetterSpacing(0.02f);
+        t.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         t.setPadding(0, 0, 0, Math.round(6 * density));
         return t;
@@ -13223,7 +14079,7 @@ public final class MainActivity extends Activity {
             float density, Runnable action) {
         android.widget.TextView t = new android.widget.TextView(this);
         t.setText(label);
-        t.setTextSize(14f);
+        t.setTextSize(18f);
         t.setGravity(android.view.Gravity.CENTER);
         t.setPadding(Math.round(16 * density), Math.round(12 * density),
                 Math.round(16 * density), Math.round(12 * density));
@@ -13268,11 +14124,10 @@ public final class MainActivity extends Activity {
 
     /** Caption band under dock icon. */
     private void styleDockCaption(android.widget.TextView labelView, float density) {
-        labelView.setTextSize(10f);
+        labelView.setTextSize(DOCK_CAPTION_SP);
         labelView.setTextColor(0xE6FFFFFF);
         labelView.setGravity(android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
-        labelView.setMaxLines(2);
-        labelView.setMinLines(1);
+        labelView.setMaxLines(1);
         labelView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labelView.setLineSpacing(0f, 0.95f);
         labelView.setIncludeFontPadding(false);
@@ -13288,10 +14143,14 @@ public final class MainActivity extends Activity {
         // Fully opaque: the per-icon entrance animation is gone (the strip fades
         // as a whole in revealLauncherStrip), so nothing would raise it later.
         item.setAlpha(1f);
+        // Width follows the caption: short names keep icons close, long names
+        // still leave a fixed gap between neighbouring captions.
         android.widget.LinearLayout.LayoutParams itemParams = new android.widget.LinearLayout.LayoutParams(
-                itemWidthPx, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        itemParams.rightMargin = Math.round(8 * density);
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        itemParams.rightMargin = Math.round(14 * density);
         item.setLayoutParams(itemParams);
+        item.setMinimumWidth(dockPlatePx(iconSizePx, density) + Math.round(16 * density));
         item.setBackgroundColor(0x00000000);
         item.setClickable(true);
         item.setFocusable(true);
@@ -13308,6 +14167,7 @@ public final class MainActivity extends Activity {
         android.widget.TextView labelView = new android.widget.TextView(this);
         labelView.setTag("label");
         styleDockCaption(labelView, density);
+        labelView.setMaxWidth(itemWidthPx);
         item.addView(labelView);
         return item;
     }
@@ -13757,7 +14617,8 @@ public final class MainActivity extends Activity {
         int boardB = Math.max(boardT + 1, left.bottom);
         int gap = Math.round(8f * density);
         GwmHub.Cell cell = GwmHub.cardRect(boardL, boardT, boardR, boardB, gap);
-        int minW = Math.round(280 * density);
+        // Five tiles in one row: "Configurações" needs ~84dp to stay on one line.
+        int minW = Math.round(444 * density);
         int minH = Math.round(140 * density);
         if (cell.width >= minW && cell.height >= minH) return cell;
         int width = Math.max(minW, cell.width);
@@ -13791,13 +14652,12 @@ public final class MainActivity extends Activity {
         box.setPadding(pad, Math.round(8 * d), pad, pad);
         box.addView(makeGwmHubHeader(d));
 
-        android.widget.LinearLayout top = makeGwmHubRow(d);
-        android.widget.LinearLayout bottom = makeGwmHubRow(d);
+        // One row of five, like Impulse's bottom bar v2 app menu.
+        android.widget.LinearLayout row = makeGwmHubRow(d);
         for (GwmHub.Action action : GwmHub.actions()) {
-            (action.row == 0 ? top : bottom).addView(makeGwmHubTile(action, d));
+            row.addView(makeGwmHubTile(action, d));
         }
-        box.addView(top);
-        box.addView(bottom);
+        box.addView(row);
 
         android.widget.PopupWindow popup = new android.widget.PopupWindow(
                 box, cell.width, cell.height, true);
@@ -13843,8 +14703,8 @@ public final class MainActivity extends Activity {
         android.widget.TextView title = new android.widget.TextView(this);
         title.setText("GWM");
         title.setTextColor(dockLabelColor());
-        title.setTextSize(16f);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+        title.setTextSize(18f);
+        title.setTypeface(tf("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
         android.widget.LinearLayout.LayoutParams titleLp =
                 new android.widget.LinearLayout.LayoutParams(
@@ -13868,43 +14728,74 @@ public final class MainActivity extends Activity {
     }
 
     private View makeGwmHubTile(GwmHub.Action action, float d) {
-        boolean ready = action.reboot
+        boolean ready = action.reboot || action.trips
                 || (hubPackageBound(action.packageName) && !isUserHidden(action.packageName));
+        // Impulse bottom bar v2 style (AppMenuFixedShortcuts): a borderless tile, the GWM
+        // logo in its own colours for Veículo / Configurações / Home, a theme-tinted
+        // glyph for Energia and Reboot, the trips icon in its own colours for Viagens,
+        // one short label under it.
         android.widget.LinearLayout tile = new android.widget.LinearLayout(this);
         tile.setOrientation(android.widget.LinearLayout.VERTICAL);
         tile.setGravity(android.view.Gravity.CENTER);
         int pad = Math.round(6 * d);
-        tile.setPadding(pad, pad, pad, pad);
-        tile.setBackground(makeQuickMenuItemBackground(false, false, d));
+        tile.setPadding(Math.round(2 * d), pad, Math.round(2 * d), pad);
+        android.graphics.drawable.GradientDrawable normalBg = new android.graphics.drawable.GradientDrawable();
+        normalBg.setCornerRadius(12f * d);
+        normalBg.setColor(0x00000000);
+        android.graphics.drawable.GradientDrawable pressedBg = new android.graphics.drawable.GradientDrawable();
+        pressedBg.setCornerRadius(12f * d);
+        pressedBg.setColor(0x402196F3);
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_pressed }, pressedBg);
+        states.addState(new int[0], normalBg);
+        tile.setBackground(states);
         tile.setClickable(true);
         tile.setFocusable(true);
         if (!ready) tile.setAlpha(0.4f);
         android.widget.LinearLayout.LayoutParams lp =
                 new android.widget.LinearLayout.LayoutParams(
                         0, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-        int gap = Math.round(4 * d);
+        int gap = Math.round(2 * d);
         lp.setMargins(gap, 0, gap, 0);
         tile.setLayoutParams(lp);
 
+        boolean logo = !action.reboot && !action.trips && !GwmHub.ENERGY.equals(action.packageName);
+        FrameLayout iconBox = new FrameLayout(this);
+        int boxPx = Math.round(44 * d);
+        tile.addView(iconBox, new android.widget.LinearLayout.LayoutParams(boxPx, boxPx));
         android.widget.ImageView iv = new android.widget.ImageView(this);
         iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        iv.setImageDrawable(gwmHubIcon(action));
-        int icon = Math.round(28 * d);
-        tile.addView(iv, new android.widget.LinearLayout.LayoutParams(icon, icon));
+        iv.setImageDrawable(gwmHubIcon(action, dockLabelColor()));
+        int iconPx = Math.round((logo ? 40 : action.trips ? 34 : 30) * d);
+        iconBox.addView(iv, new FrameLayout.LayoutParams(iconPx, iconPx, android.view.Gravity.CENTER));
 
         android.widget.TextView label = new android.widget.TextView(this);
         label.setText(action.label);
         label.setTextColor(dockLabelColor());
-        label.setTextSize(13f);
+        label.setTextSize(DOCK_CAPTION_SP);
+        label.setTypeface(tf("sans-serif-medium",
+                android.graphics.Typeface.NORMAL));
         label.setGravity(android.view.Gravity.CENTER);
-        label.setMaxLines(2);
+        label.setSingleLine(true);
         label.setEllipsize(android.text.TextUtils.TruncateAt.END);
         android.widget.LinearLayout.LayoutParams labelLp =
                 new android.widget.LinearLayout.LayoutParams(
                         android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        labelLp.topMargin = Math.round(4 * d);
+        labelLp.topMargin = Math.round(2 * d);
         tile.addView(label, labelLp);
+
+        // Reboot is one stray tap away in a moving car: the first tap arms it (red,
+        // "Confirmar?"), a second within GwmHub.REBOOT_CONFIRM_MS runs it. Same as Impulse.
+        final boolean[] armed = { false };
+        final int armedColor = 0xFFFF8A80;
+        final Runnable disarm = () -> {
+            armed[0] = false;
+            normalBg.setColor(0x00000000);
+            label.setText(action.label);
+            label.setTextColor(dockLabelColor());
+            iv.setImageDrawable(gwmHubIcon(action, dockLabelColor()));
+        };
 
         tile.setOnClickListener(v -> {
             if (!ready) {
@@ -13914,159 +14805,1155 @@ public final class MainActivity extends Activity {
                 }
                 return;
             }
+            if (action.reboot) {
+                if (!armed[0]) {
+                    armed[0] = true;
+                    normalBg.setColor(0x47E05252);
+                    label.setText("Confirmar?");
+                    label.setTextColor(armedColor);
+                    iv.setImageDrawable(gwmHubIcon(action, armedColor));
+                    tile.removeCallbacks(disarm);
+                    tile.postDelayed(disarm, GwmHub.REBOOT_CONFIRM_MS);
+                    return;
+                }
+                tile.removeCallbacks(disarm);
+                dismissGwmHubMenu();
+                rebootViaImpulse();
+                return;
+            }
             dismissGwmHubMenu();
-            if (action.reboot) rebootViaShizuku();
-            else launchAppForPackage(action.packageName, action.label);
+            if (action.trips) {
+                callViewerDock("openTrips");
+                return;
+            }
+            launchAppForPackage(action.packageName, action.label);
         });
         return tile;
     }
 
-    /** Glyph for a hub tile. Energy keeps its own colour; the rest follow the theme. */
-    private Drawable gwmHubIcon(GwmHub.Action action) {
+    /**
+     * Glyph for a hub tile, as Impulse draws it: the GWM logo (ic_gwm_shortcut, Impulse's
+     * plate-less ic_gwm) for the three OEM apps, a bolt for Energia and a restart arrow for
+     * Reboot. All white in Impulse; here tinted {@code tint} so the light dock theme reads.
+     */
+    private Drawable gwmHubIcon(GwmHub.Action action, int tint) {
+        if (action.trips) {
+            // Its own colours: the green route and purple camera mark Viagens everywhere.
+            try { return getDrawable(R.drawable.ic_trips); } catch (Exception e) { return null; }
+        }
         int res;
-        boolean tint = true;
         if (action.reboot) {
             res = R.drawable.ic_hub_reboot;
-        } else if (GwmHub.HOME.equals(action.packageName)) {
-            res = R.drawable.ic_hub_home;
         } else if (GwmHub.ENERGY.equals(action.packageName)) {
-            res = R.drawable.ic_energy_assistant;
-            tint = false;
-        } else if (GwmHub.SYSTEM.equals(action.packageName)) {
-            res = R.drawable.ic_sub_settings;
+            res = R.drawable.ic_sub_bolt;
         } else {
-            res = R.drawable.ic_sub_haval;
+            res = R.drawable.ic_gwm_shortcut;
         }
         Drawable drawn = null;
         try { drawn = getDrawable(res); } catch (Exception ignored) {}
-        if (drawn != null && tint) {
+        if (drawn != null) {
             drawn = drawn.mutate();
-            drawn.setColorFilter(dockLabelColor(), PorterDuff.Mode.SRC_IN);
+            drawn.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
         }
         return drawn;
     }
 
-    private void ensureShizukuRebootListener() {
-        if (shizukuRebootListening) return;
-        try {
-            Shizuku.addRequestPermissionResultListener(shizukuRebootListener);
-            shizukuRebootListening = true;
-        } catch (Throwable t) {
-            Log.w(TAG, "Shizuku listener failed", t);
+    /** Reboot the head unit. Impulse runs it as its Shizuku user. */
+    private void rebootViaImpulse() {
+        ImpulseHubClient hub = impulseHub;
+        if (hub == null || !hub.isReady()) {
+            android.widget.Toast.makeText(this, "Impulse indisponível para reiniciar",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
         }
-    }
-
-    /** One use of the Shizuku user service (GwmRebootService): true when it worked. */
-    private interface GwmServiceCall {
-        boolean run(IGwmRebootService service) throws android.os.RemoteException;
-
-        /** A reboot keeps the service bound (it is taking the unit down); anything else lets it go. */
-        default boolean keepBound() {
-            return false;
-        }
-    }
-
-    /** Reboot the head unit through Shizuku. The first tap asks for its grant. */
-    private void rebootViaShizuku() {
-        callGwmService(new GwmServiceCall() {
-            @Override
-            public boolean run(IGwmRebootService service) throws android.os.RemoteException {
-                return service.reboot() == 0;
+        Log.w(TAG, "reboot via Impulse");
+        hub.reboot(code -> {
+            if (code != 0) {
+                android.widget.Toast.makeText(this, "Não foi possível reiniciar",
+                        android.widget.Toast.LENGTH_SHORT).show();
             }
-
-            @Override
-            public boolean keepBound() {
-                return true;
-            }
-        }, "Não foi possível reiniciar");
+        });
     }
 
     /**
      * ENVIAR POR BLUETOOTH where the share activity is not exported
-     * (TripExportProvider.shizuku): Shizuku's user starts it.
+     * (TripExportProvider.impulse): Impulse starts it as its Shizuku user.
      */
-    private void shareViaShizuku(String component, String path) {
-        callGwmService(service -> service.shareFile(component, path) == 0,
-                "Não foi possível abrir o envio por Bluetooth");
-    }
-
-    /** Runs {@code call} in the Shizuku user service. The first use asks for Shizuku's grant. */
-    private void callGwmService(GwmServiceCall call, String failText) {
-        try {
-            if (!Shizuku.pingBinder()) {
-                android.widget.Toast.makeText(this, "Shizuku não está em execução",
+    private void shareViaImpulse(String component, String path) {
+        ImpulseHubClient hub = impulseHub;
+        if (hub == null) return;
+        hub.shareFile(component, path, code -> {
+            if (code != 0) {
+                android.widget.Toast.makeText(this, "Não foi possível abrir o envio por Bluetooth",
                         android.widget.Toast.LENGTH_SHORT).show();
-                return;
             }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                ensureShizukuRebootListener();
-                pendingGwmCall = call;
-                pendingGwmFail = failText;
-                Shizuku.requestPermission(SHIZUKU_REBOOT_REQUEST);
-                return;
-            }
-            runGwmService(call, failText);
-        } catch (Throwable t) {
-            Log.w(TAG, "Shizuku call failed", t);
-            android.widget.Toast.makeText(this, failText, android.widget.Toast.LENGTH_SHORT).show();
-        }
+        });
     }
 
-    private Shizuku.UserServiceArgs gwmRebootArgs() {
-        return new Shizuku.UserServiceArgs(
-                new android.content.ComponentName(this, GwmRebootService.class))
-                .daemon(false)
-                .processNameSuffix("reboot")
-                .debuggable(false)
-                // 2: shareFile. A new version makes Shizuku replace a service still running the old code.
-                .version(2);
-    }
+    // ── Stream widgets (camera, AA map) ──────────────────────────────────────
+    //
+    // The page owns the widgets and sends their rects (setStreamViews). Each one gets a StreamView
+    // over its card, directly above the WebView; Impulse draws the frames into it on its GPU.
 
-    private void unbindGwmReboot() {
-        android.content.ServiceConnection connection = gwmRebootConnection;
-        gwmRebootConnection = null;
-        if (connection == null) return;
-        try {
-            Shizuku.unbindUserService(gwmRebootArgs(), connection, true);
-        } catch (Throwable ignored) {}
+    /** The default rate for the camera and map widgets; the page can ask for up to 30 (h6_streamFps). */
+    private static final int STREAM_MAX_FPS = 15;
+
+    private void ensureImpulseHub() {
+        if (impulseHub != null) return;
+        impulseHub = new ImpulseHubClient(this, this::apiCallerToken, new ImpulseHubClient.Listener() {
+            @Override
+            public void onStreamState(String stream, int state) {
+                for (StreamView v : streamViews.values()) {
+                    if (v.stream.equals(stream)) v.sync();
+                }
+                if (StreamProtocol.STREAM_CAMERA.equals(stream)) CameraRecorder.get(MainActivity.this).sync();
+                publishImpulseSnapshot();
+                pushStreamStateToPage(stream, state);
+            }
+
+            @Override
+            public void onHubStatus(int status) {
+                boolean ready = status == ImpulseHubClient.HUB_READY;
+                publishImpulseSnapshot();
+                for (StreamView v : streamViews.values()) {
+                    if (!ready) v.forget();
+                    v.sync();
+                }
+                CameraRecorder.get(MainActivity.this).onHubChanged(ready);
+                // The page offers or greys out CÂMERA / MAPA on this ("requer Impulse atualizado").
+                if (webView != null) {
+                    webView.evaluateJavascript("window.__app&&__app._onImpulseHub&&__app._onImpulseHub("
+                            + status + ")", null);
+                }
+            }
+        });
+        impulseHub.connect();
+        CameraRecorder.get(this).setHub(impulseHub);
     }
 
     /**
-     * Shizuku 13 keeps shell execution inside a user service. That service
-     * runs as the Shizuku user: it starts {@link GwmHub#REBOOT_COMMAND}, or
-     * the Bluetooth share for a trip export.
+     * What the page reads on its timer (getImpulseStreams): the pushes below are lost if they land
+     * before the page has booted, and the hub connects at startup, often before it has.
      */
-    private void runGwmService(GwmServiceCall call, String failText) {
-        if (gwmRebootConnection != null) return;
-        Log.w(TAG, "GWM service call via Shizuku");
-        gwmRebootConnection = new android.content.ServiceConnection() {
+    private volatile String impulseStreamsJson = "{\"hub\":0,\"streams\":{}}";
+
+    /** Main thread. */
+    private void publishImpulseSnapshot() {
+        ImpulseHubClient hub = impulseHub;
+        if (hub == null) return;
+        try {
+            org.json.JSONObject streams = new org.json.JSONObject();
+            streams.put(StreamProtocol.STREAM_CAMERA, hub.state(StreamProtocol.STREAM_CAMERA));
+            streams.put(StreamProtocol.STREAM_MAP, hub.state(StreamProtocol.STREAM_MAP));
+            impulseStreamsJson = new org.json.JSONObject()
+                    .put("hub", hub.status())
+                    .put("streams", streams)
+                    .toString();
+        } catch (org.json.JSONException ignored) {}
+    }
+
+    /** Rare (a stream starting or stopping), so the page may commit on it. */
+    private void pushStreamStateToPage(String stream, int state) {
+        if (webView == null) return;
+        webView.evaluateJavascript("window.__app&&__app._onImpulseStream&&__app._onImpulseStream("
+                + org.json.JSONObject.quote(stream) + "," + state + ")", null);
+    }
+
+    /** Page -> native: every stream widget on screen, as a JSON list in CSS px. Replaces the set. */
+    private void applyStreamViews(String json) {
+        if (json != null) lastStreamViewsJson = json;
+        if (webView == null || rootLayout == null || impulseHub == null) return;
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        try {
+            org.json.JSONArray list = new org.json.JSONArray(json == null ? "[]" : json);
+            float scale = webView.getScale();
+            if (scale <= 0f) scale = 1f;
+            for (int i = 0; i < list.length(); i++) {
+                org.json.JSONObject o = list.getJSONObject(i);
+                String id = o.optString("id");
+                String stream = o.optString("stream");
+                String variant = o.optString("variant", StreamProtocol.VARIANT_FULL);
+                // The page's rate (h6_streamFps, 15 by default); Impulse caps it at 30.
+                int fps = Math.max(1, Math.min(30, o.optInt("fps", STREAM_MAX_FPS)));
+                if (id.isEmpty() || !(StreamProtocol.STREAM_CAMERA.equals(stream)
+                        || StreamProtocol.STREAM_MAP.equals(stream))) continue;
+                int left = webView.getLeft() + Math.round((float) o.optDouble("l", 0) * scale);
+                int top = webView.getTop() + Math.round((float) o.optDouble("t", 0) * scale);
+                int w = Math.round((float) o.optDouble("w", 0) * scale);
+                int h = Math.round((float) o.optDouble("h", 0) * scale);
+                if (w < 2 || h < 2) continue;
+                seen.add(id);
+                StreamView v = streamViews.get(id);
+                // "sv": a SurfaceView picture instead of a TextureView (StreamView.surfaceMode).
+                boolean sv = o.optBoolean("sv", false);
+                if (v != null && (!v.stream.equals(stream) || v.surfaceMode != sv)) {
+                    removeStreamView(id);
+                    v = null;
+                }
+                if (v == null) {
+                    v = new StreamView(this, impulseHub, id, stream, variant, fps, sv);
+                    rootLayout.addView(v, rootLayout.indexOfChild(webView) + 1, new FrameLayout.LayoutParams(w, h));
+                    streamViews.put(id, v);
+                }
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+                if (lp.width != w || lp.height != h || lp.leftMargin != left || lp.topMargin != top) {
+                    lp.width = w;
+                    lp.height = h;
+                    lp.leftMargin = left;
+                    lp.topMargin = top;
+                    lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                    v.setLayoutParams(lp);
+                }
+                v.setVariant(variant);
+                v.setMaxFps(fps);
+                v.setCornerRadius((float) o.optDouble("rad", 12) * scale);
+                // The recording player's panel is a hole over the page: nothing of ours may show in it.
+                v.setCovered(o.optBoolean("hidden", false) || recordingPlayer != null);
+                String badge = o.optString("badge", "");
+                applyStreamHint(v, o.optString("hint", ""), left, top, w, h, scale,
+                        (float) o.optDouble("rad", 12) * scale, !badge.isEmpty());
+                applyStreamBadge(v, badge, o.optBoolean("badgeOn", false), left, top, w, h, scale);
+                applyStreamFps(v, o.optBoolean("showFps", false), left, top, scale);
+                applyStreamMenu(v, o.optJSONObject("menu"), left, top, w, h, scale);
+                applyStreamTbt(v, o.optJSONObject("tbt"), left, top, w, h, scale);
+            }
+        } catch (org.json.JSONException e) {
+            Log.w(TAG, "bad stream view list", e);
+        }
+        for (String id : new java.util.ArrayList<>(streamViews.keySet())) {
+            if (!seen.contains(id)) removeStreamView(id);
+        }
+    }
+
+    private void removeStreamView(String id) {
+        android.widget.TextView hint = streamHints.remove(id);
+        if (hint != null) rootLayout.removeView(hint);
+        android.widget.LinearLayout tbt = streamTbt.remove(id);
+        if (tbt != null) rootLayout.removeView(tbt);
+        android.widget.TextView badge = streamBadges.remove(id);
+        if (badge != null) {
+            if (badge.getTag() instanceof android.animation.Animator) ((android.animation.Animator) badge.getTag()).cancel();
+            rootLayout.removeView(badge);
+        }
+        android.widget.TextView fps = streamFps.remove(id);
+        if (fps != null) rootLayout.removeView(fps);
+        android.widget.LinearLayout menu = streamMenus.remove(id);
+        if (menu != null) rootLayout.removeView(menu);
+        android.widget.TextView menuRec = streamMenuRec.remove(id);
+        if (menuRec != null) rootLayout.removeView(menuRec);
+        StreamView v = streamViews.remove(id);
+        if (v == null) return;
+        v.release();
+        rootLayout.removeView(v);
+    }
+
+    /**
+     * Page text cannot show through a native view, so a tip over the live picture is drawn here:
+     * a view the size of the card, right above its StreamView, with the text along the bottom on a
+     * dark fade. Takes no touches, so a tap still reaches the card. Hidden with the picture when a
+     * popup covers the card.
+     */
+    private void applyStreamHint(StreamView v, String text, int left, int top, int w, int h,
+                                 float scale, float radius, boolean aboveBadge) {
+        android.widget.TextView t = streamHints.get(v.id);
+        boolean show = !text.isEmpty() && !v.isCovered();
+        if (!show) {
+            if (t != null) t.setVisibility(View.GONE);
+            return;
+        }
+        if (t == null) {
+            t = new android.widget.TextView(this);
+            t.setTextColor(android.graphics.Color.WHITE);
+            t.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            t.setMaxLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setClickable(false);
+            t.setFocusable(false);
+            t.setBackground(new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[] {0x00000000, 0x00000000, 0xB3000000}));
+            t.setClipToOutline(true);
+            streamHints.put(v.id, t);
+            rootLayout.addView(t, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(w, h));
+        }
+        final float r = radius > 0 ? radius : 12 * scale;
+        t.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
-            public void onServiceConnected(android.content.ComponentName name, android.os.IBinder binder) {
-                boolean ok = false;
-                try {
-                    ok = call.run(IGwmRebootService.Stub.asInterface(binder));
-                } catch (Throwable t) {
-                    Log.w(TAG, "GWM service binder failed", t);
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
+            }
+        });
+        if (!text.contentEquals(t.getText())) t.setText(text);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * scale);
+        int padH = Math.round(10 * scale);
+        // Clear of the record badge in the bottom-right corner when there is one.
+        int padB = Math.round((aboveBadge ? 40 : 8) * scale);
+        t.setPadding(padH, 0, padH, padB);
+        t.setVisibility(View.VISIBLE);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        if (lp.width != w || lp.height != h || lp.leftMargin != left || lp.topMargin != top) {
+            lp.width = w;
+            lp.height = h;
+            lp.leftMargin = left;
+            lp.topMargin = top;
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            t.setLayoutParams(lp);
+        }
+    }
+
+    /**
+     * The CÂMERA tap menu. Page buttons cannot show over a native picture, and the owner wants the
+     * picture kept on while choosing, so the buttons are native: the three views as icons, then
+     * the recordings, in the picture's top-left corner. A press goes back to the page
+     * (_cameraMenuAction); a tap anywhere else on the card reaches the page and closes it.
+     */
+    private void applyStreamMenu(StreamView v, org.json.JSONObject menu, int left, int top, int w, int h,
+                                 float scale) {
+        android.widget.LinearLayout row = streamMenus.get(v.id);
+        String key = menu == null || v.isCovered() ? "" : menu.toString() + "|" + w + "x" + h;
+        if (row != null && !key.equals(row.getTag())) {
+            streamMenus.remove(v.id);
+            rootLayout.removeView(row);
+            row = null;
+        }
+        int margin = Math.round(10 * scale);
+        applyStreamMenuRec(v, !key.isEmpty() && menu.optBoolean("rec", false), left, top, h, margin, scale);
+        if (key.isEmpty()) return;
+        if (row == null) {
+            String cur = menu.optString("cur", "");
+            // 360 as a word, the other two as miniatures of what they show (owner's pick, 2026-12-02).
+            // The recordings are a separate pill, bottom-left (applyStreamMenuRec).
+            String[] acts = {"birdseye", "camera", "full"};
+            int n = acts.length;
+            int gap = Math.round(8 * scale);
+            int extra = 0;
+            int full = Math.round(56 * scale);
+            // Fit the card: a row while the buttons stay a comfortable size, else a column.
+            int across = (w - 2 * margin - gap * (n - 1) - extra) / n;
+            int down = (h - 2 * margin - gap * (n - 1) - extra) / n;
+            boolean column = across < Math.round(44 * scale) && down > across;
+            int size = Math.max(Math.round(32 * scale), Math.min(full, column ? down : across));
+            row = new android.widget.LinearLayout(this);
+            row.setOrientation(column ? android.widget.LinearLayout.VERTICAL : android.widget.LinearLayout.HORIZONTAL);
+            row.setTag(key);
+            for (final String act : acts) {
+                boolean on = act.equals(cur);
+                int tint = on ? 0xFF4FD6E8 : 0xFFFFFFFF;
+                View b;
+                if ("birdseye".equals(act)) {
+                    android.widget.TextView tv = new android.widget.TextView(this);
+                    tv.setText("360°");
+                    tv.setTextColor(tint);
+                    tv.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
+                    tv.setGravity(android.view.Gravity.CENTER);
+                    tv.setIncludeFontPadding(false);
+                    tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * 0.27f);
+                    b = tv;
+                } else {
+                    android.widget.ImageView iv = new android.widget.ImageView(this);
+                    iv.setImageResource("camera".equals(act) ? R.drawable.ic_cam_rear
+                            : R.drawable.ic_cam_full);
+                    iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    int pad = Math.round(size * 0.22f);
+                    iv.setPadding(pad, pad, pad, pad);
+                    iv.setColorFilter(tint);
+                    b = iv;
                 }
-                if (!ok) {
-                    android.widget.Toast.makeText(MainActivity.this, failText,
-                            android.widget.Toast.LENGTH_SHORT).show();
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(0xCC0A1018);
+                bg.setCornerRadius(size * 0.25f);
+                bg.setStroke(Math.max(1, Math.round((on ? 2 : 1) * scale)), on ? 0xFF4FD6E8 : 0x33FFFFFF);
+                b.setBackground(bg);
+                b.setContentDescription("rec".equals(act) ? "Gravações" : "camera".equals(act) ? "Câmera"
+                        : "full".equals(act) ? "360° + câmera" : "360°");
+                b.setOnClickListener((view) -> webView.evaluateJavascript(
+                        "window.__app&&__app._cameraMenuAction&&__app._cameraMenuAction("
+                                + org.json.JSONObject.quote(v.id) + "," + org.json.JSONObject.quote(act) + ")", null));
+                android.widget.LinearLayout.LayoutParams blp = new android.widget.LinearLayout.LayoutParams(size, size);
+                if (row.getChildCount() > 0) {
+                    int m = "rec".equals(act) ? gap * 3 : gap;
+                    if (column) blp.topMargin = m; else blp.leftMargin = m;
                 }
-                if (!ok || !call.keepBound()) unbindGwmReboot();
+                row.addView(b, blp);
+            }
+            streamMenus.put(v.id, row);
+            rootLayout.addView(row, rootLayout.getChildCount(), new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) row.getLayoutParams();
+        if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            lp.leftMargin = left + margin;
+            lp.topMargin = top + margin;
+            row.setLayoutParams(lp);
+        }
+    }
+
+    /** The tap menu's "● Gravações": a pill in the picture's bottom-left corner. */
+    private void applyStreamMenuRec(StreamView v, boolean show, int left, int top, int h, int margin, float scale) {
+        android.widget.TextView t = streamMenuRec.get(v.id);
+        if (!show) {
+            if (t != null) {
+                streamMenuRec.remove(v.id);
+                rootLayout.removeView(t);
+            }
+            return;
+        }
+        if (t == null) {
+            t = new android.widget.TextView(this);
+            t.setText("Viagens");
+            t.setTextColor(android.graphics.Color.WHITE);
+            t.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
+            t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 15 * scale);
+            t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            t.setSingleLine(true);
+            int d = Math.round(24 * scale);
+            android.graphics.drawable.Drawable icon = getDrawable(R.drawable.ic_trips);
+            icon.setBounds(0, 0, d, d);
+            t.setCompoundDrawables(icon, null, null, null);
+            t.setCompoundDrawablePadding(Math.round(8 * scale));
+            int padH = Math.round(14 * scale);
+            t.setPadding(padH, 0, padH, 0);
+            t.setMinHeight(Math.round(44 * scale));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xCC0A1018);
+            bg.setCornerRadius(14 * scale);
+            bg.setStroke(Math.max(1, Math.round(scale)), 0x33FFFFFF);
+            t.setBackground(bg);
+            final String id = v.id;
+            t.setOnClickListener((view) -> webView.evaluateJavascript(
+                    "window.__app&&__app._cameraMenuAction&&__app._cameraMenuAction("
+                            + org.json.JSONObject.quote(id) + ",'rec')", null));
+            streamMenuRec.put(v.id, t);
+            rootLayout.addView(t, rootLayout.getChildCount(), new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        int bottom = Math.max(0, rootLayout.getHeight() - (top + h) + margin);
+        if (lp.leftMargin != left + margin || lp.bottomMargin != bottom) {
+            lp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
+            lp.leftMargin = left + margin;
+            lp.bottomMargin = bottom;
+            t.setLayoutParams(lp);
+        }
+    }
+
+    /** Counts what reached the view, so it shows the real rate, not the one asked for. */
+    private void applyStreamFps(StreamView v, boolean show, int left, int top, float scale) {
+        android.widget.TextView t = streamFps.get(v.id);
+        if (!show) {
+            if (t != null) {
+                streamFps.remove(v.id);
+                rootLayout.removeView(t);
+            }
+            return;
+        }
+        if (v.isCovered()) {
+            if (t != null) t.setVisibility(View.GONE);
+            return;
+        }
+        if (t == null) {
+            t = new android.widget.TextView(this);
+            t.setTextColor(android.graphics.Color.WHITE);
+            t.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
+            t.setClickable(false);
+            t.setFocusable(false);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0x99000000);
+            bg.setCornerRadius(999f);
+            t.setBackground(bg);
+            t.setText("–");
+            t.setContentDescription("Quadros por segundo");
+            streamFps.put(v.id, t);
+            v.readFps();
+            rootLayout.addView(t, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+            mainHandler.removeCallbacks(streamFpsTick);
+            mainHandler.postDelayed(streamFpsTick, 1_000L);
+        }
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * scale);
+        int padH = Math.round(9 * scale);
+        int padV = Math.round(4 * scale);
+        t.setPadding(padH, padV, padH, padV);
+        t.setVisibility(View.VISIBLE);
+        int margin = Math.round(8 * scale);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) t.getLayoutParams();
+        if (lp.leftMargin != left + margin || lp.topMargin != top + margin) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            lp.leftMargin = left + margin;
+            lp.topMargin = top + margin;
+            t.setLayoutParams(lp);
+        }
+    }
+
+    /** Runs only while some picture shows its rate. */
+    private final Runnable streamFpsTick = new Runnable() {
+        @Override
+        public void run() {
+            boolean any = false;
+            for (java.util.Map.Entry<String, android.widget.TextView> e : streamFps.entrySet()) {
+                StreamView v = streamViews.get(e.getKey());
+                if (v == null) continue;
+                any = true;
+                int fps = v.readFps();
+                if (fps >= 0) e.getValue().setText(fps + " fps");
+            }
+            if (any) mainHandler.postDelayed(this, 1_000L);
+        }
+    };
+
+    // ── Recordings (CameraRecorder, RecordingPlayer) ─────────────────────────
+
+    private void openRecordingPlayer(String id) {
+        if (rootLayout == null || recordingPlayer != null) return;
+        if (DemoVideo.isId(id) && !DemoVideo.ready(this)) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                if (DemoVideo.make(app) != null) mainHandler.post(() -> openRecordingPlayer(id));
+            }, "demo-video").start();
+            return;
+        }
+        RecordingGroups.Group g = CameraRecorder.get(this).recording(id);
+        if (g == null) return;
+        openPlayer(g.clips, 0, 0, null);
+    }
+
+    private void openTripPlayer(long tripStart) {
+        if (rootLayout == null || recordingPlayer != null) return;
+        long[] span = new long[2];
+        java.util.List<RecordingGroups.Clip> clips = CameraRecorder.get(this).tripClips(tripStart, span);
+        if (clips.isEmpty()) {
+            // No video: the trip's panel and chart alone.
+            for (TripMedia.Trip t : TripRecorder.get(this).tripSpans(tripStart)) {
+                if (t.start != tripStart) continue;
+                span[0] = t.start;
+                span[1] = t.end;
+            }
+            if (span[1] <= span[0]) return;
+        }
+        openPlayer(clips, span[0], span[1], null);
+    }
+
+    /** Every saved trip for the player's Viagens drawer, newest first, with its video mark. */
+    private void loadTripDrawer(TripDrawer drawer) {
+        new Thread(() -> {
+            final java.util.List<TripList.Item> out = new java.util.ArrayList<>();
+            try {
+                TripRecorder rec = TripRecorder.get(this);
+                java.util.Map<Long, Integer> video = new java.util.HashMap<>();
+                org.json.JSONArray v = new org.json.JSONArray(rec.videoJson(0));
+                for (int i = 0; i < v.length(); i++) {
+                    org.json.JSONObject o = v.getJSONObject(i);
+                    video.put(o.getLong("trip"), o.has("deleted") ? TripList.EXPIRED : TripList.VIDEO);
+                }
+                final int page = 200; // the most tripsJson gives at once
+                for (int at = 0; ; at += page) {
+                    org.json.JSONArray t = new org.json.JSONArray(rec.tripsJson(at, page));
+                    for (int i = 0; i < t.length(); i++) {
+                        org.json.JSONObject o = t.getJSONObject(i);
+                        long start = o.getLong("startMs");
+                        Integer mark = video.get(start);
+                        out.add(new TripList.Item(start, o.getLong("endMs"), o.optDouble("km", 0),
+                                o.isNull("startPlace") ? "" : o.optString("startPlace"),
+                                o.isNull("endPlace") ? "" : o.optString("endPlace"),
+                                mark == null ? TripList.NO_VIDEO : mark));
+                    }
+                    if (t.length() < page) break;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "trip list unavailable", e);
+            }
+            mainHandler.post(() -> drawer.setTrips(out));
+        }, "trip-drawer").start();
+    }
+
+    /** {@code tripStart} > 0: the clips on the trip's clock, gaps filled from its samples. */
+    /**
+     * Debug builds: a demo trip in the player, as a trip (panel, chart, map). Its samples come from
+     * the page ({@code json}: {"points": [...]}, as tripJson gives them), its video from DemoVideo.
+     */
+    private void openDemoTrip(String id, String json) {
+        if (rootLayout == null || recordingPlayer != null || !DemoVideo.isId(id)) return;
+        final long[] span = DemoVideo.span(id);
+        if (span == null) return;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            if (DemoVideo.make(app) == null) return;
+            final java.util.List<double[]> rows = rowsOf(json, span[0]);
+            mainHandler.post(() -> {
+                if (rootLayout == null || recordingPlayer != null) return;
+                RecordingGroups.Group g = DemoVideo.group(app, id);
+                if (g != null) openPlayer(g.clips, span[0], span[1], rows);
+            });
+        }, "demo-video").start();
+    }
+
+    /**
+     * {@code rows}: the trip's samples when the caller has them (the demo); null reads them from
+     * trips.db.
+     */
+    private void openPlayer(java.util.List<RecordingGroups.Clip> clips, long tripStart, long tripEnd,
+                            java.util.List<double[]> rows) {
+        java.util.List<java.io.File> files = new java.util.ArrayList<>();
+        long[] starts = new long[clips.size()];
+        long[] lengths = new long[clips.size()];
+        for (int i = 0; i < clips.size(); i++) {
+            RecordingGroups.Clip c = clips.get(i);
+            files.add(CameraRecorder.fileOf(c));
+            starts[i] = c.start;
+            lengths[i] = Math.max(1, c.end - c.start);
+        }
+        recordingTelemetryJson = "";
+        final RecordingPlayer[] self = new RecordingPlayer[1];
+        recordingPlayer = self[0] = new RecordingPlayer(this, files, starts, lengths, tripStart, tripEnd,
+                pageTopInsetPx(), compensatedBottomMarginPx(launcherBottomGapPx()), new RecordingPlayer.Host() {
+            @Override
+            public void onPanel(boolean shown, int left, int top, int width, int height,
+                                int stripLeft, int stripTop, int stripWidth, int stripHeight) {
+                // The quick-card rail is a native view above the page: it would show through the
+                // strip's hole, so it steps aside while the strip is up.
+                hideCardRailForPlayer(shown && stripWidth > 0);
+                pushRecordingPanel(shown, left, top, width, height, stripLeft, stripTop, stripWidth, stripHeight);
             }
 
             @Override
-            public void onServiceDisconnected(android.content.ComponentName name) {
-                gwmRebootConnection = null;
+            public int panelBottomLimit() {
+                return recordingPanelBottomLimit();
             }
-        };
+
+            @Override
+            public void loadTrips(TripDrawer drawer) {
+                loadTripDrawer(drawer);
+            }
+
+            @Override
+            public void openTrip(long start) {
+                openTripPlayer(start);
+            }
+
+            @Override
+            public void onPosition(long ms, boolean playing, float speed) {
+                if (webView == null) return;
+                webView.evaluateJavascript("window.__app&&__app._recPos&&__app._recPos(" + ms + ","
+                        + playing + "," + speed + ")", null);
+            }
+        }, () -> {
+            RecordingPlayer p = recordingPlayer;
+            recordingPlayer = null;
+            recordingTelemetryJson = "";
+            hideCardRailForPlayer(false);
+            if (p != null) rootLayout.removeView(p);
+            // The camera / map widgets come back as the page last placed them.
+            applyStreamViews(lastStreamViewsJson);
+        });
+        recordingPlayer.setElevation(64 * getResources().getDisplayMetrics().density);
+        rootLayout.addView(recordingPlayer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // Those widgets sit above the page, so they would show through the panel's hole: cover them.
+        applyStreamViews(lastStreamViewsJson);
+        loadRecordingTelemetry(self[0], files, starts, lengths, tripStart, tripEnd, rows);
+    }
+
+    /**
+     * The trip's samples for the gaps between recordings, {epoch ms, kmh, kw, lat, lon, fuel mode,
+     * fuel rate}: the
+     * per-second points while the trip still has them, else its compact route (kept forever).
+     */
+    private java.util.List<double[]> tripRows(long tripStart) {
+        return rowsOf(TripRecorder.get(this).tripJson(tripStart, 6000), tripStart);
+    }
+
+    /** tripJson's {"points"} or {"route"} as tripRows gives them; empty if unreadable. */
+    private java.util.List<double[]> rowsOf(String json, long tripStart) {
+        java.util.List<double[]> out = new java.util.ArrayList<>();
         try {
-            Shizuku.bindUserService(gwmRebootArgs(), gwmRebootConnection);
-        } catch (Throwable t) {
-            Log.w(TAG, "bind GWM service failed", t);
-            gwmRebootConnection = null;
-            android.widget.Toast.makeText(this, failText, android.widget.Toast.LENGTH_SHORT).show();
+            org.json.JSONObject d = new org.json.JSONObject(json);
+            org.json.JSONArray pts = d.optJSONArray("points");
+            org.json.JSONArray route = d.optJSONArray("route");
+            boolean usePoints = pts != null && pts.length() >= 2;
+            org.json.JSONArray rows = usePoints ? pts : route;
+            if (rows == null) return out;
+            // points: [t, lat, lon, alt, kmh, kw, mode, rate, ice, km]; route: [lat, lon, kmh, kw, mode, rate, alt, t, road]
+            int[] col = usePoints ? new int[]{0, 4, 5, 1, 2, 6, 7} : new int[]{7, 2, 3, 0, 1, 4, 5};
+            for (int i = 0; i < rows.length(); i++) {
+                org.json.JSONArray r = rows.optJSONArray(i);
+                if (r == null || r.isNull(col[0])) continue;
+                double[] row = new double[col.length];
+                for (int k = 0; k < col.length; k++) row[k] = r.isNull(col[k]) ? Double.NaN : r.optDouble(col[k], Double.NaN);
+                out.add(row);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "trip samples unavailable for " + tripStart, e);
         }
+        return out;
+    }
+
+    /** The open recording's telemetry for the page (getRecordingTelemetry); "" until read. */
+    private volatile String recordingTelemetryJson = "";
+    /** The page's last stream widget list, re-applied when the player opens and closes. */
+    private String lastStreamViewsJson = "[]";
+
+    /**
+     * Reads the clips' .tlm sidecars off the main thread (~40 KB a minute), then hands the scrubber
+     * its profile and the page its series. A recording with none plays as before, without a panel.
+     */
+    private void loadRecordingTelemetry(RecordingPlayer p, java.util.List<java.io.File> files,
+                                        long[] starts, long[] lengths, long tripStart, long tripEnd,
+                                        java.util.List<double[]> given) {
+        final boolean trip = tripStart > 0 && tripEnd > tripStart;
+        long total = 0;
+        for (long l : lengths) total += l;
+        if (trip) total = tripEnd - tripStart;
+        if (trip && starts.length > 0) {
+            total = Math.max(total, starts[starts.length - 1] - tripStart + lengths[lengths.length - 1]);
+        }
+        final long sum = total;
+        new Thread(() -> {
+            long t0 = android.os.SystemClock.uptimeMillis();
+            RecordingTelemetry t = new RecordingTelemetry(sum);
+            long off = 0;
+            java.util.List<long[]> video = new java.util.ArrayList<>();
+            for (int i = 0; i < files.size(); i++) {
+                if (trip) off = Math.max(0, starts[i] - tripStart);
+                video.add(new long[]{off, off + lengths[i]});
+                java.io.File tlm = CameraRecorder.sidecar(files.get(i));
+                if (tlm.isFile()) {
+                    try (java.io.Reader r = new java.io.InputStreamReader(
+                            new java.io.FileInputStream(tlm), java.nio.charset.StandardCharsets.UTF_8)) {
+                        t.addClip(r, off, starts[i], lengths[i]);
+                    } catch (Exception e) {
+                        Log.w(TAG, "cannot read " + tlm.getName(), e);
+                    }
+                }
+                off += lengths[i];
+            }
+            // The demo's clips have no .tlm, so its samples run under the video too.
+            if (trip && given != null) t.addTripPoints(tripStart, given, new java.util.ArrayList<>());
+            else if (trip) t.addTripPoints(tripStart, tripRows(tripStart), video);
+            t.setVideo(video);
+            final boolean any = !t.isEmpty();
+            final float[] profile = any ? t.speedProfile(600) : null;
+            final java.util.List<long[]> events = any ? t.events() : null;
+            final String json = any ? t.toJson() : "";
+            Log.i(TAG, "recording " + files.size() + " clips: telemetry " + json.length() + " chars, "
+                    + (events == null ? 0 : events.size()) + " marks, "
+                    + (android.os.SystemClock.uptimeMillis() - t0) + " ms");
+            mainHandler.post(() -> {
+                if (recordingPlayer != p) return;
+                recordingTelemetryJson = json;
+                p.setTelemetry(profile, events);
+            });
+        }, "rec-telemetry").start();
+    }
+
+    /**
+     * The top of the quick-card rail when it is on screen, in root px; 0 when it is not. It is a
+     * native view above the page, so the panel must end above it or the cards show through.
+     */
+    private int recordingPanelBottomLimit() {
+        View rail = cardsScrollView != null && cardsScrollView.isShown() ? cardsScrollView
+                : stripContainer != null && stripContainer.isShown() ? stripContainer : null;
+        if (rail == null || rootLayout == null || rail.getHeight() <= 0) return 0;
+        int[] r = new int[2];
+        int[] root = new int[2];
+        rail.getLocationInWindow(r);
+        rootLayout.getLocationInWindow(root);
+        return r[1] - root[1];
+    }
+
+    /**
+     * The recording player's chart strip is up: the launcher strip (drawer and quick cards) sits
+     * where it is and, being a native view above the page, would show through it and take its
+     * taps. It stays hidden meanwhile; updateLauncherStripVisibility owns bringing it back.
+     */
+    private boolean recordingStripUp;
+
+    private void hideCardRailForPlayer(boolean hide) {
+        if (recordingStripUp == hide) return;
+        recordingStripUp = hide;
+        if (hide) {
+            if (stripContainer != null) stripContainer.setVisibility(View.GONE);
+        } else if (!SHELL_APPS.equals(shellMode)) {
+            updateLauncherStripVisibility();
+        }
+    }
+
+    /** Where the page draws the telemetry panel and the chart strip: the player's holes, in CSS px. */
+    private void pushRecordingPanel(boolean shown, int left, int top, int width, int height,
+                                    int stripLeft, int stripTop, int stripWidth, int stripHeight) {
+        if (webView == null) return;
+        float scale = webView.getScale();
+        if (scale <= 0f) scale = 1f;
+        String js;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject()
+                    .put("shown", shown)
+                    .put("l", (left - webView.getLeft()) / scale)
+                    .put("t", (top - webView.getTop()) / scale)
+                    .put("w", width / scale)
+                    .put("h", height / scale)
+                    .put("sl", (stripLeft - webView.getLeft()) / scale)
+                    .put("st", (stripTop - webView.getTop()) / scale)
+                    .put("sw", stripWidth / scale)
+                    .put("sh", stripHeight / scale);
+            js = "window.__app&&__app._recPanel&&__app._recPanel(" + o + ")";
+        } catch (org.json.JSONException e) {
+            return;
+        }
+        webView.evaluateJavascript(js, null);
+    }
+
+    /**
+     * The record badge: "● GRAVAR" idle, "● REC" with a red dot while recording. Drawn here for
+     * the same reason as the hint; the touch lands on the page's own (invisible) button at the
+     * same corner of the card (.hv-cam-rec-hit), so this view takes none. Bottom-right, not
+     * top-right: the page's transparent top chrome overlaps the first widget row and takes
+     * touches there (measured in the page: y 22-80 over a card starting at y 40).
+     */
+    private void applyStreamBadge(StreamView v, String text, boolean on, int left, int top, int w, int h,
+                                  float scale) {
+        android.widget.TextView b = streamBadges.get(v.id);
+        if (text.isEmpty() || v.isCovered()) {
+            if (b != null) b.setVisibility(View.GONE);
+            return;
+        }
+        if (b == null) {
+            b = new android.widget.TextView(this);
+            b.setTextColor(android.graphics.Color.WHITE);
+            b.setSingleLine(true);
+            b.setClickable(false);
+            b.setFocusable(false);
+            b.setTypeface(tf("sans-serif", android.graphics.Typeface.BOLD));
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0x99000000);
+            bg.setCornerRadius(999f);
+            b.setBackground(bg);
+            streamBadges.put(v.id, b);
+            android.widget.TextView hint = streamHints.get(v.id);
+            int above = rootLayout.indexOfChild(hint != null ? hint : v) + 1;
+            rootLayout.addView(b, above, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        if ("●".equals(text)) {
+            // Recording: only a red dot, breathing slowly. It says "recording" and nothing more.
+            int d = Math.round(18 * scale);
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            dot.setColor(0xFFFF3B30);
+            dot.setStroke(Math.max(1, Math.round(2 * scale)), 0x66000000);
+            dot.setSize(d, d);
+            b.setText("");
+            b.setBackground(dot);
+            b.setPadding(0, 0, 0, 0);
+            b.setMinWidth(d);
+            b.setMinHeight(d);
+            b.setContentDescription("Gravando");
+            if (b.getTag() == null) {
+                android.animation.ObjectAnimator blink = android.animation.ObjectAnimator.ofFloat(b, View.ALPHA, 1f, 0.2f);
+                blink.setDuration(1100);
+                blink.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+                blink.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+                blink.start();
+                b.setTag(blink);
+            }
+        } else {
+            android.text.SpannableString s = new android.text.SpannableString(text);
+            b.setText(s);
+            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 13 * scale);
+            int padH = Math.round(9 * scale);
+            int padV = Math.round(4 * scale);
+            b.setPadding(padH, padV, padH, padV);
+        }
+        b.setVisibility(View.VISIBLE);
+        int margin = Math.round(12 * scale);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+        // The dot is a fixed square: a wrapped TextView keeps a line's height even with no text,
+        // which stretched the circle into an upright oval.
+        int size = "●".equals(text) ? Math.round(18 * scale) : FrameLayout.LayoutParams.WRAP_CONTENT;
+        // Top right (owner, 2026-12-03): the view buttons and the fps label hold the top left, and
+        // the Gravações pill the bottom left.
+        int right = Math.max(0, rootLayout.getWidth() - (left + w) + margin);
+        int topM = Math.max(0, top + margin);
+        if (lp.rightMargin != right || lp.topMargin != topM || lp.width != size || lp.height != size) {
+            lp.width = size;
+            lp.height = size;
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+            lp.rightMargin = right;
+            lp.topMargin = topM;
+            lp.bottomMargin = 0;
+            b.setLayoutParams(lp);
+        }
+    }
+
+    /**
+     * The next turn over a MAPA widget, top left, laid out like the NAVEGAÇÃO card on the bottom
+     * row: the arrow over the distance in the accent colour, then the street and the trip
+     * (Restante / Tempo / Chegada). Native because the map picture is a native view above the
+     * page, so page markup under it cannot show. {@code tbt}: {g: SVG path in a 24 box (the page's
+     * NAV_TURN_GLYPHS), d, s, rem, dur, eta, acc: "#rrggbb"}; null hides it.
+     */
+    private void applyStreamTbt(StreamView v, org.json.JSONObject tbt, int left, int top, int w, int h, float scale) {
+        android.widget.LinearLayout card = streamTbt.get(v.id);
+        if (tbt == null || v.isCovered()) {
+            if (card != null) {
+                streamTbt.remove(v.id);
+                rootLayout.removeView(card);
+            }
+            return;
+        }
+        String g = tbt.optString("g", "");
+        String d = tbt.optString("d", "");
+        String s = tbt.optString("s", "");
+        String rem = tbt.optString("rem", "");
+        String dur = tbt.optString("dur", "");
+        String eta = tbt.optString("eta", "");
+        int accent = 0xFF2AA7B7;
+        try {
+            String a = tbt.optString("acc", "");
+            if (a.startsWith("#")) accent = android.graphics.Color.parseColor(a);
+        } catch (IllegalArgumentException ignored) {}
+        boolean minimal = "min".equals(tbt.optString("m", "full"));
+        String key = (minimal ? "min|" : "full|") + g + "|" + d + "|" + s + "|" + rem + "|" + dur + "|" + eta + "|"
+                + accent + "|" + w + "|" + scale;
+        if (card == null) {
+            card = new android.widget.LinearLayout(this);
+            card.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            card.setClickable(false);
+            card.setFocusable(false);
+            streamTbt.put(v.id, card);
+            rootLayout.addView(card, rootLayout.indexOfChild(v) + 1, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        }
+        if (!key.equals(card.getTag()) && minimal) {
+            card.setTag(key);
+            card.removeAllViews();
+            buildTbtPill(card, g, d, s, rem, dur, eta, w, scale);
+        } else if (!key.equals(card.getTag())) {
+            card.setTag(key);
+            card.removeAllViews();
+            float u = scale; // CSS px -> device px
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(0xEB161E28);
+            bg.setCornerRadius(20 * u);
+            bg.setStroke(Math.max(1, Math.round(u)), 0x1FFFFFFF);
+            card.setBackground(bg);
+            int padH = Math.round(20 * u);
+            int padV = Math.round(14 * u);
+            card.setPadding(padH, padV, Math.round(24 * u), padV);
+            card.setContentDescription("Próxima manobra: " + d + " " + s);
+
+            // Left: the arrow over the distance.
+            android.widget.LinearLayout man = new android.widget.LinearLayout(this);
+            man.setOrientation(android.widget.LinearLayout.VERTICAL);
+            man.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            android.widget.ImageView arrow = new android.widget.ImageView(this);
+            int icon = Math.round(52 * u);
+            TurnGlyph glyph = new TurnGlyph(g, 2.2f * icon / 24f);
+            glyph.setColor(accent);
+            arrow.setImageDrawable(glyph);
+            man.addView(arrow, new android.widget.LinearLayout.LayoutParams(icon, icon));
+            if (!d.isEmpty()) {
+                android.widget.TextView dist = tbtText(d, 22 * u, true, 0xFFFFFFFF);
+                android.widget.LinearLayout.LayoutParams dl = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                dl.topMargin = Math.round(4 * u);
+                man.addView(dist, dl);
+            }
+            card.addView(man);
+
+            // Right: the street, then the trip.
+            android.widget.LinearLayout text = new android.widget.LinearLayout(this);
+            text.setOrientation(android.widget.LinearLayout.VERTICAL);
+            android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            tl.leftMargin = Math.round(22 * u);
+            int maxText = Math.max(Math.round(120 * u), w - Math.round(24 * u) - padH - Math.round(24 * u)
+                    - icon - Math.round(22 * u));
+            if (!s.isEmpty()) {
+                android.widget.TextView street = tbtText(s, 26 * u, true, 0xFFFFFFFF);
+                // Its own text width, capped: left to WRAP_CONTENT the column took the metric
+                // row's width and cut "Rua Doutor Armando Lopes" at 242 px of ~430 (on the car).
+                int tw = (int) Math.ceil(street.getPaint().measureText(s)) + 2;
+                text.addView(street, new android.widget.LinearLayout.LayoutParams(Math.min(tw, maxText),
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            android.widget.LinearLayout metrics = new android.widget.LinearLayout(this);
+            metrics.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            String[][] cols = {{rem, "Restante"}, {dur, "Tempo"}, {eta, "Chegada"}};
+            boolean first = true;
+            for (String[] c : cols) {
+                if (c[0].isEmpty()) continue;
+                android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+                col.setOrientation(android.widget.LinearLayout.VERTICAL);
+                boolean isEta = "Chegada".equals(c[1]);
+                col.addView(tbtText(c[0], 22 * u, true, isEta ? accent : 0xFFFFFFFF));
+                col.addView(tbtText(c[1], 13 * u, false, 0xFFC7D1DB));
+                android.widget.LinearLayout.LayoutParams cl = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (!first) cl.leftMargin = Math.round(24 * u);
+                first = false;
+                metrics.addView(col, cl);
+            }
+            if (metrics.getChildCount() > 0) {
+                android.widget.LinearLayout.LayoutParams ml = new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                ml.topMargin = Math.round(8 * u);
+                text.addView(metrics, ml);
+            }
+            card.addView(text, tl);
+        }
+        card.setVisibility(View.VISIBLE);
+        // Position (MAPA hold menu > Posição): t/b + l/c/r inside the map. The card wraps its
+        // content, so it is measured against the map's width to place the centre and right.
+        int margin = Math.round(12 * scale);
+        String pos = tbt.optString("p", "tl");
+        card.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, w - 2 * margin), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int cw = card.getMeasuredWidth();
+        int ch = card.getMeasuredHeight();
+        char hz = pos.length() > 1 ? pos.charAt(1) : 'l';
+        int x = hz == 'r' ? left + w - margin - cw : (hz == 'c' ? left + (w - cw) / 2 : left + margin);
+        int y = pos.startsWith("b") ? top + h - margin - ch : top + margin;
+        x = Math.max(left + margin, x);
+        y = Math.max(top + margin, y);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
+        if (lp.leftMargin != x || lp.topMargin != y) {
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            lp.leftMargin = x;
+            lp.topMargin = y;
+            card.setLayoutParams(lp);
+        }
+    }
+
+    /** Detalhes da navegação > Mínimo: one small pill, arrow + distance + street, the trip under it. */
+    private void buildTbtPill(android.widget.LinearLayout card, String g, String d, String s,
+                              String rem, String dur, String eta, int w, float scale) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xD90B1118);
+        bg.setCornerRadius(18 * scale);
+        card.setBackground(bg);
+        card.setPadding(Math.round(8 * scale), Math.round(6 * scale), Math.round(12 * scale), Math.round(6 * scale));
+        card.setContentDescription("Próxima manobra: " + d + " " + s);
+        android.widget.ImageView arrow = new android.widget.ImageView(this);
+        int icon = Math.round(38 * scale);
+        arrow.setImageDrawable(new TurnGlyph(g, Math.max(2.5f, 2.2f * icon / 24f)));
+        card.addView(arrow, new android.widget.LinearLayout.LayoutParams(icon, icon));
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+        if (!d.isEmpty()) {
+            b.append(d);
+            b.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, d.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new android.text.style.RelativeSizeSpan(1.25f), 0, d.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (!s.isEmpty()) b.append(d.isEmpty() ? "" : "   ").append(s);
+        StringBuilder trip = new StringBuilder();
+        for (String part : new String[] {rem, dur, eta.isEmpty() ? "" : "chegada " + eta}) {
+            if (part.isEmpty()) continue;
+            if (trip.length() > 0) trip.append("  ·  ");
+            trip.append(part);
+        }
+        if (trip.length() > 0) {
+            b.append('\n');
+            int from = b.length();
+            b.append(trip);
+            b.setSpan(new android.text.style.RelativeSizeSpan(0.85f), from, b.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.setSpan(new android.text.style.ForegroundColorSpan(0xC8FFFFFF), from, b.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(b);
+        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 16 * scale);
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setMaxWidth(Math.max(Math.round(80 * scale), w - Math.round(24 * scale) - icon - Math.round(28 * scale)));
+        android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        tl.leftMargin = Math.round(8 * scale);
+        card.addView(t, tl);
+    }
+
+    private android.widget.TextView tbtText(String s, float px, boolean bold, int color) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px);
+        t.setTypeface(tf("sans-serif-medium", bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL));
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setIncludeFontPadding(false);
+        t.setClickable(false);
+        t.setFocusable(false);
+        return t;
+    }
+
+    /** Strokes one of the page's turn glyphs (absolute M / L / C in a 24 box), white with round ends. */
+    static final class TurnGlyph extends android.graphics.drawable.Drawable {
+        private final android.graphics.Path path = new android.graphics.Path();
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Matrix m = new android.graphics.Matrix();
+        private final android.graphics.Path drawn = new android.graphics.Path();
+
+        TurnGlyph(String d, float strokePx) {
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setColor(android.graphics.Color.WHITE);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setStrokeWidth(strokePx);
+            parse(d == null ? "" : d, path);
+        }
+
+        void setColor(int c) {
+            paint.setColor(c);
+            invalidateSelf();
+        }
+
+        static void parse(String d, android.graphics.Path p) {
+            String[] tk = d.trim().split("[\\s,]+");
+            char cmd = 'M';
+            int i = 0;
+            try {
+                while (i < tk.length) {
+                    String s = tk[i];
+                    if (s.isEmpty()) { i++; continue; }
+                    char c = s.charAt(0);
+                    if (Character.isLetter(c)) { cmd = c; i++; continue; }
+                    if (cmd == 'M') { p.moveTo(f(tk[i]), f(tk[i + 1])); i += 2; cmd = 'L'; }
+                    else if (cmd == 'L') { p.lineTo(f(tk[i]), f(tk[i + 1])); i += 2; }
+                    else if (cmd == 'C') {
+                        p.cubicTo(f(tk[i]), f(tk[i + 1]), f(tk[i + 2]), f(tk[i + 3]), f(tk[i + 4]), f(tk[i + 5]));
+                        i += 6;
+                    } else i++;
+                }
+            } catch (RuntimeException ignored) {
+                // A glyph this parser does not know: draw what it got so far.
+            }
+        }
+
+        private static float f(String s) {
+            return Float.parseFloat(s);
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            m.setScale(b.width() / 24f, b.height() / 24f);
+            m.postTranslate(b.left, b.top);
+            path.transform(m, drawn);
+            c.drawPath(drawn, paint);
+        }
+
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Window visible or not: a hidden window detaches, so Impulse stops drawing (and the camera idles). */
+    private void setStreamViewsActive(boolean on) {
+        for (StreamView v : streamViews.values()) v.setActive(on);
     }
 
     /** Small leading glyph for each GWM flyout row. */
@@ -14142,17 +16029,6 @@ public final class MainActivity extends Activity {
             item.setTranslationX(0f);
             item.setTrailPx(0f);
         }
-    }
-
-    private void bindProjectionSlot(ProjectionPresence.Kind kind) {
-        if (projectionItem == null) return;
-        if (kind == null || kind == ProjectionPresence.Kind.NONE) {
-            projectionItem.setVisibility(View.GONE);
-            return;
-        }
-        Drawable icon = projectionPresence != null ? projectionPresence.iconFor(kind) : null;
-        String label = projectionPresence != null ? projectionPresence.labelFor(kind) : "";
-        bindDockItem(projectionItem, icon, label, v -> launchProjection(kind));
     }
 
     private void bindRecentSlots(PackageManager pm, List<ResolveInfo> apps) {
@@ -14280,11 +16156,11 @@ public final class MainActivity extends Activity {
         box.setMinimumWidth(Math.round(220 * d));
 
         final boolean isHub = DockAppOverrides.GWM_HUB_PKG.equals(pkg);
-        box.addView(makeDockMenuRow("Customize…", () -> {
+        box.addView(makeDockMenuRow("Personalizar…", () -> {
             dismissDockEditMenu();
             showDockCustomizeSheet(anchor, pkg);
         }));
-        box.addView(makeDockMenuRow("Hide", () -> {
+        box.addView(makeDockMenuRow("Ocultar", () -> {
             dismissDockEditMenu();
             if (isHub) {
                 hideGwmHub();
@@ -14294,13 +16170,13 @@ public final class MainActivity extends Activity {
         }));
         if (!isHub && canToggleOpenAsWindow(pkg)) {
             boolean on = prefersWindow(pkg);
-            box.addView(makeDockMenuRow(on ? "✓ Open as window" : "Open as window", () -> {
+            box.addView(makeDockMenuRow(on ? "✓ Abrir em janela" : "Abrir em janela", () -> {
                 dismissDockEditMenu();
                 toggleOpenAsWindow(pkg);
             }));
         }
         if (!hiddenPackages.isEmpty()) {
-            box.addView(makeDockMenuRow("Unhide selected…", () -> {
+            box.addView(makeDockMenuRow("Mostrar ocultos…", () -> {
                 dismissDockEditMenu();
                 showUnhidePicker();
             }));
@@ -14460,7 +16336,7 @@ public final class MainActivity extends Activity {
         nameField.setText(curName != null ? curName : "");
         nameField.setHintTextColor(dockLabelColorMuted());
         nameField.setTextColor(dockLabelColor());
-        nameField.setTextSize(16f);
+        nameField.setTextSize(18f);
         nameField.setSingleLine(true);
         nameField.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -14524,7 +16400,7 @@ public final class MainActivity extends Activity {
             android.widget.TextView t = new android.widget.TextView(this);
             t.setText("Padrão");
             t.setTextColor(dockLabelColor());
-            t.setTextSize(8f);
+            t.setTextSize(18f);
             t.setGravity(android.view.Gravity.CENTER);
             cell.addView(t, new android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -14750,11 +16626,25 @@ public final class MainActivity extends Activity {
         notifyAppsCatalogChanged();
     }
 
+    /**
+     * Tell the WebView its apps grid is stale. Pass the package when known so
+     * Side-by-Side can drop that tile immediately (PackageManager can still
+     * list it for a beat after PACKAGE_REMOVED).
+     */
     private void notifyAppsCatalogChanged() {
+        notifyAppsCatalogChanged(null);
+    }
+
+    private void notifyAppsCatalogChanged(String packageName) {
         if (webView == null) return;
+        final String pkg = packageName != null ? packageName : "";
+        // Safe for evaluateJavascript string literal: launcher packages are
+        // [A-Za-z0-9_.]+ — reject anything else rather than risk injection.
+        final String arg = pkg.matches("[A-Za-z][A-Za-z0-9_.]*")
+                ? ("'" + pkg + "'") : "null";
         webView.post(() -> webView.evaluateJavascript(
                 "try{if(window.__app&&typeof window.__app._invalidateAppsCatalog==='function'){"
-                        + "window.__app._invalidateAppsCatalog();}}catch(e){}",
+                        + "window.__app._invalidateAppsCatalog(" + arg + ");}}catch(e){}",
                 null));
     }
 
@@ -14789,7 +16679,7 @@ public final class MainActivity extends Activity {
         android.widget.TextView title = new android.widget.TextView(this);
         title.setText("Apps ocultos");
         title.setTextColor(0x99FFFFFF);
-        title.setTextSize(14f);
+        title.setTextSize(18f);
         title.setPadding(Math.round(6 * d), 0, Math.round(6 * d), Math.round(6 * d));
         box.addView(title);
 
@@ -14827,7 +16717,7 @@ public final class MainActivity extends Activity {
             android.widget.TextView tv = new android.widget.TextView(this);
             tv.setText(label);
             tv.setTextColor(0xFFFFFFFF);
-            tv.setTextSize(16f);
+            tv.setTextSize(18f);
             tv.setSingleLine(true);
             tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tv.setMaxWidth(Math.round(240 * d));
@@ -14913,7 +16803,7 @@ public final class MainActivity extends Activity {
         android.widget.TextView row = new android.widget.TextView(this);
         row.setText(title);
         row.setTextColor(0xFFFFFFFF);
-        row.setTextSize(16f);
+        row.setTextSize(18f);
         row.setMinHeight(Math.round(48 * d));
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         row.setPadding(Math.round(10 * d), Math.round(12 * d), Math.round(10 * d), Math.round(12 * d));
@@ -14954,7 +16844,13 @@ public final class MainActivity extends Activity {
         }
         updatePinnedVisibility();
         refreshRecentSlots();
-        notifyAppsCatalogChanged();
+        notifyAppsCatalogChanged(pkg);
+        // Second pass once PackageManager has settled — covers the case where
+        // the WebView was paused during the system uninstall UI and the first
+        // evaluateJavascript was a no-op, without refetching on every resume.
+        if (!persistHide) {
+            mainHandler.postDelayed(() -> notifyAppsCatalogChanged(pkg), 900);
+        }
     }
 
     /** Recents already occupy the left slots — drop the same package from the main row. */
@@ -15240,6 +17136,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        clearPendingProjection();
         dismissDockEditMenu();
         // Telemetry stays registered across pause: opening a freeform app pauses
         // this activity, and the car keeps sending door/light/speed events that
@@ -15250,7 +17147,11 @@ public final class MainActivity extends Activity {
         // Hand the A/C popup back to the car while we are not in front. A hidden WebView is not
         // serviced by Chromium, so our popup could not be drawn - and the car's is suppressed
         // while we hold the lease, which would leave a button press with NO panel at all.
-        if (climateHandoff != null) climateHandoff.setForeground(false);
+        viewerResumed = false;
+        if (climateHandoff != null) {
+            climateHandoff.setHoldInBackground(android.provider.Settings.canDrawOverlays(this));
+            climateHandoff.setForeground(false);
+        }
         super.onPause();
     }
 
@@ -15260,6 +17161,8 @@ public final class MainActivity extends Activity {
         webView.onResume();
         enterImmersiveMode();
         // Back in front: take the popup over again (no-op until the page has revealed).
+        viewerResumed = true;
+        if (climateOverlay != null) climateOverlay.hide();
         if (climateHandoff != null) climateHandoff.setForeground(true);
         mediaNowPlaying.start();
         mediaNowPlaying.pushNow();
@@ -15275,6 +17178,7 @@ public final class MainActivity extends Activity {
         keepOverlayTasksOnTop();
         syncOverlaySlots(false);
         mainHandler.postDelayed(() -> syncOverlaySlots(true), 500);
+        setStreamViewsActive(true);
     }
 
     @Override
@@ -15285,12 +17189,17 @@ public final class MainActivity extends Activity {
         // Freeform on top keeps our window visible. A fullscreen app covering
         // the MMI hides it — that's when we close both slots.
         if (decor != null && decor.getWindowVisibility() == View.VISIBLE) return;
+        // Covered by a fullscreen app: nobody can see a stream widget, so let Impulse stop drawing.
+        setStreamViewsActive(false);
+        if (recordingPlayer != null) recordingPlayer.hold();
         DesktopSwitcherHitService.applyFromViewer(this, 0, 0, 0, 0, false);
         dismissAllOverlays();
     }
 
     @Override
     protected void onDestroy() {
+        clearPendingProjection();
+        if (climateOverlay != null) climateOverlay.hide();
         stopOverlayWatchdog();
         unregisterOverlayTaskListener();
         if (mediaAudioViz != null) {
@@ -15301,14 +17210,9 @@ public final class MainActivity extends Activity {
         mediaNowPlaying.stop();
         dismissDockEditMenu();
         dismissGwmHubMenu();
-        if (shizukuRebootListening) {
-            try {
-                Shizuku.removeRequestPermissionResultListener(shizukuRebootListener);
-            } catch (Throwable ignored) {}
-            shizukuRebootListening = false;
-        }
-        if (TripExportProvider.shizuku == tripExportShizuku) TripExportProvider.shizuku = null;
-        unbindGwmReboot();
+        for (String id : new java.util.ArrayList<>(streamViews.keySet())) removeStreamView(id);
+        if (recordingPlayer != null) recordingPlayer.close();
+        if (TripExportProvider.impulse == tripExportImpulse) TripExportProvider.impulse = null;
         if (projectionPresence != null) projectionPresence.stop();
         if (placeGlance != null) placeGlance.stop();
         // Drops the lease so Impulse restores the car's A/C app. A crash skips this, which is
@@ -15348,6 +17252,14 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (cloudSignIn != null) {
+            cloudSignIn.close();
+            return;
+        }
+        if (recordingPlayer != null) {
+            recordingPlayer.close();
+            return;
+        }
         if (gwmHubMenu != null && gwmHubMenu.isShowing()) {
             dismissGwmHubMenu();
             return;
