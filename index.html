@@ -14143,7 +14143,11 @@ class Component extends DCLogic {
 
   _commitNavUi() {
     const mode = this._shellMode || this.state.shellMode;
-    const needsWidget = this._hasWidgetType(mode, 'navigation');
+    // MAPA set to hide without a route redraws only when that answer flips, not on every manoeuvre.
+    const mapHidden = this._mapCardHidden();
+    const mapFlipped = mapHidden !== this._mapHiddenDrawn && this._hasWidgetType(mode, 'map');
+    this._mapHiddenDrawn = mapHidden;
+    const needsWidget = mapFlipped || this._hasWidgetType(mode, 'navigation');
     if (needsWidget) {
       // No callback: a callback forces the root path, a full commit every
       // second of guidance. The stage's and the root's componentDidUpdate
@@ -44488,6 +44492,13 @@ class Component extends DCLogic {
     this.setState({ widgetMenuId: null, widgetMenuSide: null });
   }
 
+  /**
+   * Follows route guidance, not the picture: Android Auto keeps streaming its map with no route.
+   */
+  _mapCardHidden() {
+    return this._mapHideIdle() && !(this._navLive && this._navLive.active);
+  }
+
   _mediaHideIdle() {
     if (this._mediaHideIdleFlag == null) {
       try { this._mediaHideIdleFlag = localStorage.getItem('h6_mediaHideIdle') === '1'; } catch (e) { this._mediaHideIdleFlag = false; }
@@ -46517,6 +46528,8 @@ class Component extends DCLogic {
         // (The lifted card in the hold menu is 'editing' too, and keeps its picture.)
         if ((el.classList.contains('editing') && item.id !== staged) || el.classList.contains('moving')) continue;
         const type = el.getAttribute('data-wtype');
+        // Hidden without a route: the native picture draws over the page, so it has to go too.
+        if (el.classList.contains('hv-stream-ghost')) continue;
         // Listed whenever the stream can be had: for MAPA that attach is what asks AA for the
         // map. StreamView stays invisible until frames flow, so the idle text shows meanwhile.
         if (this._streamState(type) === STREAM_STATE_UNAVAILABLE) continue;
@@ -55785,7 +55798,7 @@ class Component extends DCLogic {
         // MAPA hidden while no route is guiding, if the user asked for it (never while editing it).
         + (STREAM_WIDGET_TYPES.indexOf(item.type) >= 0 && !menuOpen && !moving
           && (!this._streamWidgetsOffered()
-            || (item.type === 'map' && this._mapHideIdle() && this._streamState('map') !== STREAM_STATE_LIVE))
+            || (item.type === 'map' && this._mapCardHidden()))
           ? ' hv-stream-ghost' : '')
         + (item.type === 'media' && !menuOpen && !moving && this._mediaCardHidden() ? ' hv-stream-ghost' : '')
         + (STREAM_WIDGET_TYPES.indexOf(item.type) >= 0 && !menuOpen && !moving
