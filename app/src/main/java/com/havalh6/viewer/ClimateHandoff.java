@@ -49,6 +49,11 @@ final class ClimateHandoff {
     private static final int MSG_CLIMATE_CONTROL_STATE = 3;
     /** Impulse -> us: one of its fan buttons was tapped. */
     private static final int MSG_SHOW_PANEL = 4;
+    /**
+     * Us -> Impulse: let the car's own A/C app through for a minute, even under the owner's "hide the
+     * A/C screen" option. An Impulse that predates it ignores the message.
+     */
+    private static final int MSG_OPEN_OEM_CLIMATE = 5;
     private static final String KEY_TOKEN = "token";
     /** Tells Impulse this build answers {@link #MSG_SHOW_PANEL}. */
     private static final String KEY_SHOW_PANEL = "showPanel";
@@ -258,6 +263,26 @@ final class ClimateHandoff {
         releaseControl();
         handler.removeCallbacks(retake);
         handler.postDelayed(retake, retakeMs);
+    }
+
+    /**
+     * The OEM button: {@link #handBack}, plus a request that the car's A/C app really runs.
+     * Releasing our lease alone is not enough when the owner's "hide the A/C screen" option holds
+     * the app disabled too - the app then stayed disabled and there was nothing to open.
+     */
+    void handBackToOem(long retakeMs) {
+        if (impulse != null) {
+            Message message = Message.obtain(null, MSG_OPEN_OEM_CLIMATE);
+            Bundle data = new Bundle();
+            data.putParcelable(EXTRA_CALLER, callerToken);
+            message.setData(data);
+            try {
+                impulse.send(message);
+            } catch (RemoteException e) {
+                Log.w(TAG, "Could not ask Impulse for the car's A/C app: " + e.getMessage());
+            }
+        }
+        handBack(retakeMs);
     }
 
     private final Runnable releaseForBackground = () -> {

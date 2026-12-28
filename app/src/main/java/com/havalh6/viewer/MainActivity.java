@@ -352,14 +352,16 @@ public final class MainActivity extends Activity {
      * the package a moment after the lease is released, so the launch is retried briefly.
      */
     private void openOemClimateApp(int attempt) {
-        if (attempt == 0 && climateHandoff != null) climateHandoff.handBack(60000L);
+        if (attempt == 0 && climateHandoff != null) climateHandoff.handBackToOem(60000L);
         mainHandler.postDelayed(() -> {
             try {
                 Intent launch = getPackageManager().getLaunchIntentForPackage("com.beantechs.hvac");
                 if (launch != null) {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(launch);
-                } else if (attempt < 4) {
+                } else if (attempt < 8) {
+                    // Impulse enables the package a moment after the request; when the owner's
+                    // "hide the A/C screen" option held it, that takes a few seconds.
                     openOemClimateApp(attempt + 1);
                 } else {
                     Log.w(TAG, "The car's A/C app could not be opened");
