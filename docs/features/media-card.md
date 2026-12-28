@@ -84,6 +84,29 @@ pick. The same list is **App padrão…** on the card's ⋯ while Layout manager
 → Cards is open, so the choice can be changed later. It is one preference
 (`h6_default_apps`), shared by the rail card and the widget.
 
+While the card is idle and a default is saved, it shows that app's own icon
+and name. The badge stays `MÍDIA · SEM FAIXA`. On a split widget the icon sits
+in the art well; on a cover widget the art layer is the card, so the icon is
+the corner chip and the name is the title. The rail card's art square shows
+the icon. The package and label ride on the media card's dock payload
+(`defaultPackage`, `defaultLabel`); the icon is
+`PackageManager.getApplicationIcon`, copied once so the shared system
+drawable is not mutated.
+
+## Linked Android Auto is not a track
+
+MediaCenter reports Android Auto as the current source as soon as the phone
+is linked, and it keeps the last song's title on that source after the car
+was off. That leftover does not occupy the card until this process has heard
+Android Auto: the play state is playing, or the music stream is active and no
+other source is the one playing. Android Auto often reports paused while the
+song is still audible, which is why the stream counts. The latch is taken
+when that track is published to the card, not on the position tick, so a
+brief sound on the music stream does not pin yesterday's title for the rest
+of the boot. Once latched, a later pause still shows the song and play can
+resume it. The next boot starts unheard. A USB track and any other session
+are not held back by this gate.
+
 **The rail card is clickable unconditionally**, even with nothing to open. A
 non-clickable native View does not consume its touch, and the 3D canvas sits
 directly underneath the rail — an unclickable media card sent taps through to
@@ -138,8 +161,8 @@ next to the real one.
 Two more things that bit here, both invisible on a dark screen:
 
 - **The app chip wore a dock plate**, whose light fill swallowed its label.
-  It does not need a ground of its own — it sits beside a heading that is
-  already legible on that card, so it borrows the same `frostSecondary` tinting.
+  It does not need a ground of its own — it floats in the card's top-right
+  corner (the MÍDIA heading is gone), so it borrows the `frostSecondary` tinting.
   Setting the colour in the payload path as well meant the two disagreed and
   whichever ran last won.
 - **The artist line fell back to the app name.** With the chip naming the app,

@@ -47,7 +47,19 @@ final class ClimateHandoff {
     private static final int MSG_TAKE_CLIMATE_CONTROL = 1;
     private static final int MSG_RELEASE_CLIMATE_CONTROL = 2;
     private static final int MSG_CLIMATE_CONTROL_STATE = 3;
+    /** Impulse -> us: one of its fan buttons was tapped. */
+    private static final int MSG_SHOW_PANEL = 4;
+    /**
+     * Us -> Impulse: let the car's own A/C app through for a minute, even under the owner's "hide the
+     * A/C screen" option. An Impulse that predates it ignores the message.
+     */
+    private static final int MSG_OPEN_OEM_CLIMATE = 5;
     private static final String KEY_TOKEN = "token";
+    /** Tells Impulse this build answers {@link #MSG_SHOW_PANEL}. */
+    private static final String KEY_SHOW_PANEL = "showPanel";
+
+    /** Set by the activity; runs on the main thread when Impulse asks for the A/C panel. */
+    private Runnable panelRequest;
     private static final String EXTRA_CALLER = "caller";
 
     interface Listener {
@@ -63,6 +75,10 @@ final class ClimateHandoff {
     private final Binder token = new Binder();
 
     private final Messenger replyTo = new Messenger(new Handler(Looper.getMainLooper(), message -> {
+        if (message.what == MSG_SHOW_PANEL) {
+            if (isActive() && panelRequest != null) panelRequest.run();
+            return true;
+        }
         if (message.what != MSG_CLIMATE_CONTROL_STATE) return false;
         setActive(message.arg1 == 1);
         return true;
@@ -73,13 +89,21 @@ final class ClimateHandoff {
     /** Grace before handing the popup back on pause, so app-switching does not thrash pm. */
     private static final long BACKGROUND_RELEASE_DELAY_MS = 1500L;
 
+    /** Impulse answers the OEM request after its `pm enable`, which can take a couple of seconds. */
+    private static final long OEM_ANSWER_MS = 3000L;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private long oemRetakeMs;
 
     private Messenger impulse;
     private boolean bound;
     private boolean active;
     private boolean stopped;
     private boolean ready;
+    /** The owner's choice (CLIMA popup switch): off keeps the car's own A/C panel. */
+    private boolean enabled = true;
+    /** The overlay can show our panel while we are not in front, so the lease stays held. */
+    private boolean holdInBackground;
     /** Whether this activity is in front. Starts true: onResume follows onCreate. */
     private boolean foreground = true;
     private long retryDelayMs = FIRST_RETRY_MS;
@@ -88,6 +112,10 @@ final class ClimateHandoff {
         this.context = context.getApplicationContext();
         this.callerToken = callerToken;
         this.listener = listener;
+    }
+
+    void setPanelRequestListener(Runnable value) {
+        panelRequest = value;
     }
 
     /** True while Impulse is really holding the OEM A/C app back for us. */
@@ -179,6 +207,8 @@ final class ClimateHandoff {
         stopped = true;
         handler.removeCallbacks(rebind);
         handler.removeCallbacks(releaseForBackground);
+        handler.removeCallbacks(oemFallback);
+        handler.removeCallbacks(retake);
         unbindQuietly();
         impulse = null;
         setActive(false);
@@ -217,10 +247,55 @@ final class ClimateHandoff {
         handler.removeCallbacks(releaseForBackground);
         if (value) {
             requestControl();
-        } else {
+        } else if (!holdInBackground) {
             handler.postDelayed(releaseForBackground, BACKGROUND_RELEASE_DELAY_MS);
         }
     }
+
+    /** True while an overlay can draw our panel with the viewer hidden. */
+    void setHoldInBackground(boolean value) {
+        if (holdInBackground == value) return;
+        holdInBackground = value;
+        if (foreground) return;
+        handler.removeCallbacks(releaseForBackground);
+        if (value) requestControl();
+        else handler.postDelayed(releaseForBackground, BACKGROUND_RELEASE_DELAY_MS);
+    }
+
+    private final Runnable retake = this::requestControl;
+
+    /** Gives the car its own A/C app for a while (the gear in our panel), then asks again. */
+    void handBack(long retakeMs) {
+        releaseControl();
+        handler.removeCallbacks(retake);
+        handler.postDelayed(retake, retakeMs);
+    }
+
+    /**
+     * The OEM button: asks Impulse to let the car's A/C app through for a while. Our lease stays:
+     * Impulse reports "off" while the car's app may run and "on" as soon as the driver leaves it,
+     * so the bar's A/C button opens our panel again right away. An Impulse that does not know the
+     * request never reports "off"; then the lease is handed back for {@code retakeMs}, as before.
+     */
+    void handBackToOem(long retakeMs) {
+        handler.removeCallbacks(oemFallback);
+        if (impulse == null) return;
+        Message message = Message.obtain(null, MSG_OPEN_OEM_CLIMATE);
+        Bundle data = new Bundle();
+        data.putParcelable(EXTRA_CALLER, callerToken);
+        message.setData(data);
+        try {
+            impulse.send(message);
+        } catch (RemoteException e) {
+            Log.w(TAG, "Could not ask Impulse for the car's A/C app: " + e.getMessage());
+        }
+        oemRetakeMs = retakeMs;
+        handler.postDelayed(oemFallback, OEM_ANSWER_MS);
+    }
+
+    private final Runnable oemFallback = () -> {
+        if (isActive()) handBack(oemRetakeMs);
+    };
 
     private final Runnable releaseForBackground = () -> {
         if (foreground) return;
@@ -237,6 +312,14 @@ final class ClimateHandoff {
         }
     }
 
+    void setEnabled(boolean value) {
+        if (enabled == value) return;
+        enabled = value;
+        handler.removeCallbacks(releaseForBackground);
+        if (value) requestControl();
+        else releaseControl();
+    }
+
     void onViewerReady() {
         if (ready) return;
         ready = true;
@@ -246,11 +329,13 @@ final class ClimateHandoff {
     private void requestControl() {
         // Bound but not ready yet: the lease is taken at onViewerReady instead, so the car keeps
         // its own popup until we can actually show ours.
-        if (impulse == null || !ready || !foreground) return;
+        if (impulse == null || !ready || !enabled) return;
+        if (!foreground && !holdInBackground) return;
         Message message = Message.obtain(null, MSG_TAKE_CLIMATE_CONTROL);
         Bundle data = new Bundle();
         data.putParcelable(EXTRA_CALLER, callerToken);
         data.putBinder(KEY_TOKEN, token);
+        data.putBoolean(KEY_SHOW_PANEL, true);
         message.setData(data);
         message.replyTo = replyTo;
         try {
@@ -264,6 +349,7 @@ final class ClimateHandoff {
     private void setActive(boolean value) {
         if (active == value) return;
         active = value;
+        if (!value) handler.removeCallbacks(oemFallback);   // Impulse answered the OEM request
         Log.w(TAG, "Climate hand-off " + (value ? "ACTIVE (our popup)" : "off (the car's popup)"));
         if (listener != null) listener.onClimateHandoffChanged(value);
     }

@@ -71,7 +71,11 @@ and visible-card limit. Each virtual desktop keeps those choices separately.
 To change desktops, swipe horizontally in either **inset side gutter** (a thin
 empty strip just inside the display edge, above the lower rail). The inset is
 intentional: it leaves Android's outer-edge Back/Home gesture untouched. The
-desktop switcher arrows remain available for precise selection.
+desktop switcher arrows remain available for precise selection. Deleting the
+desktop on screen moves the index onto a remaining neighbour immediately —
+never a hole — so the page and the rail stay on a live desktop. Visited boards
+stay mounted and hide with `visibility: hidden`; a MAPA idle map inherits that,
+so its canvas does not stay on screen after the switch.
 
 ## Freeform popups (emulator)
 
@@ -153,6 +157,22 @@ playing beats paused, and between equals projection beats a plain session — so
 a paused Android Auto session cannot hide the app you are actually listening to.
 Play/pause routes back to whichever source won (MediaCenter `resume`/`pause` by
 source, CarPlay HID over iAP); skip falls back to media keys.
+
+### Opening projection from a shortcut
+
+Projection shortcuts first raise an existing display task, then ask Impulse to
+resolve one. If no task is available, CarPlay also asks its own service to show
+the linked phone using the [source-verified UI contract](../vehicle-data/oem-reference/README.md#carplay-ui-request).
+The request runs on the existing projection worker, checks live link status,
+and retries an unavailable binder at most six times, 120 ms apart, within one
+second. A disconnected phone or failed reply never sends the show command.
+
+The 1.5-second exported-activity fallback remains: accepting a service request
+does not prove the screen appeared, and a failed task raise must not discard the
+fallback. A newer app launch, activity pause, or destruction cancels pending
+show attempts and fallback work. No media transport command is part of opening
+projection. Direct service access and visible launch still need verification
+on the head unit; the emulator has no OEM projection service.
 
 ### Cover art resolution
 
@@ -561,16 +581,17 @@ signals are applied after saved settings on load, so the car wins over them.
 
 The GWM tile on the launcher strip opens one card the size of a bottom-left 2×1
 on the 6×2 widget board: two columns of the lower row, the same gap the page
-uses between widgets. Five actions sit in that card. The top row is Início,
-Energia and Reiniciar; the bottom row is Sistema and Veículo.
+uses between widgets. Six actions sit in one row, in Impulse's bottom-bar order
+with Viagens added after Energia (owner, 2026-12-15):
 
 | Tile | Opens |
 | --- | --- |
-| Início | `com.beantechs.applist` |
-| Energia | `com.beantechs.energyassistant` |
-| Reiniciar | `/system/bin/reboot` through Shizuku |
-| Sistema | `com.beantechs.settings` |
 | Veículo | `com.beantechs.vehiclecenter` |
+| Configurações | `com.beantechs.settings` |
+| Energia | `com.beantechs.energyassistant` |
+| Viagens | the page's trip manager (`dockCommand('openTrips')`) |
+| Home | `com.beantechs.applist` (Impulse calls it "Início GWM") |
+| Reboot | the head unit's reboot, after a second tap to confirm |
 
 Shizuku asks for its grant the first time Reiniciar is tapped. The shell
 command itself runs in a Shizuku user service (`GwmRebootService`), as
@@ -580,11 +601,13 @@ whichever user started Shizuku. On the MMI that user is root
 The same service has `shareFile`, for the trip export's ENVIAR POR BLUETOOTH.
 The MMI ships `com.android.bluetooth/.opp.BluetoothOppLauncherActivity`
 unexported ("not exported from uid 1002"), so an app cannot start it, but
-Shizuku's user can. `shareFile` runs `am start` with the zip as a `file://`
-stream. It takes no shell and checks both arguments: a component name, and an
+Shizuku's user can. `shareFile` runs `am start` with the zip as a `content://`
+stream from `TripExportProvider` and a read grant (`file://` opened the picker
+but the Bluetooth process often could not read the file after a phone was
+chosen). It takes no shell and checks both arguments: a component name, and an
 export zip under `/sdcard/HavalH6Viewer/exports`. Whichever of the two
 features is used first asks for the grant (`callGwmService`). The user
-service's `version` is 2, so Shizuku replaces a copy still running the old
+service's `version` is 3, so Shizuku replaces a copy still running the old
 code. The client library declares minSdk
 24; the shell stays at 23 and overrides that, because the call only happens on
 the Android 9 head unit. The × on the card closes it, and so does a tap outside

@@ -9,6 +9,7 @@ import esbuild from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildTripViewer } from './build-trip-viewer.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'app', 'build', 'generated', 'viewerSource');
@@ -58,7 +59,13 @@ const transformed = await esbuild.transform(originalScript, {
 html = html.slice(0, scriptStart) + '\n' + transformed.code + html.slice(end);
 fs.writeFileSync(path.join(outDir, 'index.html'), html);
 
-for (const name of ['telemetryClient.js', 'appLauncherClient.js']) {
+// The trip viewer the car writes to a USB stick (UsbTripSite): one file, for a PC's browser, not downleveled.
+fs.writeFileSync(path.join(outDir, 'trip-viewer.html'), buildTripViewer());
+// The popup that tells the driver about it shows these two pictures (_playViewerPics).
+fs.mkdirSync(path.join(outDir, 'trip-viewer'), { recursive: true });
+for (const name of ['exemplo.webp', 'exemplo-historico.webp']) fs.copyFileSync(path.join(root, 'trip-viewer', name), path.join(outDir, 'trip-viewer', name));
+
+for (const name of ['telemetryClient.js', 'appLauncherClient.js', 'tripKit.js']) {
   fs.copyFileSync(path.join(root, name), path.join(outDir, name));
 }
 
@@ -92,10 +99,12 @@ await copyDownlevelJs(
   path.join(outDir, 'vendor', 'three'),
 );
 
-// Non-Three vendor assets (fonts, draco, basis, react) copy as-is.
+// Non-Three vendor assets (fonts, draco, basis, react, maplibre) copy as-is.
 // basis/ is the Basis Universal transcoder backing KTX2Loader — emscripten
 // output, same situation as draco/, so it is copied rather than downleveled.
-for (const name of ['draco', 'fonts', 'basis', 'react']) {
+// maplibre/ is MapLibre GL JS 4.7.1, prebuilt, with its one Chrome 91 gap patched
+// by hand (vendor/maplibre/README.md); MAPA's idle map loads it lazily.
+for (const name of ['draco', 'fonts', 'basis', 'react', 'maplibre']) {
   const from = path.join(root, 'vendor', name);
   const to = path.join(outDir, 'vendor', name);
   fs.cpSync(from, to, { recursive: true });

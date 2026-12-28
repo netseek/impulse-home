@@ -7,7 +7,7 @@ The test base of this repository and how to run it.
 | Layer | Run it with | What it covers |
 |---|---|---|
 | Node contract tests | `node scripts/run-tests.mjs` | Every `scripts/test-*.mjs`: card, widget and popup contracts read from the source text, plus pure logic (energy insights and map maths, power behaviour, clock labels and sweep, the climate SYNC mirror, the climate popup's recirculation gate). |
-| JVM unit tests | `./gradlew :app:testDebugUnitTest` | The pure-Java logic of the native side: `TripEngineTest`, `TripSignalsTest`, `TripMapMathTest`, `TripExportTest`, `RangeLedgerTest`, `GwmHubTest`, `TelemetryBatchTest`. Nothing in them may touch an Android stub. |
+| JVM unit tests | `./gradlew :app:testDebugUnitTest` | The pure-Java logic of the native side: `TripEngineTest`, `TripSignalsTest`, `TripMapMathTest`, `TripExportTest`, `RangeLedgerTest`, `GwmHubTest`, `TelemetryBatchTest`, `CarPlayUiRequestTest`. Nothing in them may touch an Android stub. The exception is `TripPersistenceTest`, which runs the trip database, its backup and restore on Android 9's own SQLite through Robolectric (the first run downloads it; where that download is blocked, fetch `android-all-instrumented-9-robolectric-4913185-2-i7.jar` from Maven Central and run with `JAVA_TOOL_OPTIONS="-Drobolectric.offline=true -Drobolectric.dependency.dir=<its folder>"`). |
 | Docs guard | `node scripts/test-docs.mjs` (also run by `run-tests.mjs`) | Every relative link in the Markdown resolves; every file under `docs/` is listed in `docs/README.md`; no personal data, local paths or AI-agent memory files are tracked; the repository root holds a single Markdown file, `README.md`. |
 | Device harness | `npm run car:perf`, `scripts/device-cdp.mjs` | Frame rate, main-thread blocking and commit cost, on the car or the emulator. Read the signals in pairs; see [measuring-and-performance](measuring-and-performance.md). |
 
@@ -25,7 +25,7 @@ CI (`.github/workflows/ci.yml`) runs two jobs: `tests` (the Node suite, with the
 token exists) and `android` (`assembleDebug` and the JVM tests, built without the bundle: that proves
 the code compiles and the logic passes, not that the models load).
 
-The template-event and canvas-visibility tests launch headless Chrome/Chromium
+The template-event, canvas-visibility, energy-price-input and idle-map-desktop-hide tests launch headless Chrome/Chromium
 to exercise actual HTML parsing and DOM behavior. They use the browser CLI,
 without a Node browser-driver dependency. Install Chrome/Chromium on `PATH`, or
 set `CHROME_BIN` to its executable when running `node scripts/run-tests.mjs`.
@@ -76,6 +76,31 @@ And two ways to invalidate your own experiment:
 - **Poking texture state from devtools corrupts the run.** See the render-target
   `needsUpdate` note below; after any such poke, reload before believing
   anything.
+
+## Readability snapshots (no 3D bundle, no device)
+
+```bash
+node scripts/snapshot-readability.mjs --out <dir>              # ~190 PNGs + metrics.json
+node scripts/snapshot-readability.mjs --out <dir> --only widget-power,popup-clima
+node scripts/snapshot-readability.mjs --list                   # the surface names
+```
+
+`scripts/snapshot-readability.mjs` serves the working tree, opens the real `index.html` in headless
+Chrome as the Android shell (`?android&demo=1`), hides the model canvas and the load-error overlay, and
+drives the live `__app` to put one surface on screen at a time: every widget at every size
+`_widgetCatalog()` allows, the card popups, the layout manager tabs, the pickers, the wallpaper picker
+and the settings panels, in the dark and the light widget theme (plus live-signal and no-signal states
+for the cards that have them). The markup and CSS are the shipped ones, so it needs no assets.
+
+Widgets render in a 342x194 cell (8 px gap, the 1x1 budget the type scale is written against);
+everything else renders at 1920x720. `metrics.json` records, per surface, the smallest text, the text
+drawn below 18 px or with opacity below 1, text that overflows its box, and whether a banned phrase is
+on screen, including clock Shadow DOM text measured through the SVG screen transform and buttons below
+44×44px. Contrast records compose CSS colors only when a known opaque ancestor backs the
+text; gradients, photos and unknown translucent backings require visual review. A before/after
+run is a diff of numbers. Run it before and after a typography or copy
+change and read the PNGs; the demo signals keep moving, so compare layout, not bytes. It does not
+cover the 3D scene, the native rail, real signals or the car's GPU.
 
 ## Checking a change without rebuilding the APK
 
