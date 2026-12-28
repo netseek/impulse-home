@@ -89,7 +89,11 @@ final class ClimateHandoff {
     /** Grace before handing the popup back on pause, so app-switching does not thrash pm. */
     private static final long BACKGROUND_RELEASE_DELAY_MS = 1500L;
 
+    /** Impulse answers the OEM request after its `pm enable`, which can take a couple of seconds. */
+    private static final long OEM_ANSWER_MS = 3000L;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private long oemRetakeMs;
 
     private Messenger impulse;
     private boolean bound;
@@ -203,6 +207,8 @@ final class ClimateHandoff {
         stopped = true;
         handler.removeCallbacks(rebind);
         handler.removeCallbacks(releaseForBackground);
+        handler.removeCallbacks(oemFallback);
+        handler.removeCallbacks(retake);
         unbindQuietly();
         impulse = null;
         setActive(false);
@@ -266,24 +272,30 @@ final class ClimateHandoff {
     }
 
     /**
-     * The OEM button: {@link #handBack}, plus a request that the car's A/C app really runs.
-     * Releasing our lease alone is not enough when the owner's "hide the A/C screen" option holds
-     * the app disabled too - the app then stayed disabled and there was nothing to open.
+     * The OEM button: asks Impulse to let the car's A/C app through for a while. Our lease stays:
+     * Impulse reports "off" while the car's app may run and "on" as soon as the driver leaves it,
+     * so the bar's A/C button opens our panel again right away. An Impulse that does not know the
+     * request never reports "off"; then the lease is handed back for {@code retakeMs}, as before.
      */
     void handBackToOem(long retakeMs) {
-        if (impulse != null) {
-            Message message = Message.obtain(null, MSG_OPEN_OEM_CLIMATE);
-            Bundle data = new Bundle();
-            data.putParcelable(EXTRA_CALLER, callerToken);
-            message.setData(data);
-            try {
-                impulse.send(message);
-            } catch (RemoteException e) {
-                Log.w(TAG, "Could not ask Impulse for the car's A/C app: " + e.getMessage());
-            }
+        handler.removeCallbacks(oemFallback);
+        if (impulse == null) return;
+        Message message = Message.obtain(null, MSG_OPEN_OEM_CLIMATE);
+        Bundle data = new Bundle();
+        data.putParcelable(EXTRA_CALLER, callerToken);
+        message.setData(data);
+        try {
+            impulse.send(message);
+        } catch (RemoteException e) {
+            Log.w(TAG, "Could not ask Impulse for the car's A/C app: " + e.getMessage());
         }
-        handBack(retakeMs);
+        oemRetakeMs = retakeMs;
+        handler.postDelayed(oemFallback, OEM_ANSWER_MS);
     }
+
+    private final Runnable oemFallback = () -> {
+        if (isActive()) handBack(oemRetakeMs);
+    };
 
     private final Runnable releaseForBackground = () -> {
         if (foreground) return;
@@ -337,6 +349,7 @@ final class ClimateHandoff {
     private void setActive(boolean value) {
         if (active == value) return;
         active = value;
+        if (!value) handler.removeCallbacks(oemFallback);   // Impulse answered the OEM request
         Log.w(TAG, "Climate hand-off " + (value ? "ACTIVE (our popup)" : "off (the car's popup)"));
         if (listener != null) listener.onClimateHandoffChanged(value);
     }
