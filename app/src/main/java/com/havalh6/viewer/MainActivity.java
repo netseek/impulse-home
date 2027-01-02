@@ -726,28 +726,11 @@ public class MainActivity extends Activity {
          * only uses it to place the map and the dot.
          */
         public String getLocationFix() {
-            android.location.Location best = TripRecorder.lastFix();
-            long now = System.currentTimeMillis();
-            String src = "gps";
-            if (best == null || now - best.getTime() > 5_000L) {
-                src = "last";
-                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
-                        == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    android.location.LocationManager lm =
-                            (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
-                    if (lm != null) {
-                        for (String p : new String[] {android.location.LocationManager.GPS_PROVIDER,
-                                android.location.LocationManager.NETWORK_PROVIDER,
-                                android.location.LocationManager.PASSIVE_PROVIDER}) {
-                            try {
-                                android.location.Location l = lm.getLastKnownLocation(p);
-                                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
-                            } catch (SecurityException | IllegalArgumentException ignored) {}
-                        }
-                    }
-                }
-            }
+            android.location.Location best = TripRecorder.newestFix(MainActivity.this);
             if (best == null) return "";
+            long now = System.currentTimeMillis();
+            String src = best == TripRecorder.lastFix() && now - best.getTime() <= TripRecorder.FIX_FRESH_MS
+                    ? "gps" : "last";
             try {
                 return new org.json.JSONObject()
                         .put("lat", best.getLatitude())
@@ -13630,6 +13613,11 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** NativeHome action "openRecordings": the camera's recordings and their settings. */
+    void openRecordings() {
+        NativeRecordingStudio.open(this, this::openRecordingPlayer);
+    }
+
     /** Runs only while some picture shows its rate. */
     private final Runnable streamFpsTick = new Runnable() {
         @Override
@@ -13647,11 +13635,6 @@ public class MainActivity extends Activity {
     };
 
     // ── Recordings (CameraRecorder, RecordingPlayer) ─────────────────────────
-
-    /** NativeHome action "openRecordings": the camera's recordings and their settings. */
-    void openRecordings() {
-        NativeRecordingStudio.open(this, this::openRecordingPlayer);
-    }
 
     private void openRecordingPlayer(String id) {
         if (rootLayout == null || recordingPlayer != null) return;

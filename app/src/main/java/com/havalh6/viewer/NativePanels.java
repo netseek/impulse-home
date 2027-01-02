@@ -53,6 +53,8 @@ final class NativePanels {
         default String legacyPreference(String key, String fallback) { return fallback; }
         default void put(String key, Object value) {}
         default boolean canPrompt() { return true; }
+        /** Where the car is, or null. Binder calls while parked: not on the main thread. */
+        default android.location.Location location() { return null; }
         default boolean copyAudioLevels(float[] levels) { return false; }
         void onGraphLayoutChanged();
     }

@@ -107,6 +107,7 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
     private boolean simulated;
     private boolean showHalts;
     private boolean expanded;
+    private boolean legendShown = true;
     private boolean follow = true;
     private boolean pendingTileRefresh;
     private Runnable expandAction;
@@ -211,6 +212,12 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
         if (this.expanded == expanded) return;
         this.expanded = expanded;
         if (!expanded && selectedStop != null && selectedStop.halt) selectedStop = null;
+        invalidate();
+    }
+
+    /** MAPA's idle map shows a position, not a metric: no legend. */
+    void setLegendShown(boolean shown) {
+        legendShown = shown;
         invalidate();
     }
 
@@ -395,7 +402,7 @@ final class NativeRouteMap extends View implements NativeDesktopView.ScrollConta
         }
         canvas.restore();
         drawControls(canvas);
-        if (!data.route.isEmpty()) drawLegend(canvas);
+        if (legendShown && !data.route.isEmpty()) drawLegend(canvas);
         drawCredit(canvas);
         drawStopInfo(canvas, routeOffset);
     }

@@ -23,7 +23,7 @@ final class LegacyViewerSettings {
             "energy_ev_unit","energy_fuel_basis","energy_fuel_unit","energy_halts",
             "energy_popup_wide","energy_prices",
             // CÂMERA / MAPA: per-widget camera view, stream rate, turn card over the map.
-            "cameraVariants","cameraTapHintSeen","streamFps","mapTbtMode","mapTbtModeSmall","mapTbtPos"
+            "cameraVariants","cameraTapHintSeen","streamFps","mapTbtMode","mapTbtModeSmall","mapTbtPos","map3d"
     };
     private LegacyViewerSettings() {}
 

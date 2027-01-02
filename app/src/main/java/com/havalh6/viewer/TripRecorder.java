@@ -91,11 +91,34 @@ final class TripRecorder implements TripEngine.Listener {
     }
 
     /** The newest GPS fix this recorder received (null before the first). MAPA's idle map reads
-     *  it through MainActivity.getLocationFix; the recorder itself does not depend on it. */
+     *  it through {@link #newestFix}; the recorder itself does not depend on it. */
     private static volatile Location lastFix;
 
     static Location lastFix() {
         return lastFix;
+    }
+
+    static final long FIX_FRESH_MS = 5_000L;
+
+    /**
+     * Where the car is: the recorder's own fix while it is fresh (1 Hz during a trip), else the
+     * platform's newest last-known one (parked). Null without one or without the location grant.
+     */
+    static Location newestFix(Context context) {
+        Location best = lastFix;
+        if (best != null && System.currentTimeMillis() - best.getTime() <= FIX_FRESH_MS) return best;
+        if (context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return best;
+        LocationManager lm = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) return best;
+        for (String provider : new String[] {LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER}) {
+            try {
+                Location l = lm.getLastKnownLocation(provider);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            } catch (SecurityException | IllegalArgumentException ignored) {}
+        }
+        return best;
     }
 
     private final Context app;

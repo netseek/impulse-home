@@ -30,7 +30,8 @@ import br.com.redesurftank.havalshisuku.streams.StreamProtocol;
  * picture carries "Toque para as opções da câmera"; while CameraRecorder records, a slowly
  * blinking red dot sits top right. Rate: h6_streamFps (15, or 30 as "Fluidez alta").
  * MAPA: the Android Auto map, and while guiding the next turn over it (h6_mapTbtMode full / min /
- * off, h6_mapTbtModeSmall on a 1x1, h6_mapTbtPos t/b + l/c/r). All keys are the web ones, imported
+ * off, h6_mapTbtModeSmall on a 1x1, h6_mapTbtPos t/b + l/c/r). While the stream is not live, a map
+ * of where the car is, drawn by {@link #mapEngine} (h6_map3d = 0 keeps the text). All keys are the web ones, imported
  * by LegacyViewerSettings; native changes are saved under the same names without the prefix.
  */
 final class NativePanelStream {
@@ -41,6 +42,10 @@ final class NativePanelStream {
     private static final String TAP_HINT = "Toque para as opções da câmera";
     private static final int MAP_FPS = 15;
     private static final int REC_RED = 0xffe0392c;
+    private static final long POSITION_MS = 2_000L;
+
+    /** What draws the idle map. */
+    static NativeMapEngine.Factory mapEngine = NativeRouteMapEngine::new;
 
     /** Set by MainActivity once the hub client exists; null means no Impulse hub in this build. */
     private static ImpulseHubClient hub;
@@ -59,6 +64,22 @@ final class NativePanelStream {
                 }
             }
             if (any) main.postDelayed(this, 1000);
+        }
+    };
+
+    private static boolean mapTicking;
+    /** The idle map's clock: runs only while some MAPA card has no live stream to show. */
+    private static final Runnable mapTick = new Runnable() {
+        @Override public void run() {
+            boolean any = false;
+            for (Card card : new ArrayList<>(cards)) {
+                if (!card.camera() && card.wantsIdleMap()) {
+                    card.locate();
+                    any = true;
+                }
+            }
+            mapTicking = any;
+            if (any) main.postDelayed(this, POSITION_MS);
         }
     };
 
@@ -95,6 +116,7 @@ final class NativePanelStream {
         windowActive = on;
         for (Card card : new ArrayList<>(cards)) {
             if (card.view != null) card.view.setActive(on);
+            if (!card.camera()) card.syncIdleMap();
         }
     }
 
@@ -141,6 +163,10 @@ final class NativePanelStream {
         ObjectAnimator recBlink;
         LinearLayout menu;
         // MAPA
+        /** Holds the engine's View right above the card's text; null while there is no idle map. */
+        FrameLayout idle;
+        NativeMapEngine engine;
+        boolean locating;
         FrameLayout tbt;
         LinearLayout tbtFull, tbtPill, tbtManeuver;
         NativePanelNavigationView.TurnIcon turn, pillTurn;
@@ -189,6 +215,7 @@ final class NativePanelStream {
                     cards.remove(Card.this);
                     if (recBlink != null) recBlink.cancel();
                     dropView();
+                    dropIdleMap();
                 }
             });
         }
@@ -508,9 +535,74 @@ final class NativePanelStream {
                     camera() ? streamFps(ui.host) : MAP_FPS, false);
             view.setCornerRadius(ui.dp(18));
             view.setActive(windowActive);
-            // Right above the card's own text, under every overlay.
-            frame.addView(view, 1, new FrameLayout.LayoutParams(-1, -1));
+            // Right above the card's own text and the idle map, under every overlay.
+            frame.addView(view, idle == null ? 1 : 2, new FrameLayout.LayoutParams(-1, -1));
         }
+
+        // ── idle map ────────────────────────────────────────────────────────
+
+        boolean wantsIdleMap() {
+            boolean ready = hub != null && hub.isReady();
+            return windowActive && frame.isAttachedToWindow()
+                    && NativeMapEngine.wanted(ready, ready ? hub.state(stream) : StreamProtocol.STATE_UNAVAILABLE,
+                            ui.demo(), !"0".equals(pref(ui.host, "map3d", "1")));
+        }
+
+        /** Starts the clock, or takes the map down when the stream is back. */
+        void syncIdleMap() {
+            if (wantsIdleMap()) {
+                if (mapTicking) return;
+                mapTicking = true;
+                main.post(mapTick);
+            } else if (engine != null) {
+                if (windowActive) dropIdleMap();
+                else engine.setActive(false);
+            }
+        }
+
+        void locate() {
+            boolean shown = frame.getGlobalVisibleRect(new android.graphics.Rect());
+            if (engine != null) engine.setActive(shown);
+            if (!shown || locating) return;
+            locating = true;
+            ui.worker(ui.host::location, fix -> {
+                locating = false;
+                if (fix == null || !wantsIdleMap()) return;
+                if (engine == null) addIdleMap();
+                engine.setPosition(fix.getLatitude(), fix.getLongitude(),
+                        fix.hasBearing() ? fix.getBearing() : Float.NaN);
+            });
+        }
+
+        private void addIdleMap() {
+            engine = mapEngine.create(ui.context);
+            // Not interactive, as in 1.0.3: a touch goes on to the card, a swipe to the desktop.
+            idle = new FrameLayout(ui.context) {
+                @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) { return true; }
+            };
+            // Disabled, so NativeDesktopView does not take the map for something that scrolls.
+            idle.setEnabled(false);
+            idle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            GradientDrawable clip = new GradientDrawable();
+            clip.setCornerRadius(ui.dp(18));
+            idle.setBackground(clip);
+            idle.setClipToOutline(true);
+            idle.addView(engine.view(), new FrameLayout.LayoutParams(-1, -1));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            lp.topMargin = lp.leftMargin = lp.rightMargin = ui.dp(8);
+            idle.addView(pill(idleHint(), columns >= 2 ? 12 : 10), lp);
+            frame.addView(idle, 1, new FrameLayout.LayoutParams(-1, -1));
+        }
+
+        private void dropIdleMap() {
+            if (engine == null) return;
+            frame.removeView(idle);
+            engine.release();
+            engine = null;
+            idle = null;
+        }
+
+        private String idleHint() { return columns >= 2 ? "Sem navegação ativa" : "Sem rota"; }
 
         private void dropView() {
             if (view == null) return;
@@ -534,8 +626,9 @@ final class NativePanelStream {
             } else {
                 title.setText("MAPA");
                 hint.setText(!ready ? "Requer Impulse atualizado"
-                        : live ? "" : columns >= 2 ? "Sem navegação ativa" : "Sem rota");
+                        : live ? "" : idleHint());
                 syncTurnCard(live);
+                syncIdleMap();
             }
         }
 
