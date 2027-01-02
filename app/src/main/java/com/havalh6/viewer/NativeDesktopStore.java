@@ -96,6 +96,10 @@ final class NativeDesktopStore {
     private static final Size THREE = new Size(3, 1);
     private static final Size LARGE = new Size(3, 2);
     private static final Size CONSUMPTION_WORKSPACE = new Size(4, 2);
+    // CÂMERA and MAPA take the wider boards the 1.0.3 launcher offered.
+    private static final Size FOUR = new Size(4, 1);
+    private static final Size FOUR_TALL = new Size(4, 2);
+    private static final Size FULL = new Size(6, 2);
     static final Map<String, Kind> WIDGETS = widgets();
     static final Map<String, Card> CARDS = cards();
     static final String[][] ACCENTS = {
@@ -122,7 +126,10 @@ final class NativeDesktopStore {
                 new Kind("power", "Energia", ONE, TALL, WIDE, THREE, SQUARE, LARGE),
                 new Kind("graphs", "Gráficos", ONE, WIDE, THREE, SQUARE, LARGE),
                 new Kind("climate", "Climatização", ONE, WIDE, SQUARE, THREE),
-                new Kind("consumption", "Consumo", ONE, TALL, WIDE, SQUARE, THREE, LARGE, CONSUMPTION_WORKSPACE))) {
+                new Kind("consumption", "Consumo", ONE, TALL, WIDE, SQUARE, THREE, LARGE, CONSUMPTION_WORKSPACE),
+                // Impulse's streams, in the sizes the 1.0.3 launcher offered.
+                new Kind("camera", "Câmera 360°", ONE, WIDE, THREE, FOUR, TALL, SQUARE, LARGE, FOUR_TALL, FULL),
+                new Kind("map", "Mapa", ONE, WIDE, THREE, FOUR, SQUARE, LARGE, FOUR_TALL, FULL))) {
             catalog.put(kind.id, kind);
         }
         return Collections.unmodifiableMap(catalog);

@@ -1120,6 +1120,7 @@ final class NativeHome extends FrameLayout implements NativeDesktopView.Host, Na
     }
     boolean navigationGuidingOrConnected() { return panels.navigationGuidingOrConnected(); }
     NativePanelGlance.Media mediaSnapshot() { return panels.mediaSnapshot(); }
+    @Override public android.location.Location location() { return TripRecorder.newestFix(activity); }
     @Override public Boolean orbitHit(float x, float y) { return scene.orbitHit(x, y); }
     @Override public View createWidget(NativeDesktopStore.Widget widget) { return panels.createWidget(widget); }
 
@@ -1227,6 +1228,7 @@ final class NativeHome extends FrameLayout implements NativeDesktopView.Host, Na
         switch (action) {
             case "ac": case "openClimate": onCard("climate"); return;
             case "openConsumption": onCard("consumption"); return;
+            case "openRecordings": activity.openRecordings(); return;
             case "openPower": onCard("power"); return;
             case "openVehicleStatus": onCard("status"); return;
             case "openTires": case "openRoofControls": onWidgetPanel("status"); return;

@@ -1685,6 +1685,46 @@ final class NativeDesktopEditor {
                     desktop.host.onAction("editGraphs");
                 });
                 break;
+            case "camera": {
+                if (desktop.host instanceof NativePanels.Host) {
+                    NativePanels.Host panels = (NativePanels.Host) desktop.host;
+                    int fps = NativePanelStream.streamFps(panels);
+                    LinearLayout fluency = appendRow(body);
+                    addWideButton(fluency, "Fluidez normal · 15 fps", fps < 30, () -> {
+                        NativePanelStream.setStreamFps(panels, 15);
+                        show(WIDGET);
+                    });
+                    addWideButton(fluency, "Fluidez alta · 30 fps", fps >= 30, () -> {
+                        NativePanelStream.setStreamFps(panels, 30);
+                        show(WIDGET);
+                    });
+                }
+                break;
+            }
+            case "map": {
+                if (!(desktop.host instanceof NativePanels.Host)) break;
+                NativePanels.Host panels = (NativePanels.Host) desktop.host;
+                int w = selectedWidget.size.w, h = selectedWidget.size.h;
+                boolean small = w <= 1 && h <= 1;
+                String mode = NativePanelStream.tbtMode(panels, w, h);
+                LinearLayout details = appendRow(body);
+                for (String m : NativePanelStream.TBT_MODES) {
+                    if (small && "full".equals(m)) continue;
+                    addWideButton(details, "Curva: " + NativePanelStream.tbtModeLabel(m), m.equals(mode), () -> {
+                        NativePanelStream.setTbtMode(panels, w, h, m);
+                        show(WIDGET);
+                    });
+                }
+                String pos = NativePanelStream.tbtPos(panels);
+                String[] all = NativePanelStream.TBT_POSITIONS;
+                int at = java.util.Arrays.asList(all).indexOf(pos);
+                String next = all[(at + 1) % all.length];
+                addWideButton(appendRow(body), "Posição da curva: " + NativePanelStream.tbtPosLabel(pos), false, () -> {
+                    NativePanelStream.setTbtPos(panels, next);
+                    show(WIDGET);
+                });
+                break;
+            }
             case "climate":
             case "consumption":
             case "status":

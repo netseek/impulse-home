@@ -499,6 +499,11 @@ adb shell setprop log.tag.H6Media DEBUG
   page (hub and stream states, the camera menu's actions, the player's position and the
   holes it leaves for its telemetry panel) goes to `MainActivity.setUiEvents`, which the
   native screens that replace those pages subscribe to as they are ported.
+- MAPA shows Android Auto's map while its stream is live. Otherwise, with a hub connected and a
+  position known, it shows where the car is. A `NativeMapEngine` draws that map: one View that
+  takes the position, is paused off screen and is released when the stream returns. The default,
+  `NativeRouteMapEngine`, is the flat `NativeRouteMap`; `NativePanelStream.mapEngine` is the one
+  place to change it. `h6_map3d` = `0` in an imported layout keeps the text card.
 - The cloud copy (Drive, Dropbox) is off in this build: `BuildConfig.CLOUD_SYNC` is false,
   so `CloudCopy` never starts, and `CloudSignInView` is left out of the compile because
   Dropbox's sign-in is a WebView, which `check-native-apk.py` rejects. It comes back last,
