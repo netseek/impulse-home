@@ -124,6 +124,16 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
+        if (project.hasProperty("mapLibreEngine")) {
+            // R8 removes unused AndroidX web helpers from the SDK's dependency tree.
+            mapLibreEngine {
+                initWith release
+                applicationIdSuffix ".maplibreengine"
+                signingConfig signingConfigs.debug
+                matchingFallbacks = ["release"]
+                buildConfigField "String", "BACKUP_DIRECTORY", '"ImpulseMapEngine"'
+            }
+        }
         if (project.hasProperty("nativeHome")) {
             nativeHome {
                 initWith release
@@ -255,6 +265,9 @@ dependencies {
     // Only the JVM fixture writer opens databases. Android reads the old files in place.
     testImplementation "org.iq80.leveldb:leveldb:0.12"
     testImplementation "org.iq80.snappy:snappy:0.5"
+    if (project.hasProperty("mapLibreEngine")) {
+        add("mapLibreEngineImplementation", "org.maplibre.gl:android-sdk-opengl:13.8.0")
+    }
     def filament = "1.56.0"
     implementation "com.google.android.filament:filament-android:$filament"
     implementation "com.google.android.filament:gltfio-android:$filament"

@@ -9,6 +9,7 @@ Resolved from Maven when the APK is built. Not copied into the repository.
 | Library | Version | License | Why it is here |
 | --- | --- | --- | --- |
 | [Filament, gltfio and Filament utils](https://github.com/google/filament) | 1.56.0 | Apache-2.0 | 3D rendering, glTF and HDR environments |
+| [MapLibre Native](https://github.com/maplibre/maplibre-native) (`org.maplibre.gl:android-sdk-opengl`) | 13.8.0 | BSD-2-Clause (Maven POM) | [Optional map engine](architecture/android-shell.md#optional-maplibre-engine) |
 | `com.android.tools:desugar_jdk_libs` | 2.1.5 | GPL-2.0 with Classpath Exception | Java API compatibility on Android |
 
 The [paint materials](engineering/rendering-and-boot.md#animated-paint-reflections)

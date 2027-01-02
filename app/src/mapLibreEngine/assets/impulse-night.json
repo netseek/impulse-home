@@ -1,0 +1,40 @@
+{
+  "version": 8,
+  "name": "Impulse Night",
+  "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "city": {"type": "vector", "url": "https://tiles.openfreemap.org/planet"}
+  },
+  "layers": [
+    {"id": "ground", "type": "background", "paint": {"background-color": "#0d1117"}},
+    {"id": "blocks", "type": "fill", "source": "city", "source-layer": "landuse",
+      "paint": {"fill-color": "#161b22", "fill-antialias": false}},
+    {"id": "water", "type": "fill", "source": "city", "source-layer": "water",
+      "paint": {"fill-color": "#091421"}},
+    {"id": "local", "type": "line", "source": "city", "source-layer": "transportation", "minzoom": 12,
+      "filter": ["in", "class", "minor", "service", "residential", "unclassified", "living_street"],
+      "layout": {"line-join": "round", "line-cap": "round"},
+      "paint": {"line-color": "#242c38", "line-width": {"base": 1.5, "stops": [[12, 0.8], [15, 4], [18, 18]]}}},
+    {"id": "arterial-edge", "type": "line", "source": "city", "source-layer": "transportation",
+      "filter": ["in", "class", "motorway", "trunk", "primary", "secondary", "tertiary"],
+      "layout": {"line-join": "round", "line-cap": "round"},
+      "paint": {"line-color": "#465264", "line-width": {"base": 1.5, "stops": [[10, 1.5], [15, 9], [18, 29]]}}},
+    {"id": "arterial", "type": "line", "source": "city", "source-layer": "transportation",
+      "filter": ["in", "class", "motorway", "trunk", "primary", "secondary", "tertiary"],
+      "layout": {"line-join": "round", "line-cap": "round"},
+      "paint": {"line-color": "#384454", "line-width": {"base": 1.5, "stops": [[10, 1], [15, 7], [18, 26]]}}},
+    {"id": "buildings", "type": "fill-extrusion", "source": "city", "source-layer": "building", "minzoom": 15,
+      "filter": ["!has", "hide_3d"],
+      "paint": {"fill-extrusion-color": "#303946", "fill-extrusion-opacity": 0.65,
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 5]}},
+    {"id": "districts", "type": "symbol", "source": "city", "source-layer": "place", "minzoom": 11, "maxzoom": 16,
+      "filter": ["in", "class", "suburb", "quarter"],
+      "layout": {"text-field": "{name}", "text-font": ["Noto Sans Regular"], "text-size": 15, "text-letter-spacing": 0.1, "text-transform": "uppercase", "text-padding": 24},
+      "paint": {"text-color": "#96a5b7", "text-halo-color": "#0d1117", "text-halo-width": 1.6}},
+    {"id": "avenues", "type": "symbol", "source": "city", "source-layer": "transportation_name", "minzoom": 13,
+      "filter": ["any", ["match", ["get", "class"], ["motorway", "primary", "trunk", "secondary"], true, false], ["==", ["index-of", "Avenida ", ["coalesce", ["get", "name"], ""]], 0]],
+      "layout": {"symbol-placement": "line", "symbol-spacing": 450, "text-field": "{name}", "text-font": ["Noto Sans Regular"], "text-size": 15, "text-padding": 12},
+      "paint": {"text-color": "#b8c4d3", "text-halo-color": "#0d1117", "text-halo-width": 1.8}}
+  ]
+}

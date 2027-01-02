@@ -39,6 +39,21 @@ stay outside the APK. For an existing authorized asset directory, pass
 `-PviewerAssetsDir=<asset-directory>` to Gradle. A build without the bundle can run JVM
 tests. The dashboard reports a model error when it cannot find a required GLB.
 
+### Optional MapLibre engine
+
+Run `bash gradlew -PmapLibreEngine :app:assembleMapLibreEngine` to compile
+the optional engine with its vector style. This optimized build has its own
+application ID and backup directory. The normal builds keep the flat map
+and exclude the SDK and the style. A host in the optional build selects
+`NativeMapLibreEngine::new` as its `NativeMapEngine.Factory`.
+
+The host attaches `view()` once and calls `setPosition(lat, lon, bearing)` on
+the main thread. The engine starts on the first valid fix while attached and
+active. It draws a dot when the bearing is unknown (`Float.NaN`). Call
+`setActive(false)` when covered, `setActive(true)` on return and `release()`
+when the map is discarded. OpenFreeMap tile requests reveal the approximate
+viewport. The engine does not request location or handle Android Auto streams.
+
 ## Side-by-side install on a head unit
 
 Build **Impulse Home Nativo** with release optimizations. The variant uses
